@@ -8,11 +8,12 @@ from pytest_homeassistant.common import MockConfigEntry
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import device_registry as dr
 
 from custom_components.network_plus.api import NetworkCertificateError
-from custom_components.network_plus.const import CONF_CERT_FINGERPRINT
+from custom_components.network_plus.const import CONF_CERT_FINGERPRINT, DOMAIN
 
-from .conftest import FINGERPRINT, FakeConsole
+from .conftest import FINGERPRINT, MAC, FakeConsole
 
 
 async def test_unchecked_certificate_stays_unpinned(
@@ -72,3 +73,19 @@ async def test_untrusted_certificate_without_pin_retries(
     await hass.async_block_till_done()
     assert config_entry.state is ConfigEntryState.SETUP_RETRY
     assert not hass.config_entries.flow.async_progress()
+
+
+async def test_gateway_device_is_registered_from_its_device_info(
+    hass: HomeAssistant,
+    console: FakeConsole,
+    config_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The gateway's device comes from its DeviceInfo, read as a dataclass."""
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, MAC), config_entry.entry_id)
+    assert device is not None
+    assert (device.name, device.manufacturer) == ("Gateway", "Ubiquiti")
+    assert "device infos are dataclasses" not in caplog.text

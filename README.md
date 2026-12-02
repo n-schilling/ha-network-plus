@@ -539,7 +539,7 @@ Of an LTE backup device:
 
 ## Installation
 
-Network Plus is part of the official catalog of the [Home Assistant Marketplace](https://www.home-assistant.io/integrations/marketplace/): you find it there by its name, with nothing to add first. There are three ways to install it, and each one is complete in itself. All need Home Assistant 2026.11 or later.
+Network Plus is part of the official catalog of the [Home Assistant Marketplace](https://www.home-assistant.io/integrations/marketplace/): you find it there by its name, with nothing to add first. There are three ways to install it, and each one is complete in itself. All need Home Assistant 2026.12 or later.
 
 You need a UniFi OS console with a gateway (Dream Machine, Cloud Gateway, UXG) and UniFi Network 10, and a local user of the console; the read-only role is enough. Accounts of UI.com do not work. Developed against a Dream Machine with UniFi Network 10.
 

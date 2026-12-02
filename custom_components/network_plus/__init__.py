@@ -105,9 +105,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: NetworkConfigEntry) -> b
     coordinator = NetworkCoordinator(hass, entry, client, str(entry.unique_id), admin_client)
     await coordinator.async_config_entry_first_refresh()
     # The gateway's device is created here so the LTE device can hang below it
-    device = dr.async_get(hass).async_get_or_create(
+    device = dr.async_get(hass).async_get_or_create_from_info(
         config_entry_id=entry.entry_id,
-        **gateway_device_info(coordinator.data.gateway, entry.title),
+        device_info=gateway_device_info(coordinator.data.gateway, entry.title),
     )
     history = History(
         hass, entry.entry_id, int(entry.options.get(CONF_HISTORY_DAYS, DEFAULT_HISTORY_DAYS))

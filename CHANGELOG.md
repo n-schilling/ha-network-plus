@@ -4,6 +4,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-02
+
+### Changed
+
+- Requires Home Assistant 2026.12 or later
+
+### Fixed
+
+- Home Assistant 2026.12 logged a deprecation warning at setup, "calls `DeviceInfo.keys()` or unpacks it", which would stop the setup from Home Assistant 2027.12 on: the gateway's device is now registered from its device info as Home Assistant 2026.12 expects
+
 ## [0.16.0] - 2026-11-26
 
 ### Fixed
