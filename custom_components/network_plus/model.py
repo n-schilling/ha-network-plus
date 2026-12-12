@@ -214,6 +214,64 @@ class LteBackup:
         return not self.sim_pin_verified
 
 
+# The steps of a speed test over the backup uplink, in order, and how it ended
+BACKUP_TEST_SWITCHING = "switching"  # the preferred uplink is being switched off
+BACKUP_TEST_TESTING = "testing"  # the backup carries the traffic, the speed test runs
+BACKUP_TEST_RETURNING = "returning"  # the preferred uplink is switched on again
+BACKUP_TEST_DONE = "done"  # the gateway routes over the preferred uplink again
+BACKUP_TEST_FAILED = "failed"
+# Why a speed test over the backup uplink failed, for the page to name it
+BACKUP_TEST_NO_FAILOVER = "no_failover"
+BACKUP_TEST_NO_RESULT = "no_result"
+BACKUP_TEST_NO_RETURN = "no_return"
+BACKUP_TEST_CANCELLED = "cancelled"
+BACKUP_TEST_ERROR = "error"
+
+
+@dataclass(slots=True)
+class BackupTest:
+    """A speed test over the backup uplink, step by step, for the page.
+
+    Only the step, the result and an error are its own; the times of the
+    switch and the LTE data come from the drill it runs as.
+    """
+
+    started_at: datetime
+    step: str = BACKUP_TEST_SWITCHING
+    download: float | None = None  # Mbit/s
+    upload: float | None = None  # Mbit/s
+    ping: int | None = None  # ms
+    result_at: datetime | None = None
+    ended_at: datetime | None = None
+    error: str | None = None  # one of BACKUP_TEST_NO_* or BACKUP_TEST_CANCELLED/ERROR
+    message: str | None = None  # what went wrong, as Home Assistant said it
+
+    def as_dict(self, drill: Drill | None) -> dict[str, Any]:
+        """Return the test with the times of its drill, as the page shows it."""
+        own = drill if drill is not None and drill.started_at >= self.started_at else None
+        return {
+            "started_at": self.started_at.isoformat(),
+            "step": self.step,
+            "on_backup_at": _iso_text(own.failover_at if own else None),
+            "result_at": _iso_text(self.result_at),
+            "switched_back_at": _iso_text(own.ended_at if own else None),
+            "back_at": _iso_text(own.restored_at if own else None),
+            "ended_at": _iso_text(self.ended_at),
+            "failover_seconds": own.failover_seconds if own else None,
+            "restore_seconds": own.restore_seconds if own else None,
+            "download": self.download,
+            "upload": self.upload,
+            "ping": self.ping,
+            "data_used_bytes": own.data_used if own else None,
+            "error": self.error,
+            "message": self.message,
+        }
+
+
+def _iso_text(value: datetime | None) -> str | None:
+    return value.isoformat() if value is not None else None
+
+
 @dataclass(frozen=True, slots=True)
 class Drill:
     """A backup drill: the preferred uplink switched off on purpose, and what followed.

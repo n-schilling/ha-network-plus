@@ -768,7 +768,7 @@ INTEGRATION_PATH = "/config/integrations/integration/network_plus"
 # The areas, their pages and the address of each
 AREAS = {
     "uplinks": ("status", "history", "addresses"),
-    "tests": ("speedtests", "drills"),
+    "tests": ("speedtests", "drills", "backuptest"),
     "remote": ("now", "sessions", "devices"),
     "settings": ("lines", "backup", "keep"),
 }
@@ -1131,6 +1131,50 @@ async def check_page(
             await page.screenshot(path=str(shots / "drills.png"))
 
     await checks.run("Tests, Drills with their average", drills)
+
+    async def backup_test() -> None:
+        # The page starts the speed test over the backup and follows it to the end
+        console = instance.consoles[0]
+        console.fails_over = True
+        try:
+            await _goto(page, instance, "tests/backuptest")
+            text = await _text(page)
+            expect("No test since Home Assistant started." in text, f"before: {text[:200]!r}")
+            await page.locator(f"{PANEL} ha-button[data-act=backup-ask]").click()
+            confirm = page.locator(f"{PANEL} ha-alert[alert-type=warning]", has_text="Start now?")
+            await confirm.wait_for()
+            await confirm.locator("ha-button[data-act=backup-start]").click()
+            await page.locator(
+                f"{PANEL} ha-alert[alert-type=info]", has_text="The test is running"
+            ).wait_for(timeout=10000)
+            done = page.locator(
+                f"{PANEL} ha-alert[alert-type=success]", has_text="The test is finished"
+            )
+            await done.wait_for(timeout=60000)
+            text = await _text(page)
+            for step in (
+                "Switch to LTE Failover WAN",
+                "Speed test over LTE Failover WAN",
+                "Switch WAN on again",
+                "Back on WAN",
+            ):
+                expect(step in text, f"step {step!r} missing")
+            marks = await page.locator(PANEL).evaluate(
+                """el => [...el.shadowRoot.querySelectorAll(".item .kind")]
+                    .map((k) => k.getAttribute("aria-label"))"""
+            )
+            expect(marks == ["Started"] + ["Online"] * 4, f"steps not all done: {marks}")
+            expect("43 Mbit/s" in text and "31 ms" in text, f"result: {text[-300:]!r}")
+            expect(
+                await page.locator(f"{PANEL} ha-button[data-act=backup-ask]").count() == 1,
+                "no start",
+            )
+            if shots is not None:
+                await page.screenshot(path=str(shots / "backup-test.png"))
+        finally:
+            console.fails_over = False
+
+    await checks.run("Tests, Backup test: started on the page, every step to the end", backup_test)
 
     async def remote() -> None:
         await _goto(page, instance, "remote/now")

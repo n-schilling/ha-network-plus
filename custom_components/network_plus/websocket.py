@@ -16,11 +16,13 @@ import probatio
 from homeassistant.components.websocket_api import (
     ActiveConnection,
     async_register_command,
+    async_response,
     require_admin,
     websocket_command,
 )
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
+from homeassistant.exceptions import HomeAssistantError
 from homeassistant.loader import async_get_integration
 from homeassistant.util.hass_dict import HassKey
 
@@ -48,6 +50,7 @@ async def async_register_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, websocket_about)
     async_register_command(hass, websocket_settings)
     async_register_command(hass, websocket_save_settings)
+    async_register_command(hass, websocket_start_backup_speedtest)
 
 
 @require_admin
@@ -100,6 +103,11 @@ def websocket_overview(
             **state_dict(entry, runtime.coordinator.data),
             "admin": runtime.admin_client is not None,
             "backup_enforced": runtime.coordinator.backup_enforced,
+            # The speed test over the backup uplink the page started or shows:
+            # running now, or the last one since Home Assistant started
+            "backup_test": None
+            if runtime.coordinator.backup_test is None
+            else runtime.coordinator.backup_test.as_dict(runtime.coordinator.drill),
             "internet_lost_since": _iso(runtime.stability.lost_since),
             "stable_after_minutes": int(runtime.stability.quiet.total_seconds() // 60),
             "history": runtime.history.as_dict(),
@@ -327,6 +335,35 @@ def websocket_save_settings(
             runtime.stability.apply_settings()
             runtime.coordinator.async_update_listeners()
     connection.send_result(msg["id"], settings_dict(entry))
+
+
+@require_admin
+@websocket_command(
+    {
+        probatio.Required("type"): "network_plus/start_backup_speedtest",
+        probatio.Required("entry_id"): str,
+    }
+)
+@async_response
+async def websocket_start_backup_speedtest(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Start the speed test over the backup uplink, as its button does.
+
+    Refused like the button: without the admin features, while a test runs,
+    while the backup already carries the traffic or the LTE data plan is used up.
+    The page follows the steps through the overview.
+    """
+    entry = _loaded_entry(hass, msg["entry_id"])
+    if entry is None:
+        connection.send_error(msg["id"], "not_found", "No such console")
+        return
+    try:
+        await entry.runtime_data.coordinator.async_start_backup_speedtest()
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "refused", str(err))
+        return
+    connection.send_result(msg["id"], None)
 
 
 def _whole(value: Any) -> bool:

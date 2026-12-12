@@ -172,19 +172,36 @@ async def test_backup_speedtest_runs_the_whole_sequence(
     )
     console.set_gateway(finished)
     await console.push(hass, sync(finished))
-    await task
-    await hass.async_block_till_done()
+    await _settle(hass)
+    coordinator = setup_admin_entry.runtime_data.coordinator
+    test = coordinator.backup_test
+    assert test is not None and test.step == "returning" and test.download == 40.0
     assert console.writes == [("net-wan", "disabled"), ("net-wan", "dhcp")]
     assert _state(hass, SWITCH) == STATE_OFF
+    # Still running until the gateway routes over the preferred uplink again
+    assert _in_progress(hass) is True
+    freezer.tick(timedelta(seconds=20))
+    back = gateway(
+        interface="gre1",
+        download=40.0,
+        speedtest_run=SPEEDTEST_RUN + 60,
+        transition=TRANSITION + 2000,
+    )
+    console.set_gateway(back)
+    await console.push(hass, sync(back))
+    await task
+    await hass.async_block_till_done()
     assert _in_progress(hass) is False
-    speedtest = setup_admin_entry.runtime_data.coordinator.data.speedtest
+    speedtest = coordinator.data.speedtest
     assert (speedtest.download, speedtest.uplink) == (40.0, "WAN_LTE_FAILOVER")  # type: ignore[union-attr]
     drill = setup_admin_entry.data[CONF_DRILL]
     assert drill["failover_at"] is not None and drill["ended_at"] is not None
+    shown = test.as_dict(coordinator.drill)
+    assert shown["step"] == "done" and shown["error"] is None
+    assert shown["failover_seconds"] == 15.0 and shown["restore_seconds"] == 20.0
+    assert shown["on_backup_at"] and shown["switched_back_at"] and shown["back_at"]
+    assert shown["ended_at"] is not None
     # Pressing again starts a new one
-    back = gateway(interface="gre1", download=40.0, speedtest_run=SPEEDTEST_RUN + 60)
-    console.set_gateway(back)
-    await console.push(hass, sync(back))
     await _press(hass, BACKUP_BUTTON)
     assert _in_progress(hass) is True
     assert console.writes[-1] == ("net-wan", "disabled")
@@ -235,6 +252,8 @@ async def test_backup_speedtest_without_failover(
     assert console.writes == [("net-wan", "disabled"), ("net-wan", "dhcp")]
     assert _in_progress(hass) is False
     assert "did not switch to the backup in time" in caplog.text
+    test = setup_admin_entry.runtime_data.coordinator.backup_test
+    assert test is not None and (test.step, test.error) == ("failed", "no_failover")
 
 
 async def test_backup_speedtest_without_result(
@@ -256,6 +275,8 @@ async def test_backup_speedtest_without_result(
     assert console.speedtests == [MAC]
     assert console.writes == [("net-wan", "disabled"), ("net-wan", "dhcp")]
     assert "no result in time" in caplog.text
+    test = setup_admin_entry.runtime_data.coordinator.backup_test
+    assert test is not None and test.error == "no_result"
 
 
 async def test_backup_speedtest_restore_fails(
@@ -286,6 +307,8 @@ async def test_backup_speedtest_restore_fails(
     await task
     assert console.writes == [("net-wan", "disabled")]
     assert "did not take the change: busy" in caplog.text
+    test = setup_admin_entry.runtime_data.coordinator.backup_test
+    assert test is not None and test.error == "error" and "busy" in (test.message or "")
     assert _state(hass, SWITCH) == STATE_ON
     console.write_error = None
     freezer.tick(timedelta(minutes=15, seconds=1))
@@ -390,3 +413,48 @@ async def test_only_administrators_press(
             )
     assert console.speedtests == []
     assert console.writes == []
+
+
+async def test_backup_speedtest_without_return(
+    hass: HomeAssistant,
+    setup_admin_entry: MockConfigEntry,
+    console: FakeConsole,
+) -> None:
+    """A gateway that stays on the backup after the switch-back ends the test as failed."""
+    with patch("custom_components.network_plus.coordinator.DRILL_RETURN_GRACE", timedelta(0)):
+        await _press(hass, BACKUP_BUTTON)
+        task = _task(setup_admin_entry)
+        failed_over = gateway(
+            wan="offline", active="WAN_LTE_FAILOVER", transition=TRANSITION + 1000
+        )
+        console.set_gateway(failed_over)
+        await console.push(hass, sync(failed_over))
+        await _settle(hass)
+        finished = gateway(
+            wan="offline",
+            active="WAN_LTE_FAILOVER",
+            transition=TRANSITION + 1000,
+            speedtest_run=SPEEDTEST_RUN + 60,
+        )
+        console.set_gateway(finished)
+        await console.push(hass, sync(finished))
+        await task
+    test = setup_admin_entry.runtime_data.coordinator.backup_test
+    assert test is not None and test.error == "no_return"
+
+
+async def test_backup_speedtest_stopped(
+    hass: HomeAssistant, setup_admin_entry: MockConfigEntry, console: FakeConsole
+) -> None:
+    """A test stopped on the way (unload) is noted as stopped."""
+    coordinator = setup_admin_entry.runtime_data.coordinator
+    await _press(hass, BACKUP_BUTTON)
+    await _settle(hass)
+    await coordinator.async_stop_backup_speedtest()
+    test = coordinator.backup_test
+    assert test is not None and (test.step, test.error) == ("failed", "cancelled")
+    # A second note after the end changes nothing
+    coordinator._backup_test_failed("error", "late")
+    assert test.error == "cancelled"
+    coordinator.backup_test = None
+    coordinator._backup_test_step("testing")

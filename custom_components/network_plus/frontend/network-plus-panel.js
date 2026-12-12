@@ -51,7 +51,7 @@ if (!customElements.get("network-plus-panel")) {
   // The four areas and their pages: area, icon, text, pages (page, text)
   const AREAS = [
     ["uplinks", "wan", "tabUplinks", [["status", "subStatus"], ["history", "subHistory"], ["addresses", "subAddresses"]]],
-    ["tests", "speedometer", "tabTests", [["speedtests", "subSpeedtests"], ["drills", "subDrills"]]],
+    ["tests", "speedometer", "tabTests", [["speedtests", "subSpeedtests"], ["drills", "subDrills"], ["backuptest", "subBackupTest"]]],
     ["remote", "remote", "tabRemote", [["now", "subNow"], ["sessions", "subSessions"], ["devices", "subDevices"]]],
     ["settings", "cog", "tabSettings", [["lines", "subLines"], ["backup", "subBackup"], ["keep", "subKeep"]]],
   ];
@@ -158,6 +158,19 @@ if (!customElements.get("network-plus-panel")) {
       help_lte_billing_day: "Day of the month on which the mobile plan starts a new data period. 1: the console's monthly counter. Another day: the integration adds up the console's daily reports from that day on. The console's own warning and data limits still reset on the 1st. Default 1.",
       field_history_days: "Keep history", help_history_days: "How long switches, outages and speed tests stay on this page. Drills stay for good. Default 365 days.",
       field_speed: "{u}", help_speed: "In Mbit/s, for example 2500 for a 2.5G port. Empty or 0: not checked.",
+      subBackupTest: "Backup test", backupTitle: "Speed test over the backup uplink",
+      backupHelp: "Switches {main} off, waits until {backup} carries the traffic, runs a speed test over it, switches {main} on again and waits until the gateway is back on it. The page shows every step until the end. The test costs mobile data, usually some 100 MB; {main} comes back by itself after the time set under Settings at the latest.",
+      backupStart: "Start test", backupConfirm: "{main} is switched off for the test and the household runs over {backup} meanwhile. The speed test uses mobile data. Start now?",
+      backupCancel: "Cancel", backupRunning: "The test is running. The page follows it.", backupNone: "No test since Home Assistant started.",
+      backupSteps: "Steps", backupResult: "Result", backupStepSwitch: "Switch to {backup}", backupStepTest: "Speed test over {backup}",
+      backupStepBack: "Switch {main} on again", backupStepHome: "Back on {main}", backupAfter: "after {d}",
+      backupWaiting: "waiting", backupNow: "now", backupTotal: "Duration", backupData: "Mobile data", backupStarted: "Started",
+      backupDone: "The test is finished; the gateway is back on {main}.",
+      be_no_failover: "The gateway did not switch to the backup in time. {main} was switched on again.",
+      be_no_result: "The gateway reported no result in time. {main} was switched on again.",
+      be_no_return: "The gateway is not back on {main} yet. It is switched on; check the uplinks.",
+      be_cancelled: "The test was stopped (Home Assistant restarted or the console was reloaded).",
+      be_error: "The test did not finish.", e_refused: "The test cannot start now.",
     },
     de: {
       title: "Network Plus", tabUplinks: "Leitungen", tabTests: "Tests", tabRemote: "Fernzugriff", subStatus: "Status",
@@ -234,6 +247,19 @@ if (!customElements.get("network-plus-panel")) {
       help_lte_billing_day: "Tag im Monat, an dem der Mobilfunktarif einen neuen Zeitraum beginnt. 1: der Monatszähler der Konsole. Ein anderer Tag: Die Integration addiert ab diesem Tag die Tagesberichte der Konsole. Die eigenen Warn- und Datengrenzen der Konsole beginnen weiter am 1. Standard 1.",
       field_history_days: "Verlauf aufbewahren", help_history_days: "Wie lange Umschaltungen, Ausfälle und Speedtests auf dieser Seite bleiben. Übungen bleiben dauerhaft. Standard 365 Tage.",
       field_speed: "{u}", help_speed: "In Mbit/s, zum Beispiel 2500 für einen 2,5G-Port. Leer oder 0: nicht geprüft.",
+      subBackupTest: "Backup-Test", backupTitle: "Speedtest über die Backup-Leitung",
+      backupHelp: "Schaltet {main} ab, wartet, bis {backup} den Verkehr trägt, misst darüber die Geschwindigkeit, schaltet {main} wieder ein und wartet, bis das Gateway zurück ist. Die Seite zeigt jeden Schritt bis zum Ende. Der Test kostet Mobilfunk-Daten, meist rund 100 MB; {main} kommt spätestens nach der unter Einstellungen gesetzten Zeit von selbst zurück.",
+      backupStart: "Test starten", backupConfirm: "{main} wird für den Test abgeschaltet, der Haushalt läuft so lange über {backup}. Der Speedtest verbraucht Mobilfunk-Daten. Jetzt starten?",
+      backupCancel: "Abbrechen", backupRunning: "Der Test läuft. Die Seite verfolgt ihn.", backupNone: "Kein Test seit dem Start von Home Assistant.",
+      backupSteps: "Ablauf", backupResult: "Ergebnis", backupStepSwitch: "Auf {backup} umschalten", backupStepTest: "Speedtest über {backup}",
+      backupStepBack: "{main} wieder einschalten", backupStepHome: "Zurück auf {main}", backupAfter: "nach {d}",
+      backupWaiting: "wartet", backupNow: "läuft", backupTotal: "Dauer", backupData: "Mobilfunk-Daten", backupStarted: "Gestartet",
+      backupDone: "Der Test ist fertig, das Gateway ist zurück auf {main}.",
+      be_no_failover: "Das Gateway hat nicht rechtzeitig auf das Backup umgeschaltet. {main} wurde wieder eingeschaltet.",
+      be_no_result: "Das Gateway hat kein Ergebnis rechtzeitig gemeldet. {main} wurde wieder eingeschaltet.",
+      be_no_return: "Das Gateway ist noch nicht zurück auf {main}. Sie ist eingeschaltet; bitte die Leitungen prüfen.",
+      be_cancelled: "Der Test wurde angehalten (Home Assistant neu gestartet oder die Konsole neu geladen).",
+      be_error: "Der Test ist nicht fertig geworden.", e_refused: "Der Test kann gerade nicht starten.",
     },
   };
 
@@ -385,6 +411,7 @@ if (!customElements.get("network-plus-panel")) {
 
     disconnectedCallback() {
       window.clearInterval(this._timer);
+      window.clearTimeout(this._fast);
       document.removeEventListener("visibilitychange", this._onVisible);
       window.removeEventListener("location-changed", this._onLocation);
       window.removeEventListener("popstate", this._onLocation);
@@ -452,6 +479,10 @@ if (!customElements.get("network-plus-panel")) {
         this._busy();
       }
       if (request === this._request) this._render();
+      // While a speed test over the backup runs, every 2 s instead of every 30
+      window.clearTimeout(this._fast);
+      const running = this._data?.console?.backup_test && !this._data.console.backup_test.ended_at;
+      if (running && request === this._request) this._fast = window.setTimeout(() => this._load(), 2000);
     }
 
     // ---- Building blocks ----
@@ -506,6 +537,9 @@ if (!customElements.get("network-plus-panel")) {
         }
         if (act === "integration") navigate(INTEGRATION_PATH);
         if (act === "save") this._saveSettings();
+        if (act === "backup-ask") { this._backupAsk = true; this._backupNote = null; this._render(); }
+        if (act === "backup-cancel") { this._backupAsk = false; this._render(); }
+        if (act === "backup-start") this._startBackupTest();
       });
       // Home Assistant's tabs of the pages of an area
       root.addEventListener("wa-tab-show", (e) => {
@@ -620,6 +654,7 @@ if (!customElements.get("network-plus-panel")) {
         case "addresses": return this._addresses(c);
         case "speedtests": return this._speedtests(c);
         case "drills": return this._drills(c);
+        case "backuptest": return this._backupTest(c);
         case "now": return this._remoteNow(c);
         case "sessions": return this._sessions(c);
         case "devices": return this._known(c);
@@ -1080,6 +1115,96 @@ if (!customElements.get("network-plus-panel")) {
     }
 
     // Tests › Drills: every drill with failover time, return time and LTE data
+    // The names for the texts of the backup test: the preferred uplink and the backup
+    _backupNames(c) {
+      const main = c.uplinks.find((u) => u.key === c.primary);
+      const backup = c.uplinks.find((u) => u.key !== c.primary);
+      return { main: main?.name || "WAN", backup: backup?.name || "Backup" };
+    }
+
+    async _startBackupTest() {
+      const entryId = this._data?.console?.entry_id;
+      this._backupAsk = false;
+      if (!entryId || this._backupStarting) return;
+      this._backupStarting = true;
+      this._render();
+      try {
+        await this._hass.callWS({ type: `${DOMAIN}/start_backup_speedtest`, entry_id: entryId });
+        this._backupNote = null;
+      } catch (err) {
+        this._backupNote = this._error(err);
+      } finally {
+        this._backupStarting = false;
+      }
+      this._load();
+    }
+
+    // Tests › Backup test: start the speed test over the backup, follow it step by step
+    _backupTest(c) {
+      const names = this._backupNames(c);
+      if (!c.admin) return this._alert("info", this._t("noAdmin"), this._t("noAdminWhy"));
+      const t = c.backup_test;
+      const running = t && !t.ended_at;
+      let body = "";
+      if (this._backupNote) body += this._alert("error", this._backupNote.text, this._backupNote.detail);
+      if (running) body += this._alert("info", this._t("backupRunning"));
+      else if (this._backupAsk) {
+        body += `<ha-alert alert-type="warning">${esc(this._t("backupConfirm", names))}` +
+          `<ha-button slot="action" appearance="plain" data-act="backup-cancel">${esc(this._t("backupCancel"))}</ha-button>` +
+          `<ha-button slot="action" data-act="backup-start">${esc(this._t("backupStart"))}</ha-button></ha-alert>`;
+      } else {
+        body += `<ha-button data-act="backup-ask"${this._backupStarting ? " disabled" : ""}>${esc(this._t("backupStart"))}</ha-button>`;
+      }
+      let html = this._card(esc(this._t("backupTitle")), body, this._t("backupHelp", names));
+      if (!t) return html + this._card(esc(this._t("backupSteps")), `<div class="muted">${esc(this._t("backupNone"))}</div>`, "", "list");
+      // The four steps: each done with its time, the current one running, the rest waiting
+      const steps = [
+        ["backupStepSwitch", t.on_backup_at, t.failover_seconds],
+        ["backupStepTest", t.result_at, null],
+        ["backupStepBack", t.switched_back_at, null],
+        ["backupStepHome", t.back_at, t.restore_seconds],
+      ];
+      const current = steps.findIndex(([, at]) => !at);
+      let items = `<div class="item"><ha-svg-icon class="kind" style="color:${STATE_COLOR.on}" path="${MDI.speedometer}" role="img" aria-label="${esc(this._t("backupStarted"))}"></ha-svg-icon>` +
+        `<span class="clock">${esc(this._clock(t.started_at))}</span>` +
+        `<div class="text"><span class="headline">${esc(this._t("backupStarted"))}</span></div></div>`;
+      steps.forEach(([key, at, seconds], i) => {
+        let mark, note;
+        if (at) {
+          mark = `<ha-svg-icon class="kind" style="color:${STATE_COLOR.ok}" path="${MDI.ok}" role="img" aria-label="${esc(this._t("online"))}"></ha-svg-icon>`;
+          note = Number.isFinite(seconds) ? this._t("backupAfter", { d: this._duration(seconds) }) : "";
+          if (key === "backupStepTest") note = this._speeds(t);
+        } else if (i === current && running) {
+          mark = `<ha-spinner class="kind" size="tiny" aria-label="${esc(this._t("backupNow"))}"></ha-spinner>`;
+          note = this._t("backupNow");
+        } else if (i === current && t.error) {
+          mark = `<ha-svg-icon class="kind" style="color:${STATE_COLOR.err}" path="${MDI.err}" role="img" aria-label="${esc(this._t("evDown"))}"></ha-svg-icon>`;
+          note = "";
+        } else {
+          mark = `<ha-svg-icon class="kind" style="color:${STATE_COLOR.unknown}" path="${MDI.unknown}" role="img" aria-label="${esc(this._t("backupWaiting"))}"></ha-svg-icon>`;
+          note = this._t("backupWaiting");
+        }
+        items += `<div class="item">${mark}<span class="clock">${at ? esc(this._clock(at)) : ""}</span>` +
+          `<div class="text"><span class="headline">${esc(this._t(key, names))}</span>${note ? `<span class="supporting">${esc(note)}</span>` : ""}</div></div>`;
+      });
+      html += this._card(esc(this._t("backupSteps")), items, "", "list");
+      if (t.error) {
+        html += this._alert("error", this._t(`be_${t.error}`, names), t.message ? `${this._t("errDetail")}: ${t.message}` : "");
+      } else if (t.step === "done") {
+        html += this._alert("success", this._t("backupDone", names));
+      }
+      if (t.result_at) {
+        html += this._card(esc(this._t("backupResult")), this._kv([
+          [this._t("download"), Number.isFinite(t.download) ? `${this._num(t.download)} Mbit/s` : "–"],
+          [this._t("upload"), Number.isFinite(t.upload) ? `${this._num(t.upload)} Mbit/s` : "–"],
+          [this._t("ping"), Number.isFinite(t.ping) ? `${this._num(t.ping)} ms` : "–"],
+          [this._t("backupData"), esc(this._bytes(t.data_used_bytes))],
+          t.ended_at && [this._t("backupTotal"), esc(this._duration((time(t.ended_at) - time(t.started_at)) / 1000))],
+        ]));
+      }
+      return html;
+    }
+
     _drills(c) {
       const drills = c.history.drills;
       const hint = c.admin ? "" : this._alert("info", this._t("noAdmin"), this._t("noAdminWhy"));

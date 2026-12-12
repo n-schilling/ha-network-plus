@@ -70,11 +70,21 @@ from .const import (
     setting,
 )
 from .model import (
+    BACKUP_TEST_CANCELLED,
+    BACKUP_TEST_DONE,
+    BACKUP_TEST_ERROR,
+    BACKUP_TEST_FAILED,
+    BACKUP_TEST_NO_FAILOVER,
+    BACKUP_TEST_NO_RESULT,
+    BACKUP_TEST_NO_RETURN,
+    BACKUP_TEST_RETURNING,
+    BACKUP_TEST_TESTING,
     EVENT_BRIEF_FAILOVER,
     EVENT_DRILL_COMPLETED,
     EVENT_STATUS_STALE,
     STALE_CARRIED,
     SWITCH_TOLERANCE,
+    BackupTest,
     Drill,
     LteReports,
     NetworkState,
@@ -121,6 +131,14 @@ class RuntimeData:
 
 
 type NetworkConfigEntry = ConfigEntry[RuntimeData]
+
+
+class _BackupTestError(HomeAssistantError):
+    """A step of the speed test over the backup uplink did not happen in time."""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 class WriteUnknownError(HomeAssistantError):
@@ -195,8 +213,10 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         self._speedtest_uplink = _speedtest_uplink_from(entry.data.get(CONF_SPEEDTEST_UPLINK))
         # The timer that switches the preferred uplink on again by itself
         self._unsub_auto_off: CALLBACK_TYPE | None = None
-        # The running speed test over the backup uplink
+        # The running speed test over the backup uplink, and its steps (the last
+        # one stays for the page until the next starts; not kept across restarts)
         self.backup_speedtest: asyncio.Task[None] | None = None
+        self.backup_test: BackupTest | None = None
         # Writes of the preferred uplink's type in progress: until they are
         # done, a poll does not take the console's state as the outcome
         self._wan_writes = 0
@@ -713,12 +733,21 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         await asyncio.wait([task])
 
     async def _async_backup_speedtest(self) -> None:
+        """Switch to the backup, measure it, switch back and wait for the preferred uplink.
+
+        Every step is noted in ``backup_test`` for the page.
+        """
+        test = self.backup_test = BackupTest(started_at=dt_util.utcnow())
+        self.async_update_listeners()
         try:
             try:
                 # Inside: whatever the write did, the switch-back below runs
                 await self.async_enforce_backup()
                 if not await self._async_wait(lambda s: s.backup_active is True, FAILOVER_TIMEOUT):
-                    raise HomeAssistantError("the gateway did not switch to the backup in time")
+                    raise _BackupTestError(
+                        BACKUP_TEST_NO_FAILOVER, "the gateway did not switch to the backup in time"
+                    )
+                self._backup_test_step(BACKUP_TEST_TESTING)
                 before = self.data.speedtest.last_run if self.data.speedtest else None
                 await self.async_start_speedtest()
                 if not await self._async_wait(
@@ -729,17 +758,58 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
                     ),
                     RESULT_TIMEOUT,
                 ):
-                    raise HomeAssistantError("the gateway reported no result in time")
+                    raise _BackupTestError(
+                        BACKUP_TEST_NO_RESULT, "the gateway reported no result in time"
+                    )
+                result = self.data.speedtest
+                if result is not None:
+                    test.download, test.upload, test.ping = (
+                        result.download,
+                        result.upload,
+                        result.ping,
+                    )
+                test.result_at = dt_util.utcnow()
+                self._backup_test_step(BACKUP_TEST_RETURNING)
             finally:
                 # Only if something is to switch back: an attempt the console
                 # did not take has nothing to restore
                 if self.enforced_at is not None:
                     await self.async_release_backup()
+            # Done once the gateway routes over the preferred uplink again
+            if not await self._async_wait(
+                lambda s: s.backup_active is False, DRILL_RETURN_GRACE.total_seconds()
+            ):
+                raise _BackupTestError(
+                    BACKUP_TEST_NO_RETURN,
+                    "the gateway did not return to the preferred uplink in time",
+                )
+            test.ended_at = dt_util.utcnow()
+            test.step = BACKUP_TEST_DONE
+        except asyncio.CancelledError:
+            self._backup_test_failed(BACKUP_TEST_CANCELLED, "stopped")
+            raise
+        except _BackupTestError as err:
+            _LOGGER.warning("Speed test over the backup uplink: %s", err)
+            self._backup_test_failed(err.code, str(err))
         except HomeAssistantError as err:
             _LOGGER.warning("Speed test over the backup uplink: %s", err)
+            self._backup_test_failed(BACKUP_TEST_ERROR, str(err))
         finally:
             self.backup_speedtest = None
             self.async_update_listeners()
+
+    @callback
+    def _backup_test_step(self, step: str) -> None:
+        if self.backup_test is not None:
+            self.backup_test.step = step
+            self.async_update_listeners()
+
+    @callback
+    def _backup_test_failed(self, code: str, message: str) -> None:
+        test = self.backup_test
+        if test is not None and test.ended_at is None:
+            test.step, test.error, test.message = BACKUP_TEST_FAILED, code, message
+            test.ended_at = dt_util.utcnow()
 
     async def _async_wait(self, predicate: Callable[[NetworkState], bool], seconds: float) -> bool:
         """Return whether ``predicate`` holds for a state within ``seconds``."""

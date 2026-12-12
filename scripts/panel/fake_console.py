@@ -91,6 +91,9 @@ class FakeConsole:
         # gateway sends its state about once a second
         self._sockets: set[web.WebSocketResponse] = set()
         self._pushes: set[asyncio.Task[None]] = set()
+        # The last speed test: run time, interface, download, upload, ping. A
+        # speed test asked for finishes a moment later over the active uplink
+        self.speedtest = (self.started - 3 * 3600, "eth8", 912.4, 48.7, 9)
 
     # The runtime objects, in the shape stat/device and the websocket send
 
@@ -102,6 +105,10 @@ class FakeConsole:
     def switch(self) -> None:
         """Note the moment the traffic moved, as the gateway reports it, and push the gateway."""
         self.switched_at = int(time.time())
+        self.push()
+
+    def push(self) -> None:
+        """Send the gateway over every websocket, as the gateway does with every change."""
         message = {"meta": {"message": "device:sync"}, "data": [self.gateway()]}
         loop = asyncio.get_running_loop()
         for ws in list(self._sockets):
@@ -113,6 +120,7 @@ class FakeConsole:
         now = self.started
         backup = self.on_backup
         wan = "disabled" if self.wan_type == "disabled" else "online" if self.cable else "offline"
+        run, iface, down, up, ping = self.speedtest
         return {
             "mac": self.mac,
             "type": "udm",
@@ -137,28 +145,28 @@ class FakeConsole:
                 "comment": "WAN_LTE_FAILOVER" if backup else "WAN",
                 "name": "gre1" if backup else "eth8",
                 "latency": 48 if backup else 12,
-                "speedtest_lastrun": now - 3 * 3600,
-                "speedtest_ping": 9,
+                "speedtest_lastrun": run,
+                "speedtest_ping": ping,
                 "speedtest_status": "Success",
-                "xput_down": 912.4,
-                "xput_up": 48.7,
+                "xput_down": down,
+                "xput_up": up,
             },
             "uptime_stats": {
                 "WAN": {"availability": 99.97, "latency_average": 12},
                 "WAN_LTE_FAILOVER": {"availability": 99.8, "latency_average": 48},
             },
             "speedtest-status": {
-                "interface_name": "eth8",
-                "source_interface": "if!eth8",
-                "rundate": now - 3 * 3600,
+                "interface_name": iface,
+                "source_interface": f"if!{iface}",
+                "rundate": run,
                 "runtime": 26,
                 "status_download": 2,
                 "status_ping": 2,
                 "status_summary": 2,
                 "status_upload": 2,
-                "xput_download": 912.4,
-                "xput_upload": 48.7,
-                "latency": 9,
+                "xput_download": down,
+                "xput_upload": up,
+                "latency": ping,
             },
             "last_lte_failover_transition_timestamp": (self.switched_at or now - 6 * 86400) * 1000,
         }
@@ -350,7 +358,17 @@ class FakeConsole:
     async def _command(self, request: web.Request) -> web.Response:
         if request.cookies.get("TOKEN") != f"token-{ADMIN_USERNAME}":
             return web.Response(status=403)
+        if (await request.json()).get("cmd") == "speedtest":
+            # The result a moment later, over the uplink that carries the traffic
+            asyncio.get_running_loop().call_later(1.5, self._speedtest_done)
         return web.json_response({"meta": {"rc": "ok"}, "data": []})
+
+    def _speedtest_done(self) -> None:
+        if self.on_backup:
+            self.speedtest = (int(time.time()), "gre1", 42.6, 8.1, 31)
+        else:
+            self.speedtest = (int(time.time()), "eth8", 905.2, 47.9, 10)
+        self.push()
 
     async def _wans(self, request: web.Request) -> web.Response:
         if not self._authorized(request):

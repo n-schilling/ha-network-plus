@@ -288,3 +288,32 @@ async def test_overview_unstable(
     await client.send_json_auto_id({"type": "network_plus/overview"})
     cable = (await client.receive_json())["result"]["console"]["uplinks"][0]
     assert cable["unstable"] == {"since": "2026-01-01T00:00:00+00:00", "outages": 3}
+
+
+async def test_start_backup_speedtest(
+    hass: HomeAssistant,
+    setup_admin_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    console: FakeConsole,
+) -> None:
+    """The page starts the speed test over the backup and follows its steps in the overview."""
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {"type": "network_plus/start_backup_speedtest", "entry_id": setup_admin_entry.entry_id}
+    )
+    assert (await client.receive_json())["success"]
+    await hass.async_block_till_done()
+    await client.send_json_auto_id({"type": "network_plus/overview"})
+    test = (await client.receive_json())["result"]["console"]["backup_test"]
+    assert test["step"] == "switching" and test["ended_at"] is None
+    # A second start is refused with the message of the button
+    await client.send_json_auto_id(
+        {"type": "network_plus/start_backup_speedtest", "entry_id": setup_admin_entry.entry_id}
+    )
+    error = (await client.receive_json())["error"]
+    assert error["code"] == "refused" and "in progress" in error["message"]
+    await setup_admin_entry.runtime_data.coordinator.async_stop_backup_speedtest()
+    await client.send_json_auto_id(
+        {"type": "network_plus/start_backup_speedtest", "entry_id": "nope"}
+    )
+    assert (await client.receive_json())["error"]["code"] == "not_found"

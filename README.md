@@ -50,6 +50,10 @@ Every backup drill with failover time, return time, LTE data and the averages:
 
 <img src="docs/screenshots/drills.png" alt="Tests, Drills: three drills with failover time, return time, LTE data and the averages" width="700">
 
+A speed test over the backup uplink, started on the page and followed to the end:
+
+<img src="docs/screenshots/backup-test.png" alt="Tests, Backup test: the start button, the steps switch to the backup, speed test, switch back and back on the preferred uplink with their times, and the result" width="700">
+
 The settings, with their explanations behind the (i):
 
 <img src="docs/screenshots/settings.png" alt="Settings, Uplinks: outages until unstable, the period, stable again after, internet counts as lost after" width="700">
@@ -155,6 +159,7 @@ If the console has an LTE backup device, it gets a device of its own below the g
 - **Uplinks › Addresses** (`/uplinks/addresses`): the current public addresses per uplink and every change, newest first, with the old and the new address.
 - **Tests › Speed tests** (`/tests/speedtests`): download over time per uplink, and every result with upload and ping.
 - **Tests › Drills** (`/tests/drills`): every backup drill with failover time, return time and LTE data, and the averages.
+- **Tests › Backup test** (`/tests/backuptest`, with the admin opt-in): starts the speed test over the backup uplink after a question, and shows its steps while it runs (switch to the backup, the speed test, switch back, back on the preferred uplink) with their times, then the result: download, upload, ping, LTE data and duration. If a step does not happen in time, the line says which. The last test stays on the page until the next one or a restart of Home Assistant; its result and its drill are kept in the history as always.
 - **Remote › Connected now** and **Remote › Sessions** (`/remote/now`, `/remote/sessions`): the Teleport and VPN clients connected now with the network they land in and their download and upload, and the finished sessions with their volume (the last values read before the session ended, so up to a minute may be missing).
 - **Settings › Uplinks**, **Settings › Backup & LTE**, **Settings › History** (`/settings/lines`, `/settings/backup`, `/settings/keep`): the [settings](#settings).
 - **Remote › Known devices** (`/remote/devices`): every remote client the console knows, connected now or before, with its network and when it was last connected, from the console's client history (read every 15 minutes). The console does not report a remote client's public address, so the page cannot show where it connects from.
@@ -209,7 +214,7 @@ Mind the data: in a test, about 60 MB per minute ran over LTE while the backup w
 
 The button **"Run speed test"** starts a speed test on the gateway, the same one UniFi Network runs on its schedule. It runs over the uplink that carries the traffic at that moment and takes well under a minute; the result arrives as soon as the gateway reports it. The button refuses while a test is running.
 
-The button **"Run speed test over backup uplink"** measures the backup: it switches the preferred uplink off (the switch turns on, the drill begins), waits for the gateway to fail over, runs the speed test, waits for the result and switches the preferred uplink on again, whatever happened in between. The press returns at once; the attribute `in_progress` says that the measurement is going on. The result arrives like any other, with the backup as uplink, and the drill protocol records the data it cost. The button refuses what the switch refuses, a running test and a second measurement. If the gateway does not fail over within 90 seconds or reports no result within 3 minutes, the uplink comes back and a warning goes to the log. See [A speed test over the backup uplink](#a-speed-test-over-the-backup-uplink) for the data cost.
+The button **"Run speed test over backup uplink"** measures the backup: it switches the preferred uplink off (the switch turns on, the drill begins), waits for the gateway to fail over, runs the speed test, waits for the result, switches the preferred uplink on again, whatever happened in between, and waits until the gateway routes over it again (at most five minutes). The press returns at once; the attribute `in_progress` says that the measurement is going on, until the gateway is back. The page starts the same test under **Tests › Backup test** and shows every step until the end. The result arrives like any other, with the backup as uplink, and the drill protocol records the data it cost. The button refuses what the switch refuses, a running test and a second measurement. If the gateway does not fail over within 90 seconds or reports no result within 3 minutes, the uplink comes back and a warning goes to the log. See [A speed test over the backup uplink](#a-speed-test-over-the-backup-uplink) for the data cost.
 
 ```mermaid
 stateDiagram-v2
@@ -578,7 +583,7 @@ Of an LTE backup device:
 
 ### WebSocket command
 
-`network_plus/overview` (administrators only), optional `entry_id`: the consoles, the chosen one's uplinks, LTE backup, remote clients and history. The page reads it every 30 seconds while it is open. `network_plus/about` (administrators only): the integration's `version`, for the line at the bottom of the page. `network_plus/settings` (administrators only), `entry_id`: every setting with `value`, `default`, `min`, `max`, and the expected link speed per WAN port. `network_plus/save_settings` (administrators only), `entry_id`, `settings` (name → number; a speed of 0 or none removes it): checks every value against its limits and keeps them; a changed expected link speed loads the console anew.
+`network_plus/overview` (administrators only), optional `entry_id`: the consoles, the chosen one's uplinks, LTE backup, remote clients and history. The page reads it every 30 seconds while it is open. `network_plus/about` (administrators only): the integration's `version`, for the line at the bottom of the page. `network_plus/settings` (administrators only), `entry_id`: every setting with `value`, `default`, `min`, `max`, and the expected link speed per WAN port. `network_plus/start_backup_speedtest` (administrators only), `entry_id`: starts the speed test over the backup uplink as its button does; a refusal comes back as error `refused` with the button's message. The overview carries the running or last test as `backup_test` (`step`: `switching`, `testing`, `returning`, `done` or `failed`, the times of each step, the result and `error`). `network_plus/save_settings` (administrators only), `entry_id`, `settings` (name → number; a speed of 0 or none removes it): checks every value against its limits and keeps them; a changed expected link speed loads the console anew.
 
 ## Installation
 

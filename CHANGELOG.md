@@ -4,6 +4,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-12
+
+### Added
+
+- **Tests › Backup test**: the page starts the speed test over the backup uplink (after a question, with the admin opt-in) and shows every step while it runs: the switch to the backup, the speed test, the switch back and the gateway back on the preferred uplink, each with its time, then the result with download, upload, ping, LTE data and duration. A step that does not happen in time is named. The page reads the console every 2 seconds while the test runs. New WebSocket command `network_plus/start_backup_speedtest`; the overview carries the test as `backup_test`.
+
+### Changed
+
+- The speed test over the backup uplink now ends once the gateway routes over the preferred uplink again (at most five minutes after the switch-back), not right after the switch-back; the button's attribute `in_progress` stays true that long.
+
 ## [0.19.0] - 2026-12-12
 
 ### Added
