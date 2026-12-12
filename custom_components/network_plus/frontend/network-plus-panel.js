@@ -32,6 +32,8 @@ if (!customElements.get("network-plus-panel")) {
     info: "M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z",
     // The areas: mdi:wan, mdi:speedometer, mdi:remote-desktop, mdi:cog
     cog: "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z",
+    // mdi:arrow-left, back to the list
+    back: "M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z",
     // mdi:content-save, the save button
     save: "M15,9H5V5H15M12,19A3,3 0 0,1 9,16A3,3 0 0,1 12,13A3,3 0 0,1 15,16A3,3 0 0,1 12,19M17,3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V7L17,3Z",
     wan: "M12,2A8,8 0 0,0 4,10C4,14.03 7,17.42 11,17.93V19H10A1,1 0 0,0 9,20H2V22H9A1,1 0 0,0 10,23H14A1,1 0 0,0 15,22H22V20H15A1,1 0 0,0 14,19H13V17.93C17,17.43 20,14.03 20,10A8,8 0 0,0 12,2M12,4C12,4 12.74,5.28 13.26,7H10.74C11.26,5.28 12,4 12,4M9.77,4.43C9.5,4.93 9.09,5.84 8.74,7H6.81C7.5,5.84 8.5,4.93 9.77,4.43M14.23,4.44C15.5,4.94 16.5,5.84 17.19,7H15.26C14.91,5.84 14.5,4.93 14.23,4.44M6.09,9H8.32C8.28,9.33 8.25,9.66 8.25,10C8.25,10.34 8.28,10.67 8.32,11H6.09C6.03,10.67 6,10.34 6,10C6,9.66 6.03,9.33 6.09,9M10.32,9H13.68C13.72,9.33 13.75,9.66 13.75,10C13.75,10.34 13.72,10.67 13.68,11H10.32C10.28,10.67 10.25,10.34 10.25,10C10.25,9.66 10.28,9.33 10.32,9M15.68,9H17.91C17.97,9.33 18,9.66 18,10C18,10.34 17.97,10.67 17.91,11H15.68C15.72,10.67 15.75,10.34 15.75,10C15.75,9.66 15.72,9.33 15.68,9M6.81,13H8.74C9.09,14.16 9.5,15.07 9.77,15.56C8.5,15.06 7.5,14.16 6.81,13M10.74,13H13.26C12.74,14.72 12,16 12,16C12,16 11.26,14.72 10.74,13M15.26,13H17.19C16.5,14.16 15.5,15.07 14.23,15.57C14.5,15.07 14.91,14.16 15.26,13Z",
@@ -171,6 +173,9 @@ if (!customElements.get("network-plus-panel")) {
       be_no_return: "The gateway is not back on {main} yet. It is switched on; check the uplinks.",
       be_cancelled: "The test was stopped (Home Assistant restarted or the console was reloaded).",
       be_error: "The test did not finish.", e_refused: "The test cannot start now.",
+      drillOpen: "Tap a drill for its steps.", drillBack: "All drills", drillKindTest: "speed test over the backup",
+      drillKindSwitch: "switched by hand", drillNoSteps: "From before the steps were kept: only the durations are known.",
+      drillMissing: "This drill is not in the kept history.",
     },
     de: {
       title: "Network Plus", tabUplinks: "Leitungen", tabTests: "Tests", tabRemote: "Fernzugriff", subStatus: "Status",
@@ -260,6 +265,9 @@ if (!customElements.get("network-plus-panel")) {
       be_no_return: "Das Gateway ist noch nicht zurück auf {main}. Sie ist eingeschaltet; bitte die Leitungen prüfen.",
       be_cancelled: "Der Test wurde angehalten (Home Assistant neu gestartet oder die Konsole neu geladen).",
       be_error: "Der Test ist nicht fertig geworden.", e_refused: "Der Test kann gerade nicht starten.",
+      drillOpen: "Eine Übung antippen für ihre Schritte.", drillBack: "Alle Übungen", drillKindTest: "Speedtest über das Backup",
+      drillKindSwitch: "per Schalter", drillNoSteps: "Aus der Zeit, bevor die Schritte gespeichert wurden: nur die Dauern sind bekannt.",
+      drillMissing: "Diese Übung ist nicht im aufbewahrten Verlauf.",
     },
   };
 
@@ -379,6 +387,8 @@ if (!customElements.get("network-plus-panel")) {
       this._href = href;
       this._route = { prefix: PANEL_PATH, path: `/${area[0]}/${parts[1]}` };
       this._tab = parts[1];
+      // A drill's steps: /tests/drills/<start of the drill>
+      this._detail = parts[1] === "drills" && parts[2] ? decodeURIComponent(parts[2]) : null;
       if (wanted && wanted !== this._chosen) {
         this._chosen = wanted;
         this._data = null;
@@ -433,6 +443,12 @@ if (!customElements.get("network-plus-panel")) {
     // The address of a page, with the console chosen
     _path(area, page, console = this._chosen) {
       return `${PANEL_PATH}/${area}/${page}${console ? `?console=${encodeURIComponent(console)}` : ""}`;
+    }
+
+    // One drill: its start in the address, so back and reload keep it
+    _openDrill(at) {
+      const query = this._chosen ? `?console=${encodeURIComponent(this._chosen)}` : "";
+      navigate(`${PANEL_PATH}/tests/drills/${encodeURIComponent(at)}${query}`);
     }
 
     // Fetches the page's data over the WebSocket; refresh calls it again. An answer
@@ -540,6 +556,13 @@ if (!customElements.get("network-plus-panel")) {
         if (act === "backup-ask") { this._backupAsk = true; this._backupNote = null; this._render(); }
         if (act === "backup-cancel") { this._backupAsk = false; this._render(); }
         if (act === "backup-start") this._startBackupTest();
+        if (act === "drill-back") navigate(this._path("tests", "drills"));
+        const row = e.target.closest?.("tr[data-drill]");
+        if (row) this._openDrill(row.dataset.drill);
+      });
+      root.addEventListener("keydown", (e) => {
+        const row = e.key === "Enter" && e.target.closest?.("tr[data-drill]");
+        if (row) this._openDrill(row.dataset.drill);
       });
       // Home Assistant's tabs of the pages of an area
       root.addEventListener("wa-tab-show", (e) => {
@@ -1157,20 +1180,28 @@ if (!customElements.get("network-plus-panel")) {
       }
       let html = this._card(esc(this._t("backupTitle")), body, this._t("backupHelp", names));
       if (!t) return html + this._card(esc(this._t("backupSteps")), `<div class="muted">${esc(this._t("backupNone"))}</div>`, "", "list");
-      // The four steps: each done with its time, the current one running, the rest waiting
+      return html + this._testView(t, names, { withTest: true, running });
+    }
+
+    // The steps of a speed test over the backup or of a drill, with their times, how it
+    // ended and the result. withTest: the speed test is one of the steps; complete: a
+    // drill from the history, whose every step happened even where no time was kept
+    _testView(t, names, { withTest = false, running = false, complete = false } = {}) {
       const steps = [
         ["backupStepSwitch", t.on_backup_at, t.failover_seconds],
-        ["backupStepTest", t.result_at, null],
+        withTest && ["backupStepTest", t.result_at, null],
         ["backupStepBack", t.switched_back_at, null],
         ["backupStepHome", t.back_at, t.restore_seconds],
-      ];
-      const current = steps.findIndex(([, at]) => !at);
+      ].filter(Boolean);
+      const done = ([, at, seconds]) => !!at || Number.isFinite(seconds) || complete;
+      const current = steps.findIndex((step) => !done(step));
       let items = `<div class="item"><ha-svg-icon class="kind" style="color:${STATE_COLOR.on}" path="${MDI.speedometer}" role="img" aria-label="${esc(this._t("backupStarted"))}"></ha-svg-icon>` +
-        `<span class="clock">${esc(this._clock(t.started_at))}</span>` +
+        `<span class="clock">${esc(this._clock(t.started_at || t.at))}</span>` +
         `<div class="text"><span class="headline">${esc(this._t("backupStarted"))}</span></div></div>`;
-      steps.forEach(([key, at, seconds], i) => {
+      steps.forEach((step, i) => {
+        const [key, at, seconds] = step;
         let mark, note;
-        if (at) {
+        if (done(step)) {
           mark = `<ha-svg-icon class="kind" style="color:${STATE_COLOR.ok}" path="${MDI.ok}" role="img" aria-label="${esc(this._t("online"))}"></ha-svg-icon>`;
           note = Number.isFinite(seconds) ? this._t("backupAfter", { d: this._duration(seconds) }) : "";
           if (key === "backupStepTest") note = this._speeds(t);
@@ -1187,25 +1218,42 @@ if (!customElements.get("network-plus-panel")) {
         items += `<div class="item">${mark}<span class="clock">${at ? esc(this._clock(at)) : ""}</span>` +
           `<div class="text"><span class="headline">${esc(this._t(key, names))}</span>${note ? `<span class="supporting">${esc(note)}</span>` : ""}</div></div>`;
       });
-      html += this._card(esc(this._t("backupSteps")), items, "", "list");
+      let html = this._card(esc(this._t("backupSteps")), items, "", "list");
       if (t.error) {
         html += this._alert("error", this._t(`be_${t.error}`, names), t.message ? `${this._t("errDetail")}: ${t.message}` : "");
       } else if (t.step === "done") {
         html += this._alert("success", this._t("backupDone", names));
       }
-      if (t.result_at) {
+      const end = t.ended_at || t.back_at;
+      if (t.result_at || !withTest) {
         html += this._card(esc(this._t("backupResult")), this._kv([
-          [this._t("download"), Number.isFinite(t.download) ? `${this._num(t.download)} Mbit/s` : "–"],
-          [this._t("upload"), Number.isFinite(t.upload) ? `${this._num(t.upload)} Mbit/s` : "–"],
-          [this._t("ping"), Number.isFinite(t.ping) ? `${this._num(t.ping)} ms` : "–"],
+          withTest && [this._t("download"), Number.isFinite(t.download) ? `${this._num(t.download)} Mbit/s` : "–"],
+          withTest && [this._t("upload"), Number.isFinite(t.upload) ? `${this._num(t.upload)} Mbit/s` : "–"],
+          withTest && [this._t("ping"), Number.isFinite(t.ping) ? `${this._num(t.ping)} ms` : "–"],
           [this._t("backupData"), esc(this._bytes(t.data_used_bytes))],
-          t.ended_at && [this._t("backupTotal"), esc(this._duration((time(t.ended_at) - time(t.started_at)) / 1000))],
+          end && [this._t("backupTotal"), esc(this._duration((time(end) - time(t.started_at || t.at)) / 1000))],
         ]));
       }
       return html;
     }
 
+    // Tests › Drills › one drill: what the history knows of its steps, with the
+    // speed test if it was one; a drill from before the steps were kept shows its durations
+    _drillDetail(c, at) {
+      const names = this._backupNames(c);
+      const drill = c.history.drills.find((d) => d.at === at);
+      const detail = (c.history.details || []).find((d) => d.at === at);
+      const back = `<ha-button appearance="plain" data-act="drill-back"><ha-svg-icon slot="start" path="${MDI.back}"></ha-svg-icon>${esc(this._t("drillBack"))}</ha-button>`;
+      if (!drill && !detail) return back + this._alert("warning", this._t("drillMissing"));
+      const t = { ...(drill || {}), ...(detail || {}) };
+      const kind = detail?.speedtest ? this._t("drillKindTest") : this._t("drillKindSwitch");
+      const head = this._card(`<span>${esc(this._when(at))}</span> <span class="muted head-note">${esc(kind)}</span>`,
+        back + (detail ? "" : `<div class="muted">${esc(this._t("drillNoSteps"))}</div>`));
+      return head + this._testView(t, names, { withTest: !!detail?.speedtest, complete: !t.error });
+    }
+
     _drills(c) {
+      if (this._detail) return this._drillDetail(c, this._detail);
       const drills = c.history.drills;
       const hint = c.admin ? "" : this._alert("info", this._t("noAdmin"), this._t("noAdminWhy"));
       if (!drills.length) {
@@ -1216,8 +1264,9 @@ if (!customElements.get("network-plus-panel")) {
         const v = drills.map((d) => d[key]).filter(Number.isFinite);
         return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN;
       };
+      // Every drill opens its steps
       const rows = [...drills].reverse().map((d) =>
-        `<tr><td>${esc(this._when(d.at))}</td><td class="n">${esc(this._duration(d.failover_seconds))}</td>` +
+        `<tr class="link" data-drill="${esc(d.at)}" tabindex="0" role="link"><td>${esc(this._when(d.at))}</td><td class="n">${esc(this._duration(d.failover_seconds))}</td>` +
         `<td class="n">${esc(this._duration(d.restore_seconds))}</td><td class="n">${esc(this._bytes(d.data_used_bytes))}</td></tr>`).join("");
       const mean = drills.length > 1
         ? `<tr class="sum"><td>${esc(this._t("average"))}</td><td class="n">${esc(this._duration(avg("failover_seconds")))}</td>` +
@@ -1225,7 +1274,7 @@ if (!customElements.get("network-plus-panel")) {
         : "";
       const table = `<div class="scroll"><table class="data"><tr><th>${esc(this._t("drillStart"))}</th><th class="n">${esc(this._t("failoverTime"))}</th>` +
         `<th class="n">${esc(this._t("restoreTime"))}</th><th class="n">${esc(this._t("data"))}</th></tr>${rows}${mean}</table></div>`;
-      return hint + this._card(esc(this._t("subDrills")), table, this._t("keptDrills"));
+      return hint + this._card(esc(this._t("subDrills")), table, `${this._t("keptDrills")} ${this._t("drillOpen")}`);
     }
 
     // Remote › Connected now
@@ -1310,6 +1359,9 @@ if (!customElements.get("network-plus-panel")) {
     ha-card { display: block; overflow: hidden; }
     ha-card.list .card-content { padding: 0 0 8px; }
     ha-card.settings .card-content { padding: 0 0 8px; }
+    tr.link { cursor: pointer; }
+    tr.link:hover td, tr.link:focus-visible td { background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
+    tr.link:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
     ha-settings-row { --settings-row-content-width: 100%; padding: 0 16px; }
     ha-settings-row + ha-settings-row:not([narrow]) { border-top: 1px solid var(--divider-color); }
     ha-settings-row .heading { display: inline-flex; align-items: center; gap: 2px; }

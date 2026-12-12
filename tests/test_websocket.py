@@ -98,7 +98,14 @@ async def test_overview(
             "uplinks": {"WAN": True, "WAN_LTE_FAILOVER": False},
         },
     ]
-    assert set(console["history"]) == {"days", "events", "speedtests", "drills", "sessions"}
+    assert set(console["history"]) == {
+        "days",
+        "events",
+        "speedtests",
+        "drills",
+        "sessions",
+        "details",
+    }
     # Asked for by its ID, the same console
     await client.send_json_auto_id(
         {"type": "network_plus/overview", "entry_id": setup_admin_entry.entry_id}

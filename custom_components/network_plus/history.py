@@ -102,6 +102,8 @@ class History:
         self.speedtests: list[dict[str, Any]] = []
         self.drills: list[dict[str, Any]] = []
         self.sessions: list[dict[str, Any]] = []
+        # The steps of each drill and speed test over the backup, by the drill's start
+        self.details: list[dict[str, Any]] = []
         self._dirty = False
         # Byte counts of open sessions changed since the last write: they change
         # every minute, so they are written with the next change or at unload
@@ -110,7 +112,7 @@ class History:
     async def async_load(self) -> None:
         """Read the stored history; an unreadable part starts empty."""
         data = await self._store.async_load() or {}
-        for name in ("events", "speedtests", "drills", "sessions"):
+        for name in ("events", "speedtests", "drills", "sessions", "details"):
             value = data.get(name)
             items = [item for item in value if _valid(item)] if isinstance(value, list) else []
             setattr(self, name, items)
@@ -128,6 +130,7 @@ class History:
             coordinator.async_add_listener(lambda: self.note_remote(coordinator)),
             self.hass.bus.async_listen(EVENT_SPEEDTEST, self._on_speedtest),
             self.hass.bus.async_listen(EVENT_DRILL, self._on_drill),
+            coordinator.async_add_detail_listener(self.note_detail),
         ]
         self.note_remote(coordinator)
 
@@ -170,6 +173,23 @@ class History:
         if any(item["at"] == at for item in self.drills):
             return
         self.drills.append({"at": at, **{key: data.get(key) for key in DRILL_FIELDS}})
+        self._changed()
+
+    @callback
+    def note_detail(self, detail: dict[str, Any]) -> None:
+        """Keep the steps of a drill or a speed test over the backup, by the drill's start.
+
+        A drill and the speed test it ran for come in either order; what one
+        knows (not None) is added to what the other brought.
+        """
+        at = detail.get("at")
+        if parse_time(at) is None:
+            return
+        item = next((d for d in self.details if d["at"] == at), None)
+        if item is None:
+            item = {"at": at}
+            self.details.append(item)
+        item.update({key: value for key, value in detail.items() if value is not None})
         self._changed()
 
     @callback
@@ -224,6 +244,7 @@ class History:
             "events": sorted(self.events, key=event_time),
             "speedtests": sorted(self.speedtests, key=event_time),
             "drills": sorted(self.drills, key=event_time),
+            "details": sorted(self.details, key=event_time),
             # The key only tells sessions apart; the page has no use for it
             "sessions": [
                 {k: v for k, v in session.items() if k != "key"}
@@ -267,6 +288,7 @@ class History:
             "speedtests": self.speedtests,
             "drills": self.drills,
             "sessions": self.sessions,
+            "details": self.details,
         }
 
     def _prune(self) -> None:

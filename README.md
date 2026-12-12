@@ -54,6 +54,10 @@ A speed test over the backup uplink, started on the page and followed to the end
 
 <img src="docs/screenshots/backup-test.png" alt="Tests, Backup test: the start button, the steps switch to the backup, speed test, switch back and back on the preferred uplink with their times, and the result" width="700">
 
+Every drill keeps its steps; a tap in the list of drills opens them:
+
+<img src="docs/screenshots/drill-detail.png" alt="Tests, Drills, one drill: its start, the kind (speed test over the backup), the steps with their times and the result" width="700">
+
 The settings, with their explanations behind the (i):
 
 <img src="docs/screenshots/settings.png" alt="Settings, Uplinks: outages until unstable, the period, stable again after, internet counts as lost after" width="700">
@@ -158,8 +162,8 @@ If the console has an LTE backup device, it gets a device of its own below the g
 - **Uplinks › History** (`/uplinks/history`): failovers and returns with how long the backup carried the traffic, brief failovers, uplinks going down and up with how long they were gone, an uplink unstable and stable again, the internet lost and back, new public addresses. On the status page an unstable uplink has the badge "Unstable" with its outages, a lost internet a line at the top, and every uplink its outages in the last 24 hours and 7 days.
 - **Uplinks › Addresses** (`/uplinks/addresses`): the current public addresses per uplink and every change, newest first, with the old and the new address.
 - **Tests › Speed tests** (`/tests/speedtests`): download over time per uplink, and every result with upload and ping.
-- **Tests › Drills** (`/tests/drills`): every backup drill with failover time, return time and LTE data, and the averages.
-- **Tests › Backup test** (`/tests/backuptest`, with the admin opt-in): starts the speed test over the backup uplink after a question, and shows its steps while it runs (switch to the backup, the speed test, switch back, back on the preferred uplink) with their times, then the result: download, upload, ping, LTE data and duration. If a step does not happen in time, the line says which. The last test stays on the page until the next one or a restart of Home Assistant; its result and its drill are kept in the history as always.
+- **Tests › Drills** (`/tests/drills`): every backup drill with failover time, return time and LTE data, and the averages. A tap on a drill opens its steps (`/tests/drills/<start>`): the switch to the backup, the speed test if it was one, the switch back and the return, with their times, and the result; a drill from before 0.20.0 shows its durations only.
+- **Tests › Backup test** (`/tests/backuptest`, with the admin opt-in): starts the speed test over the backup uplink after a question, and shows its steps while it runs (switch to the backup, the speed test, switch back, back on the preferred uplink) with their times, then the result: download, upload, ping, LTE data and duration. If a step does not happen in time, the line says which. The last test stays on this page until the next one or a restart of Home Assistant; its steps are kept with its drill under **Tests › Drills**.
 - **Remote › Connected now** and **Remote › Sessions** (`/remote/now`, `/remote/sessions`): the Teleport and VPN clients connected now with the network they land in and their download and upload, and the finished sessions with their volume (the last values read before the session ended, so up to a minute may be missing).
 - **Settings › Uplinks**, **Settings › Backup & LTE**, **Settings › History** (`/settings/lines`, `/settings/backup`, `/settings/keep`): the [settings](#settings).
 - **Remote › Known devices** (`/remote/devices`): every remote client the console knows, connected now or before, with its network and when it was last connected, from the console's client history (read every 15 minutes). The console does not report a remote client's public address, so the page cannot show where it connects from.

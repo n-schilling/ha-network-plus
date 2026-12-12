@@ -250,6 +250,8 @@ class BackupTest:
         """Return the test with the times of its drill, as the page shows it."""
         own = drill if drill is not None and drill.started_at >= self.started_at else None
         return {
+            # The drill the test ran as, by its start; the page's details join on it
+            "at": (own.started_at if own else self.started_at).isoformat(),
             "started_at": self.started_at.isoformat(),
             "step": self.step,
             "on_backup_at": _iso_text(own.failover_at if own else None),
@@ -339,6 +341,18 @@ class Drill:
             restored_at=_iso(data.get("restored_at")),
             usage_end=_int(data.get("usage_end")),
         )
+
+    def details(self) -> dict[str, Any]:
+        """Return the steps of the drill with their times, for the page's detail view."""
+        return {
+            "at": self.started_at.isoformat(),
+            "on_backup_at": _iso_text(self.failover_at),
+            "switched_back_at": _iso_text(self.ended_at),
+            "back_at": _iso_text(self.restored_at),
+            "failover_seconds": self.failover_seconds,
+            "restore_seconds": self.restore_seconds,
+            "data_used_bytes": self.data_used,
+        }
 
     def event_attributes(self) -> dict[str, Any]:
         """Return what the event "drill_completed" carries."""

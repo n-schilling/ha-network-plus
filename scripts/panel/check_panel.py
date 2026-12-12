@@ -1176,6 +1176,46 @@ async def check_page(
 
     await checks.run("Tests, Backup test: started on the page, every step to the end", backup_test)
 
+    async def drill_details() -> None:
+        # Every drill opens its steps; the newest is the backup test of the check before
+        await _goto(page, instance, "tests/drills")
+        rows = page.locator(f"{PANEL} tr[data-drill]")
+        expect(await rows.count() >= 4, f"drills {await rows.count()}")
+        await rows.first.click()
+        await page.wait_for_url("**/network-plus/tests/drills/*")
+        steps = page.locator(f"{PANEL} .item")
+        await steps.first.wait_for()
+        text = await _text(page)
+        expect("speed test over the backup" in text, f"kind: {text[:200]!r}")
+        expect("Speed test over LTE Failover WAN" in text and "43 Mbit/s" in text, "test step")
+        marks = await page.locator(PANEL).evaluate(
+            """el => [...el.shadowRoot.querySelectorAll(".item .kind")]
+                .map((k) => k.getAttribute("aria-label"))"""
+        )
+        expect(marks == ["Started"] + ["Online"] * 4, f"steps {marks}")
+        if shots is not None:
+            await page.screenshot(path=str(shots / "drill-detail.png"))
+        # A reload keeps the drill, back leads to the list
+        await page.reload()
+        await page.locator(f"{PANEL} .item").first.wait_for()
+        await page.locator(f"{PANEL} ha-button[data-act=drill-back]").click()
+        await page.wait_for_url("**/network-plus/tests/drills")
+        await page.locator(f"{PANEL} tr[data-drill]").first.wait_for()
+        # A drill from before the steps were kept: its durations, every step done
+        await page.locator(f"{PANEL} tr[data-drill]").last.click()
+        await page.wait_for_url("**/network-plus/tests/drills/*")
+        await page.locator(f"{PANEL} .item").first.wait_for()
+        text = await _text(page)
+        expect("only the durations are known" in text, f"old drill: {text[:300]!r}")
+        expect("Speed test over" not in text, "a speed test step on a plain drill")
+        # By the keyboard as well
+        await _goto(page, instance, "tests/drills")
+        await page.locator(f"{PANEL} tr[data-drill]").first.focus()
+        await page.keyboard.press("Enter")
+        await page.wait_for_url("**/network-plus/tests/drills/*")
+
+    await checks.run("Tests, Drills: every drill opens its steps, back to the list", drill_details)
+
     async def remote() -> None:
         await _goto(page, instance, "remote/now")
         text = await _text(page)

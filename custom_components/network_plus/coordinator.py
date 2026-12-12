@@ -192,6 +192,8 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         # which are newer than its own snapshot
         self._pushed_macs: set[str] = set()
         self._event_listeners: list[Callable[[UplinkEvent], None]] = []
+        # Listeners for the details of a drill or a speed test over the backup
+        self._detail_listeners: list[Callable[[dict[str, Any]], None]] = []
         # Last known status and address per uplink and the last known active
         # uplink, for changes across a gap or an unknown state in between
         self._known_online: dict[str, bool] = {}
@@ -796,6 +798,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
             self._backup_test_failed(BACKUP_TEST_ERROR, str(err))
         finally:
             self.backup_speedtest = None
+            self._emit_detail({**test.as_dict(self.drill), "speedtest": True})
             self.async_update_listeners()
 
     @callback
@@ -938,8 +941,27 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         )
 
     @callback
+    def async_add_detail_listener(
+        self, listener: Callable[[dict[str, Any]], None]
+    ) -> CALLBACK_TYPE:
+        """Call ``listener`` with the details of every drill and backup speed test that ends."""
+        self._detail_listeners.append(listener)
+
+        @callback
+        def _remove() -> None:
+            self._detail_listeners.remove(listener)
+
+        return _remove
+
+    @callback
+    def _emit_detail(self, detail: dict[str, Any]) -> None:
+        for listener in list(self._detail_listeners):
+            listener(detail)
+
+    @callback
     def _announce_drill(self, drill: Drill) -> None:
         """Fire the event for a completed drill; the logbook and the page take it from there."""
+        self._emit_detail(drill.details())
         self.hass.bus.async_fire(
             EVENT_DRILL,
             {

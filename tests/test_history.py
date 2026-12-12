@@ -391,3 +391,21 @@ async def test_store_without_sessions_is_migrated(
     await hass.async_block_till_done()
     assert hass_storage[key]["minor_version"] == 2
     assert [s["name"] for s in _history(config_entry).sessions] == ["Phone"]
+
+
+async def test_details_merge_in_either_order(
+    hass: HomeAssistant, setup_entry: MockConfigEntry, hass_storage: dict[str, Any]
+) -> None:
+    """A drill and its speed test are joined by the drill's start, known values win."""
+    history = _history(setup_entry)
+    at = "2026-12-01T10:00:00+00:00"
+    history.note_detail({"at": at, "speedtest": True, "download": 42.0, "back_at": None})
+    history.note_detail({"at": at, "back_at": "2026-12-01T10:03:00+00:00", "download": None})
+    history.note_detail({"at": "junk", "download": 1.0})
+    assert history.details == [
+        {"at": at, "speedtest": True, "download": 42.0, "back_at": "2026-12-01T10:03:00+00:00"}
+    ]
+    assert history.as_dict()["details"] == history.details
+    await history.async_flush()
+    key = storage_key(setup_entry.entry_id)
+    assert hass_storage[key]["data"]["details"] == history.details

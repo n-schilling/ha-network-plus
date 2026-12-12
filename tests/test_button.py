@@ -198,6 +198,11 @@ async def test_backup_speedtest_runs_the_whole_sequence(
     assert drill["failover_at"] is not None and drill["ended_at"] is not None
     shown = test.as_dict(coordinator.drill)
     assert shown["step"] == "done" and shown["error"] is None
+    # The page's history keeps the steps of the drill with the speed test, by the drill's start
+    [detail] = setup_admin_entry.runtime_data.history.details
+    assert detail["at"] == shown["at"] == setup_admin_entry.data[CONF_DRILL]["started_at"]
+    assert detail["speedtest"] is True and detail["download"] == 40.0
+    assert detail["on_backup_at"] and detail["back_at"] and detail["restore_seconds"] == 20.0
     assert shown["failover_seconds"] == 15.0 and shown["restore_seconds"] == 20.0
     assert shown["on_backup_at"] and shown["switched_back_at"] and shown["back_at"]
     assert shown["ended_at"] is not None
