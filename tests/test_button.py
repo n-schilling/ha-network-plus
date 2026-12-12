@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import replace
 from datetime import timedelta
 import logging
 from unittest.mock import patch
@@ -16,6 +17,7 @@ from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON, STATE_UNAVA
 from homeassistant.core import Context, HomeAssistant
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
 from homeassistant.helpers import entity_registry as er, issue_registry as ir
+from homeassistant.util import dt as dt_util
 
 from custom_components.network_plus.api import (
     NetworkAuthError,
@@ -175,7 +177,8 @@ async def test_backup_speedtest_runs_the_whole_sequence(
     await _settle(hass)
     coordinator = setup_admin_entry.runtime_data.coordinator
     test = coordinator.backup_test
-    assert test is not None and test.step == "returning" and test.download == 40.0
+    assert test is not None and test.ended_at is None
+    assert coordinator.drill is not None and coordinator.drill.download == 40.0
     assert console.writes == [("net-wan", "disabled"), ("net-wan", "dhcp")]
     assert _state(hass, SWITCH) == STATE_OFF
     # Still running until the gateway routes over the preferred uplink again
@@ -197,12 +200,12 @@ async def test_backup_speedtest_runs_the_whole_sequence(
     drill = setup_admin_entry.data[CONF_DRILL]
     assert drill["failover_at"] is not None and drill["ended_at"] is not None
     shown = test.as_dict(coordinator.drill)
-    assert shown["step"] == "done" and shown["error"] is None
-    # The page's history keeps the steps of the drill with the speed test, by the drill's start
-    [detail] = setup_admin_entry.runtime_data.history.details
-    assert detail["at"] == shown["at"] == setup_admin_entry.data[CONF_DRILL]["started_at"]
-    assert detail["speedtest"] is True and detail["download"] == 40.0
-    assert detail["on_backup_at"] and detail["back_at"] and detail["restore_seconds"] == 20.0
+    assert shown["ended_at"] is not None and shown["error"] is None
+    # The drill in the page's history keeps the steps and the speed test's result
+    kept = setup_admin_entry.runtime_data.history.drills[-1]
+    assert kept["at"] == setup_admin_entry.data[CONF_DRILL]["started_at"]
+    assert kept["speedtest"] is True and kept["download"] == 40.0 and kept["error"] is None
+    assert kept["on_backup_at"] and kept["back_at"] and kept["restore_seconds"] == 20.0
     assert shown["failover_seconds"] == 15.0 and shown["restore_seconds"] == 20.0
     assert shown["on_backup_at"] and shown["switched_back_at"] and shown["back_at"]
     assert shown["ended_at"] is not None
@@ -257,8 +260,10 @@ async def test_backup_speedtest_without_failover(
     assert console.writes == [("net-wan", "disabled"), ("net-wan", "dhcp")]
     assert _in_progress(hass) is False
     assert "did not switch to the backup in time" in caplog.text
-    test = setup_admin_entry.runtime_data.coordinator.backup_test
-    assert test is not None and (test.step, test.error) == ("failed", "no_failover")
+    coordinator = setup_admin_entry.runtime_data.coordinator
+    test = coordinator.backup_test
+    assert test is not None and test.error == "no_failover" and test.ended_at is not None
+    assert coordinator.drill is not None and coordinator.drill.error == "no_failover"
 
 
 async def test_backup_speedtest_without_result(
@@ -457,9 +462,9 @@ async def test_backup_speedtest_stopped(
     await _settle(hass)
     await coordinator.async_stop_backup_speedtest()
     test = coordinator.backup_test
-    assert test is not None and (test.step, test.error) == ("failed", "cancelled")
-    # A second note after the end changes nothing
-    coordinator._backup_test_failed("error", "late")
-    assert test.error == "cancelled"
-    coordinator.backup_test = None
-    coordinator._backup_test_step("testing")
+    assert test is not None and test.error == "cancelled"
+    # A completed drill keeps what it has
+    assert coordinator.drill is not None
+    coordinator._save_drill(replace(coordinator.drill, restored_at=dt_util.utcnow()))
+    coordinator._note_test(error="late")
+    assert coordinator.drill.error == "cancelled"

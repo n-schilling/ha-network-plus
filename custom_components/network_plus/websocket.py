@@ -7,7 +7,6 @@ command of its own, so the line stays when the overview fails.
 
 from __future__ import annotations
 
-from datetime import datetime
 import math
 from typing import Any
 
@@ -37,7 +36,7 @@ from .const import (
 )
 from .coordinator import NetworkConfigEntry
 from .entity import expected_speed
-from .model import LanNetwork, LteBackup, NetworkState, Uplink
+from .model import LanNetwork, LteBackup, NetworkState, Uplink, iso_text
 
 # The version of the integration, as manifest.json has it; the page shows it at the bottom
 DATA_VERSION: HassKey[str] = HassKey(f"{DOMAIN}_version")
@@ -108,7 +107,7 @@ def websocket_overview(
             "backup_test": None
             if runtime.coordinator.backup_test is None
             else runtime.coordinator.backup_test.as_dict(runtime.coordinator.drill),
-            "internet_lost_since": _iso(runtime.stability.lost_since),
+            "internet_lost_since": iso_text(runtime.stability.lost_since),
             "stable_after_minutes": int(runtime.stability.quiet.total_seconds() // 60),
             "history": runtime.history.as_dict(),
         }
@@ -135,7 +134,7 @@ def state_dict(entry: NetworkConfigEntry, state: NetworkState) -> dict[str, Any]
             {
                 "name": c.name,
                 "type": c.type,
-                "since": _iso(c.since),
+                "since": iso_text(c.since),
                 "down_bytes": c.down_bytes,
                 "up_bytes": c.up_bytes,
                 "network": _network_name(state, c.network_id),
@@ -148,7 +147,7 @@ def state_dict(entry: NetworkConfigEntry, state: NetworkState) -> dict[str, Any]
             {
                 "name": c.name,
                 "type": c.type,
-                "last_seen": _iso(c.last_seen),
+                "last_seen": iso_text(c.last_seen),
                 "connected": c.connected,
                 "network": _network_name(state, c.network_id),
             }
@@ -213,14 +212,10 @@ def _lte(lte: LteBackup) -> dict[str, Any]:
         "used_percent": lte.usage_percent,
         "limit_bytes": lte.hard_limit if lte.limit_enabled else None,
         "warning_bytes": lte.soft_limit if lte.limit_enabled else None,
-        "period_start": _iso(lte.period_start),
+        "period_start": iso_text(lte.period_start),
         "rssi": lte.rssi,
         "rsrp": lte.rsrp,
     }
-
-
-def _iso(value: datetime | None) -> str | None:
-    return value.isoformat() if value else None
 
 
 def _loaded_entry(hass: HomeAssistant, entry_id: str) -> NetworkConfigEntry | None:

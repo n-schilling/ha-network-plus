@@ -447,8 +447,7 @@ if (!customElements.get("network-plus-panel")) {
 
     // One drill: its start in the address, so back and reload keep it
     _openDrill(at) {
-      const query = this._chosen ? `?console=${encodeURIComponent(this._chosen)}` : "";
-      navigate(`${PANEL_PATH}/tests/drills/${encodeURIComponent(at)}${query}`);
+      navigate(this._path("tests", `drills/${encodeURIComponent(at)}`));
     }
 
     // Fetches the page's data over the WebSocket; refresh calls it again. An answer
@@ -495,9 +494,9 @@ if (!customElements.get("network-plus-panel")) {
         this._busy();
       }
       if (request === this._request) this._render();
-      // While a speed test over the backup runs, every 2 s instead of every 30
+      // While a speed test over the backup runs and its page is open, every 2 s instead of every 30
       window.clearTimeout(this._fast);
-      const running = this._data?.console?.backup_test && !this._data.console.backup_test.ended_at;
+      const running = this._tab === "backuptest" && this._data?.console?.backup_test && !this._data.console.backup_test.ended_at;
       if (running && request === this._request) this._fast = window.setTimeout(() => this._load(), 2000);
     }
 
@@ -980,6 +979,22 @@ if (!customElements.get("network-plus-panel")) {
       return this._card(esc(this._t("networks")), `<div class="scroll"><table class="data">${head}${rows}</table></div>`, this._t("networksHelp"));
     }
 
+    // A state as an icon with its word for the reader, in a state's colour
+    _mark(icon, color, word) {
+      return `<ha-svg-icon class="kind" style="color:${STATE_COLOR[color]}" path="${MDI[icon]}" role="img" aria-label="${esc(word)}"></ha-svg-icon>`;
+    }
+
+    // One line of a list: its mark (HTML), the time, a headline and a note
+    _item(mark, at, title, note = "") {
+      return `<div class="item">${mark}<span class="clock">${at ? esc(this._clock(at)) : ""}</span>` +
+        `<div class="text"><span class="headline">${esc(title)}</span>${note ? `<span class="supporting">${esc(note)}</span>` : ""}</div></div>`;
+    }
+
+    // A number with its unit, or a dash
+    _unit(v, unit) {
+      return Number.isFinite(v) ? `${this._num(v)} ${unit}` : "–";
+    }
+
     _speeds(s) {
       const parts = [];
       if (Number.isFinite(s.download)) parts.push(`↓ ${this._num(s.download)}`);
@@ -1063,9 +1078,7 @@ if (!customElements.get("network-plus-panel")) {
           items += `<h2 class="day">${esc(d)}</h2>`;
         }
         const [icon, color, word] = KIND[r.kind];
-        items += `<div class="item"><ha-svg-icon class="kind" style="color:${STATE_COLOR[color]}" path="${MDI[icon]}" role="img" aria-label="${esc(this._t(word))}"></ha-svg-icon>` +
-          `<span class="clock">${esc(this._clock(r.at))}</span>` +
-          `<div class="text"><span class="headline">${esc(r.title)}</span>${r.note ? `<span class="supporting">${esc(r.note)}</span>` : ""}</div></div>`;
+        items += this._item(this._mark(icon, color, this._t(word)), r.at, r.title, r.note);
       }
       return this._card(esc(this._t("subHistory")), items, help, "list");
     }
@@ -1137,7 +1150,6 @@ if (!customElements.get("network-plus-panel")) {
       return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(this._t("chart", { names }))}">${grid}${labels}${lines}</svg>`;
     }
 
-    // Tests › Drills: every drill with failover time, return time and LTE data
     // The names for the texts of the backup test: the preferred uplink and the backup
     _backupNames(c) {
       const main = c.uplinks.find((u) => u.key === c.primary);
@@ -1148,16 +1160,12 @@ if (!customElements.get("network-plus-panel")) {
     async _startBackupTest() {
       const entryId = this._data?.console?.entry_id;
       this._backupAsk = false;
-      if (!entryId || this._backupStarting) return;
-      this._backupStarting = true;
-      this._render();
+      if (!entryId) return;
       try {
         await this._hass.callWS({ type: `${DOMAIN}/start_backup_speedtest`, entry_id: entryId });
         this._backupNote = null;
       } catch (err) {
         this._backupNote = this._error(err);
-      } finally {
-        this._backupStarting = false;
       }
       this._load();
     }
@@ -1176,17 +1184,18 @@ if (!customElements.get("network-plus-panel")) {
           `<ha-button slot="action" appearance="plain" data-act="backup-cancel">${esc(this._t("backupCancel"))}</ha-button>` +
           `<ha-button slot="action" data-act="backup-start">${esc(this._t("backupStart"))}</ha-button></ha-alert>`;
       } else {
-        body += `<ha-button data-act="backup-ask"${this._backupStarting ? " disabled" : ""}>${esc(this._t("backupStart"))}</ha-button>`;
+        body += `<ha-button data-act="backup-ask">${esc(this._t("backupStart"))}</ha-button>`;
       }
       let html = this._card(esc(this._t("backupTitle")), body, this._t("backupHelp", names));
       if (!t) return html + this._card(esc(this._t("backupSteps")), `<div class="muted">${esc(this._t("backupNone"))}</div>`, "", "list");
-      return html + this._testView(t, names, { withTest: true, running });
+      return html + this._testView(t, names, { running });
     }
 
     // The steps of a speed test over the backup or of a drill, with their times, how it
-    // ended and the result. withTest: the speed test is one of the steps; complete: a
-    // drill from the history, whose every step happened even where no time was kept
-    _testView(t, names, { withTest = false, running = false, complete = false } = {}) {
+    // ended and the result. complete: a drill from the history, whose every step
+    // happened even where no time was kept
+    _testView(t, names, { running = false, complete = false } = {}) {
+      const withTest = !!t.speedtest;
       const steps = [
         ["backupStepSwitch", t.on_backup_at, t.failover_seconds],
         withTest && ["backupStepTest", t.result_at, null],
@@ -1195,41 +1204,38 @@ if (!customElements.get("network-plus-panel")) {
       ].filter(Boolean);
       const done = ([, at, seconds]) => !!at || Number.isFinite(seconds) || complete;
       const current = steps.findIndex((step) => !done(step));
-      let items = `<div class="item"><ha-svg-icon class="kind" style="color:${STATE_COLOR.on}" path="${MDI.speedometer}" role="img" aria-label="${esc(this._t("backupStarted"))}"></ha-svg-icon>` +
-        `<span class="clock">${esc(this._clock(t.started_at || t.at))}</span>` +
-        `<div class="text"><span class="headline">${esc(this._t("backupStarted"))}</span></div></div>`;
+      let items = this._item(this._mark("speedometer", "on", this._t("backupStarted")), t.started_at || t.at, this._t("backupStarted"));
       steps.forEach((step, i) => {
         const [key, at, seconds] = step;
         let mark, note;
         if (done(step)) {
-          mark = `<ha-svg-icon class="kind" style="color:${STATE_COLOR.ok}" path="${MDI.ok}" role="img" aria-label="${esc(this._t("online"))}"></ha-svg-icon>`;
-          note = Number.isFinite(seconds) ? this._t("backupAfter", { d: this._duration(seconds) }) : "";
-          if (key === "backupStepTest") note = this._speeds(t);
+          mark = this._mark("ok", "ok", this._t("online"));
+          note = key === "backupStepTest" ? this._speeds(t)
+            : Number.isFinite(seconds) ? this._t("backupAfter", { d: this._duration(seconds) }) : "";
         } else if (i === current && running) {
           mark = `<ha-spinner class="kind" size="tiny" aria-label="${esc(this._t("backupNow"))}"></ha-spinner>`;
           note = this._t("backupNow");
         } else if (i === current && t.error) {
-          mark = `<ha-svg-icon class="kind" style="color:${STATE_COLOR.err}" path="${MDI.err}" role="img" aria-label="${esc(this._t("evDown"))}"></ha-svg-icon>`;
+          mark = this._mark("err", "err", this._t("evDown"));
           note = "";
         } else {
-          mark = `<ha-svg-icon class="kind" style="color:${STATE_COLOR.unknown}" path="${MDI.unknown}" role="img" aria-label="${esc(this._t("backupWaiting"))}"></ha-svg-icon>`;
+          mark = this._mark("unknown", "unknown", this._t("backupWaiting"));
           note = this._t("backupWaiting");
         }
-        items += `<div class="item">${mark}<span class="clock">${at ? esc(this._clock(at)) : ""}</span>` +
-          `<div class="text"><span class="headline">${esc(this._t(key, names))}</span>${note ? `<span class="supporting">${esc(note)}</span>` : ""}</div></div>`;
+        items += this._item(mark, at, this._t(key, names), note);
       });
       let html = this._card(esc(this._t("backupSteps")), items, "", "list");
       if (t.error) {
         html += this._alert("error", this._t(`be_${t.error}`, names), t.message ? `${this._t("errDetail")}: ${t.message}` : "");
-      } else if (t.step === "done") {
+      } else if (t.ended_at) {
         html += this._alert("success", this._t("backupDone", names));
       }
       const end = t.ended_at || t.back_at;
       if (t.result_at || !withTest) {
         html += this._card(esc(this._t("backupResult")), this._kv([
-          withTest && [this._t("download"), Number.isFinite(t.download) ? `${this._num(t.download)} Mbit/s` : "–"],
-          withTest && [this._t("upload"), Number.isFinite(t.upload) ? `${this._num(t.upload)} Mbit/s` : "–"],
-          withTest && [this._t("ping"), Number.isFinite(t.ping) ? `${this._num(t.ping)} ms` : "–"],
+          withTest && [this._t("download"), this._unit(t.download, "Mbit/s")],
+          withTest && [this._t("upload"), this._unit(t.upload, "Mbit/s")],
+          withTest && [this._t("ping"), this._unit(t.ping, "ms")],
           [this._t("backupData"), esc(this._bytes(t.data_used_bytes))],
           end && [this._t("backupTotal"), esc(this._duration((time(end) - time(t.started_at || t.at)) / 1000))],
         ]));
@@ -1241,17 +1247,19 @@ if (!customElements.get("network-plus-panel")) {
     // speed test if it was one; a drill from before the steps were kept shows its durations
     _drillDetail(c, at) {
       const names = this._backupNames(c);
-      const drill = c.history.drills.find((d) => d.at === at);
-      const detail = (c.history.details || []).find((d) => d.at === at);
+      const t = c.history.drills.find((d) => d.at === at);
       const back = `<ha-button appearance="plain" data-act="drill-back"><ha-svg-icon slot="start" path="${MDI.back}"></ha-svg-icon>${esc(this._t("drillBack"))}</ha-button>`;
-      if (!drill && !detail) return back + this._alert("warning", this._t("drillMissing"));
-      const t = { ...(drill || {}), ...(detail || {}) };
-      const kind = detail?.speedtest ? this._t("drillKindTest") : this._t("drillKindSwitch");
+      if (!t) return back + this._alert("warning", this._t("drillMissing"));
+      // A drill from before the steps were kept has its durations only
+      const kept = "back_at" in t;
+      const kind = t.speedtest ? this._t("drillKindTest") : this._t("drillKindSwitch");
       const head = this._card(`<span>${esc(this._when(at))}</span> <span class="muted head-note">${esc(kind)}</span>`,
-        back + (detail ? "" : `<div class="muted">${esc(this._t("drillNoSteps"))}</div>`));
-      return head + this._testView(t, names, { withTest: !!detail?.speedtest, complete: !t.error });
+        back + (kept ? "" : `<div class="muted">${esc(this._t("drillNoSteps"))}</div>`));
+      // A drill in the history has come back: every step happened, also where no time was kept
+      return head + this._testView(t, names, { complete: !t.error });
     }
 
+    // Tests › Drills: every drill with failover time, return time and LTE data
     _drills(c) {
       if (this._detail) return this._drillDetail(c, this._detail);
       const drills = c.history.drills;

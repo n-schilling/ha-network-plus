@@ -9,7 +9,7 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 ### Added
 
 - **Tests › Backup test**: the page starts the speed test over the backup uplink (after a question, with the admin opt-in) and shows every step while it runs: the switch to the backup, the speed test, the switch back and the gateway back on the preferred uplink, each with its time, then the result with download, upload, ping, LTE data and duration. A step that does not happen in time is named. The page reads the console every 2 seconds while the test runs. New WebSocket command `network_plus/start_backup_speedtest`; the overview carries the test as `backup_test`.
-- **Every drill keeps its steps**: the switch to the backup, the speed test if it was one, the switch back and the return, with their times and the result, in the page's history (`details`, joined to the drill by its start). A tap on a drill under **Tests › Drills** opens them; drills from before show their durations only.
+- **Every drill keeps its steps**: the switch to the backup, the speed test if it was one, the switch back and the return, with their times and the result, in the drill itself: the event `drill_completed` and the bus event `network_plus_drill` carry `on_backup_at`, `switched_back_at`, `back_at` and, for a speed test over the backup, `speedtest`, `result_at`, `download`, `upload`, `ping` and `error`. A tap on a drill under **Tests › Drills** opens them; drills from before show their durations only.
 
 ### Changed
 

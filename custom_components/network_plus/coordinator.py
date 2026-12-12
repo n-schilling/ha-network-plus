@@ -71,14 +71,10 @@ from .const import (
 )
 from .model import (
     BACKUP_TEST_CANCELLED,
-    BACKUP_TEST_DONE,
     BACKUP_TEST_ERROR,
-    BACKUP_TEST_FAILED,
     BACKUP_TEST_NO_FAILOVER,
     BACKUP_TEST_NO_RESULT,
     BACKUP_TEST_NO_RETURN,
-    BACKUP_TEST_RETURNING,
-    BACKUP_TEST_TESTING,
     EVENT_BRIEF_FAILOVER,
     EVENT_DRILL_COMPLETED,
     EVENT_STATUS_STALE,
@@ -192,8 +188,6 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         # which are newer than its own snapshot
         self._pushed_macs: set[str] = set()
         self._event_listeners: list[Callable[[UplinkEvent], None]] = []
-        # Listeners for the details of a drill or a speed test over the backup
-        self._detail_listeners: list[Callable[[dict[str, Any]], None]] = []
         # Last known status and address per uplink and the last known active
         # uplink, for changes across a gap or an unknown state in between
         self._known_online: dict[str, bool] = {}
@@ -737,19 +731,19 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
     async def _async_backup_speedtest(self) -> None:
         """Switch to the backup, measure it, switch back and wait for the preferred uplink.
 
-        Every step is noted in ``backup_test`` for the page.
+        The drill the test runs as keeps the times of the steps and the result;
+        ``backup_test`` says when it ended and why it failed.
         """
         test = self.backup_test = BackupTest(started_at=dt_util.utcnow())
-        self.async_update_listeners()
         try:
             try:
                 # Inside: whatever the write did, the switch-back below runs
                 await self.async_enforce_backup()
+                self._note_test(speedtest=True)
                 if not await self._async_wait(lambda s: s.backup_active is True, FAILOVER_TIMEOUT):
                     raise _BackupTestError(
                         BACKUP_TEST_NO_FAILOVER, "the gateway did not switch to the backup in time"
                     )
-                self._backup_test_step(BACKUP_TEST_TESTING)
                 before = self.data.speedtest.last_run if self.data.speedtest else None
                 await self.async_start_speedtest()
                 if not await self._async_wait(
@@ -764,14 +758,12 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
                         BACKUP_TEST_NO_RESULT, "the gateway reported no result in time"
                     )
                 result = self.data.speedtest
-                if result is not None:
-                    test.download, test.upload, test.ping = (
-                        result.download,
-                        result.upload,
-                        result.ping,
-                    )
-                test.result_at = dt_util.utcnow()
-                self._backup_test_step(BACKUP_TEST_RETURNING)
+                self._note_test(
+                    result_at=dt_util.utcnow(),
+                    download=result.download if result else None,
+                    upload=result.upload if result else None,
+                    ping=result.ping if result else None,
+                )
             finally:
                 # Only if something is to switch back: an attempt the console
                 # did not take has nothing to restore
@@ -785,34 +777,31 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
                     BACKUP_TEST_NO_RETURN,
                     "the gateway did not return to the preferred uplink in time",
                 )
-            test.ended_at = dt_util.utcnow()
-            test.step = BACKUP_TEST_DONE
         except asyncio.CancelledError:
-            self._backup_test_failed(BACKUP_TEST_CANCELLED, "stopped")
+            test.error, test.message = BACKUP_TEST_CANCELLED, "stopped"
             raise
-        except _BackupTestError as err:
-            _LOGGER.warning("Speed test over the backup uplink: %s", err)
-            self._backup_test_failed(err.code, str(err))
         except HomeAssistantError as err:
             _LOGGER.warning("Speed test over the backup uplink: %s", err)
-            self._backup_test_failed(BACKUP_TEST_ERROR, str(err))
+            test.error = err.code if isinstance(err, _BackupTestError) else BACKUP_TEST_ERROR
+            test.message = str(err)
         finally:
-            self.backup_speedtest = None
-            self._emit_detail({**test.as_dict(self.drill), "speedtest": True})
-            self.async_update_listeners()
-
-    @callback
-    def _backup_test_step(self, step: str) -> None:
-        if self.backup_test is not None:
-            self.backup_test.step = step
-            self.async_update_listeners()
-
-    @callback
-    def _backup_test_failed(self, code: str, message: str) -> None:
-        test = self.backup_test
-        if test is not None and test.ended_at is None:
-            test.step, test.error, test.message = BACKUP_TEST_FAILED, code, message
             test.ended_at = dt_util.utcnow()
+            if test.error:
+                self._note_test(error=test.error)
+            self.backup_speedtest = None
+            self.async_update_listeners()
+
+    @callback
+    def _note_test(self, **changes: Any) -> None:
+        """Keep a step of the speed test in the drill it runs as, until the drill completes."""
+        drill, test = self.drill, self.backup_test
+        if (
+            drill is not None
+            and test is not None
+            and drill.started_at >= test.started_at
+            and not drill.completed
+        ):
+            self._save_drill(replace(drill, **changes))
 
     async def _async_wait(self, predicate: Callable[[NetworkState], bool], seconds: float) -> bool:
         """Return whether ``predicate`` holds for a state within ``seconds``."""
@@ -941,27 +930,8 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         )
 
     @callback
-    def async_add_detail_listener(
-        self, listener: Callable[[dict[str, Any]], None]
-    ) -> CALLBACK_TYPE:
-        """Call ``listener`` with the details of every drill and backup speed test that ends."""
-        self._detail_listeners.append(listener)
-
-        @callback
-        def _remove() -> None:
-            self._detail_listeners.remove(listener)
-
-        return _remove
-
-    @callback
-    def _emit_detail(self, detail: dict[str, Any]) -> None:
-        for listener in list(self._detail_listeners):
-            listener(detail)
-
-    @callback
     def _announce_drill(self, drill: Drill) -> None:
         """Fire the event for a completed drill; the logbook and the page take it from there."""
-        self._emit_detail(drill.details())
         self.hass.bus.async_fire(
             EVENT_DRILL,
             {

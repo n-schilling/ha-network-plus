@@ -104,7 +104,6 @@ async def test_overview(
         "speedtests",
         "drills",
         "sessions",
-        "details",
     }
     # Asked for by its ID, the same console
     await client.send_json_auto_id(
@@ -312,7 +311,7 @@ async def test_start_backup_speedtest(
     await hass.async_block_till_done()
     await client.send_json_auto_id({"type": "network_plus/overview"})
     test = (await client.receive_json())["result"]["console"]["backup_test"]
-    assert test["step"] == "switching" and test["ended_at"] is None
+    assert test["speedtest"] is True and test["ended_at"] is None
     # A second start is refused with the message of the button
     await client.send_json_auto_id(
         {"type": "network_plus/start_backup_speedtest", "entry_id": setup_admin_entry.entry_id}

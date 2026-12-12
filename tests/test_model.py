@@ -686,7 +686,29 @@ def test_drill_stored_and_read_back() -> None:
         "failover_seconds": 9.0,
         "restore_seconds": None,
         "data_used_bytes": None,
+        "on_backup_at": "2024-01-01T12:00:09+00:00",
+        "switched_back_at": None,
+        "back_at": None,
+        "speedtest": False,
+        "result_at": None,
+        "download": None,
+        "upload": None,
+        "ping": None,
+        "error": None,
     }
+    # A speed test over the backup keeps its result, read back as stored
+    tested = Drill(
+        started_at=start,
+        speedtest=True,
+        result_at=start + timedelta(seconds=40),
+        download=42.5,
+        upload=8.0,
+        ping=31,
+        error="no_return",
+    )
+    assert Drill.from_dict(tested.as_dict()) == tested
+    odd = Drill.from_dict({"started_at": start.isoformat(), "speedtest": "yes", "error": 3})
+    assert odd is not None and odd.speedtest is False and odd.error is None
     assert Drill.from_dict(None) is None
     assert Drill.from_dict({"usage_start": 1}) is None
     assert Drill.from_dict({"started_at": "yesterday"}) is None

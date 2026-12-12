@@ -214,12 +214,6 @@ class LteBackup:
         return not self.sim_pin_verified
 
 
-# The steps of a speed test over the backup uplink, in order, and how it ended
-BACKUP_TEST_SWITCHING = "switching"  # the preferred uplink is being switched off
-BACKUP_TEST_TESTING = "testing"  # the backup carries the traffic, the speed test runs
-BACKUP_TEST_RETURNING = "returning"  # the preferred uplink is switched on again
-BACKUP_TEST_DONE = "done"  # the gateway routes over the preferred uplink again
-BACKUP_TEST_FAILED = "failed"
 # Why a speed test over the backup uplink failed, for the page to name it
 BACKUP_TEST_NO_FAILOVER = "no_failover"
 BACKUP_TEST_NO_RESULT = "no_result"
@@ -228,50 +222,34 @@ BACKUP_TEST_CANCELLED = "cancelled"
 BACKUP_TEST_ERROR = "error"
 
 
+def iso_text(value: datetime | None) -> str | None:
+    """Return ``value`` as ISO text; None stays None."""
+    return value.isoformat() if value is not None else None
+
+
 @dataclass(slots=True)
 class BackupTest:
-    """A speed test over the backup uplink, step by step, for the page.
+    """The speed test over the backup uplink that runs, or ran last, for the page.
 
-    Only the step, the result and an error are its own; the times of the
-    switch and the LTE data come from the drill it runs as.
+    The times of its steps and its result are kept in the drill it runs as;
+    only when it ended and why it failed are its own.
     """
 
     started_at: datetime
-    step: str = BACKUP_TEST_SWITCHING
-    download: float | None = None  # Mbit/s
-    upload: float | None = None  # Mbit/s
-    ping: int | None = None  # ms
-    result_at: datetime | None = None
     ended_at: datetime | None = None
-    error: str | None = None  # one of BACKUP_TEST_NO_* or BACKUP_TEST_CANCELLED/ERROR
+    error: str | None = None  # one of BACKUP_TEST_*
     message: str | None = None  # what went wrong, as Home Assistant said it
 
     def as_dict(self, drill: Drill | None) -> dict[str, Any]:
-        """Return the test with the times of its drill, as the page shows it."""
+        """Return the test with the steps of its drill, as the page shows it."""
         own = drill if drill is not None and drill.started_at >= self.started_at else None
         return {
-            # The drill the test ran as, by its start; the page's details join on it
-            "at": (own.started_at if own else self.started_at).isoformat(),
+            **(own.event_attributes() if own else {"speedtest": True}),
             "started_at": self.started_at.isoformat(),
-            "step": self.step,
-            "on_backup_at": _iso_text(own.failover_at if own else None),
-            "result_at": _iso_text(self.result_at),
-            "switched_back_at": _iso_text(own.ended_at if own else None),
-            "back_at": _iso_text(own.restored_at if own else None),
-            "ended_at": _iso_text(self.ended_at),
-            "failover_seconds": own.failover_seconds if own else None,
-            "restore_seconds": own.restore_seconds if own else None,
-            "download": self.download,
-            "upload": self.upload,
-            "ping": self.ping,
-            "data_used_bytes": own.data_used if own else None,
+            "ended_at": iso_text(self.ended_at),
             "error": self.error,
             "message": self.message,
         }
-
-
-def _iso_text(value: datetime | None) -> str | None:
-    return value.isoformat() if value is not None else None
 
 
 @dataclass(frozen=True, slots=True)
@@ -279,6 +257,7 @@ class Drill:
     """A backup drill: the preferred uplink switched off on purpose, and what followed.
 
     Times are Home Assistant's clock, so the durations compare across drills.
+    A drill that ran for a speed test over the backup keeps its result.
     """
 
     started_at: datetime  # the switch turned on
@@ -287,6 +266,12 @@ class Drill:
     ended_at: datetime | None = None  # the switch turned off
     restored_at: datetime | None = None  # the gateway routed over the preferred uplink again
     usage_end: int | None = None
+    speedtest: bool = False  # ran for a speed test over the backup
+    result_at: datetime | None = None  # the speed test's result arrived
+    download: float | None = None  # Mbit/s
+    upload: float | None = None  # Mbit/s
+    ping: int | None = None  # ms
+    error: str | None = None  # why the speed test did not finish, one of BACKUP_TEST_*
 
     @property
     def completed(self) -> bool:
@@ -319,10 +304,16 @@ class Drill:
         return {
             "started_at": self.started_at.isoformat(),
             "usage_start": self.usage_start,
-            "failover_at": self.failover_at.isoformat() if self.failover_at else None,
-            "ended_at": self.ended_at.isoformat() if self.ended_at else None,
-            "restored_at": self.restored_at.isoformat() if self.restored_at else None,
+            "failover_at": iso_text(self.failover_at),
+            "ended_at": iso_text(self.ended_at),
+            "restored_at": iso_text(self.restored_at),
             "usage_end": self.usage_end,
+            "speedtest": self.speedtest,
+            "result_at": iso_text(self.result_at),
+            "download": self.download,
+            "upload": self.upload,
+            "ping": self.ping,
+            "error": self.error,
         }
 
     @classmethod
@@ -333,6 +324,7 @@ class Drill:
         started = _iso(data.get("started_at"))
         if started is None:
             return None
+        error = data.get("error")
         return cls(
             started_at=started,
             usage_start=_int(data.get("usage_start")),
@@ -340,27 +332,31 @@ class Drill:
             ended_at=_iso(data.get("ended_at")),
             restored_at=_iso(data.get("restored_at")),
             usage_end=_int(data.get("usage_end")),
+            speedtest=data.get("speedtest") is True,
+            result_at=_iso(data.get("result_at")),
+            download=_float(data.get("download")),
+            upload=_float(data.get("upload")),
+            ping=_int(data.get("ping")),
+            error=error if isinstance(error, str) else None,
         )
 
-    def details(self) -> dict[str, Any]:
-        """Return the steps of the drill with their times, for the page's detail view."""
-        return {
-            "at": self.started_at.isoformat(),
-            "on_backup_at": _iso_text(self.failover_at),
-            "switched_back_at": _iso_text(self.ended_at),
-            "back_at": _iso_text(self.restored_at),
-            "failover_seconds": self.failover_seconds,
-            "restore_seconds": self.restore_seconds,
-            "data_used_bytes": self.data_used,
-        }
-
     def event_attributes(self) -> dict[str, Any]:
-        """Return what the event "drill_completed" carries."""
+        """Return what the event "drill_completed" carries: the steps with their times and,
+        for a speed test over the backup, its result."""
         return {
             "started_at": self.started_at.isoformat(),
             "failover_seconds": self.failover_seconds,
             "restore_seconds": self.restore_seconds,
             "data_used_bytes": self.data_used,
+            "on_backup_at": iso_text(self.failover_at),
+            "switched_back_at": iso_text(self.ended_at),
+            "back_at": iso_text(self.restored_at),
+            "speedtest": self.speedtest,
+            "result_at": iso_text(self.result_at),
+            "download": self.download,
+            "upload": self.upload,
+            "ping": self.ping,
+            "error": self.error,
         }
 
 

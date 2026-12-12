@@ -755,6 +755,15 @@ async def _text(page: Page) -> str:
     return await page.locator(f"{PANEL} #sheet").inner_text()
 
 
+async def _marks(page: Page) -> list[str]:
+    """Return the word of every mark in the lists of the page, in order."""
+    marks: list[str] = await page.locator(PANEL).evaluate(
+        """el => [...el.shadowRoot.querySelectorAll(".item .kind")]
+            .map((k) => k.getAttribute("aria-label"))"""
+    )
+    return marks
+
+
 # How long the gateway must route over a backup it reports offline before the
 # status counts as stuck: two minutes live, a few seconds in the page tests
 STALE_CARRIED_TEST = timedelta(seconds=5)
@@ -1074,12 +1083,7 @@ async def check_page(
             "Internet lost" in text and "Internet back" in text and "after 7 min" in text,
             "lost missing",
         )
-        kinds = set(
-            await page.locator(PANEL).evaluate(
-                """el => [...el.shadowRoot.querySelectorAll(".item .kind")]
-                    .map((k) => k.getAttribute("aria-label"))"""
-            )
-        )
+        kinds = set(await _marks(page))
         expect(
             kinds == {"Switch", "Back", "Outage", "Change", "Unstable", "Internet lost"},
             f"kinds in words {kinds}",
@@ -1159,10 +1163,7 @@ async def check_page(
                 "Back on WAN",
             ):
                 expect(step in text, f"step {step!r} missing")
-            marks = await page.locator(PANEL).evaluate(
-                """el => [...el.shadowRoot.querySelectorAll(".item .kind")]
-                    .map((k) => k.getAttribute("aria-label"))"""
-            )
+            marks = await _marks(page)
             expect(marks == ["Started"] + ["Online"] * 4, f"steps not all done: {marks}")
             expect("43 Mbit/s" in text and "31 ms" in text, f"result: {text[-300:]!r}")
             expect(
@@ -1188,10 +1189,7 @@ async def check_page(
         text = await _text(page)
         expect("speed test over the backup" in text, f"kind: {text[:200]!r}")
         expect("Speed test over LTE Failover WAN" in text and "43 Mbit/s" in text, "test step")
-        marks = await page.locator(PANEL).evaluate(
-            """el => [...el.shadowRoot.querySelectorAll(".item .kind")]
-                .map((k) => k.getAttribute("aria-label"))"""
-        )
+        marks = await _marks(page)
         expect(marks == ["Started"] + ["Online"] * 4, f"steps {marks}")
         if shots is not None:
             await page.screenshot(path=str(shots / "drill-detail.png"))

@@ -335,6 +335,15 @@ async def test_drill_protocol(
         "failover_seconds": 15.0,
         "restore_seconds": 12.0,
         "data_used_bytes": 1_000_000,
+        "on_backup_at": (started + timedelta(seconds=15)).isoformat(),
+        "switched_back_at": (started + timedelta(seconds=75)).isoformat(),
+        "back_at": (started + timedelta(seconds=87)).isoformat(),
+        "speedtest": False,
+        "result_at": None,
+        "download": None,
+        "upload": None,
+        "ping": None,
+        "error": None,
     }
     event = hass.states.get(EVENT)
     assert event.attributes["event_type"] == "drill_completed"  # type: ignore[union-attr]
@@ -343,14 +352,8 @@ async def test_drill_protocol(
     assert [e.data for e in events] == [
         {"entry_id": setup_admin_entry.entry_id, "gateway": "Gateway", **attributes}
     ]
-    assert setup_admin_entry.runtime_data.history.drills == [
-        {
-            "at": started.isoformat(),
-            "failover_seconds": 15.0,
-            "restore_seconds": 12.0,
-            "data_used_bytes": 1_000_000,
-        }
-    ]
+    kept = {k: v for k, v in attributes.items() if k != "started_at"}
+    assert setup_admin_entry.runtime_data.history.drills == [{"at": started.isoformat(), **kept}]
     # Another return changes nothing
     await console.push(hass, sync(failed_over))
     await console.push(hass, sync(back))
