@@ -11,8 +11,10 @@
 // of the integration. Explanations sit behind an (i) (ha-icon-button with
 // ha-tooltip), errors read one line by their kind, numbers follow the number
 // format of the user's profile. Colours, fonts and spacing only through Home
-// Assistant's variables. The page has no settings of its own, so no setup area:
-// the version line stays at the bottom of every page.
+// Assistant's variables. The area Settings holds the settings of the console as
+// Home Assistant's rows, one save button for all (STANDARD.md §7 "Settings").
+// The setup itself is Home Assistant's (add, reconfigure): there are no setup
+// steps to list, so the version line stays at the bottom of every page.
 
 const DOMAIN = "network_plus";
 const PANEL_PATH = "/network-plus";
@@ -28,7 +30,10 @@ if (!customElements.get("network-plus-panel")) {
     integration: "M12,8A4,4 0 0,1 16,12A4,4 0 0,1 12,16A4,4 0 0,1 8,12A4,4 0 0,1 12,8M12,10A2,2 0 0,0 10,12A2,2 0 0,0 12,14A2,2 0 0,0 14,12A2,2 0 0,0 12,10M10,22C9.75,22 9.54,21.82 9.5,21.58L9.13,18.93C8.5,18.68 7.96,18.34 7.44,17.94L4.95,18.95C4.73,19.03 4.46,18.95 4.34,18.73L2.34,15.27C2.21,15.05 2.27,14.78 2.46,14.63L4.57,12.97L4.5,12L4.57,11L2.46,9.37C2.27,9.22 2.21,8.95 2.34,8.73L4.34,5.27C4.46,5.05 4.73,4.96 4.95,5.05L7.44,6.05C7.96,5.66 8.5,5.32 9.13,5.07L9.5,2.42C9.54,2.18 9.75,2 10,2H14C14.25,2 14.46,2.18 14.5,2.42L14.87,5.07C15.5,5.32 16.04,5.66 16.56,6.05L19.05,5.05C19.27,4.96 19.54,5.05 19.66,5.27L21.66,8.73C21.79,8.95 21.73,9.22 21.54,9.37L19.43,11L19.5,12L19.43,13L21.54,14.63C21.73,14.78 21.79,15.05 21.66,15.27L19.66,18.73C19.54,18.95 19.27,19.04 19.05,18.95L16.56,17.95C16.04,18.34 15.5,18.68 14.87,18.93L14.5,21.58C14.46,21.82 14.25,22 14,22H10M11.25,4L10.88,6.61C9.68,6.86 8.62,7.5 7.85,8.39L5.44,7.35L4.69,8.65L6.8,10.2C6.4,11.37 6.4,12.64 6.8,13.8L4.68,15.36L5.43,16.66L7.86,15.62C8.63,16.5 9.68,17.14 10.87,17.38L11.24,20H12.76L13.13,17.39C14.32,17.14 15.37,16.5 16.14,15.62L18.57,16.66L19.32,15.36L17.2,13.81C17.6,12.64 17.6,11.37 17.2,10.2L19.31,8.65L18.56,7.35L16.15,8.39C15.38,7.5 14.32,6.86 13.12,6.62L12.75,4H11.25Z",
     // mdi:information-outline, the (i)
     info: "M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z",
-    // The areas: mdi:wan, mdi:speedometer, mdi:remote-desktop
+    // The areas: mdi:wan, mdi:speedometer, mdi:remote-desktop, mdi:cog
+    cog: "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z",
+    // mdi:content-save, the save button
+    save: "M15,9H5V5H15M12,19A3,3 0 0,1 9,16A3,3 0 0,1 12,13A3,3 0 0,1 15,16A3,3 0 0,1 12,19M17,3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V7L17,3Z",
     wan: "M12,2A8,8 0 0,0 4,10C4,14.03 7,17.42 11,17.93V19H10A1,1 0 0,0 9,20H2V22H9A1,1 0 0,0 10,23H14A1,1 0 0,0 15,22H22V20H15A1,1 0 0,0 14,19H13V17.93C17,17.43 20,14.03 20,10A8,8 0 0,0 12,2M12,4C12,4 12.74,5.28 13.26,7H10.74C11.26,5.28 12,4 12,4M9.77,4.43C9.5,4.93 9.09,5.84 8.74,7H6.81C7.5,5.84 8.5,4.93 9.77,4.43M14.23,4.44C15.5,4.94 16.5,5.84 17.19,7H15.26C14.91,5.84 14.5,4.93 14.23,4.44M6.09,9H8.32C8.28,9.33 8.25,9.66 8.25,10C8.25,10.34 8.28,10.67 8.32,11H6.09C6.03,10.67 6,10.34 6,10C6,9.66 6.03,9.33 6.09,9M10.32,9H13.68C13.72,9.33 13.75,9.66 13.75,10C13.75,10.34 13.72,10.67 13.68,11H10.32C10.28,10.67 10.25,10.34 10.25,10C10.25,9.66 10.28,9.33 10.32,9M15.68,9H17.91C17.97,9.33 18,9.66 18,10C18,10.34 17.97,10.67 17.91,11H15.68C15.72,10.67 15.75,10.34 15.75,10C15.75,9.66 15.72,9.33 15.68,9M6.81,13H8.74C9.09,14.16 9.5,15.07 9.77,15.56C8.5,15.06 7.5,14.16 6.81,13M10.74,13H13.26C12.74,14.72 12,16 12,16C12,16 11.26,14.72 10.74,13M15.26,13H17.19C16.5,14.16 15.5,15.07 14.23,15.57C14.5,15.07 14.91,14.16 15.26,13Z",
     speedometer: "M12,16A3,3 0 0,1 9,13C9,11.88 9.61,10.9 10.5,10.39L20.21,4.77L14.68,14.35C14.18,15.33 13.17,16 12,16M12,3C13.81,3 15.5,3.5 16.97,4.32L14.87,5.53C14,5.19 13,5 12,5A8,8 0 0,0 4,13C4,15.21 4.89,17.21 6.34,18.65H6.35C6.74,19.04 6.74,19.67 6.35,20.06C5.96,20.45 5.32,20.45 4.93,20.07V20.07C3.12,18.26 2,15.76 2,13A10,10 0 0,1 12,3M22,13C22,15.76 20.88,18.26 19.07,20.07V20.07C18.68,20.45 18.05,20.45 17.66,20.06C17.27,19.67 17.27,19.04 17.66,18.65V18.65C19.11,17.2 20,15.21 20,13C20,12 19.81,11 19.46,10.1L20.67,8C21.5,9.5 22,11.18 22,13Z",
     remote: "M3,2A2,2 0 0,0 1,4V16C1,17.11 1.9,18 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4A2,2 0 0,0 21,2M3,4H21V16H3M15,5L11.5,8.5L15,12L16.4,10.6L14.3,8.5L16.4,6.4M9,8L7.6,9.4L9.7,11.5L7.6,13.6L9,15L12.5,11.5",
@@ -43,12 +48,33 @@ if (!customElements.get("network-plus-panel")) {
     ip: "M15,9H13V7H15V9M22,20V22H15A1,1 0 0,1 14,23H10A1,1 0 0,1 9,22H2V20H9A1,1 0 0,1 10,19H11V17H7A2,2 0 0,1 5,15V5A2,2 0 0,1 7,3H17A2,2 0 0,1 19,5V15A2,2 0 0,1 17,17H13V19H14A1,1 0 0,1 15,20H22M9,5H7V15H9V5M11,15H13V11H15A2,2 0 0,0 17,9V7A2,2 0 0,0 15,5H11V15Z",
   };
 
-  // The three areas and their pages: area, icon, text, pages (page, text)
+  // The four areas and their pages: area, icon, text, pages (page, text)
   const AREAS = [
-    ["uplinks", "wan", "tabUplinks", [["status", "subStatus"], ["history", "subHistory"]]],
+    ["uplinks", "wan", "tabUplinks", [["status", "subStatus"], ["history", "subHistory"], ["addresses", "subAddresses"]]],
     ["tests", "speedometer", "tabTests", [["speedtests", "subSpeedtests"], ["drills", "subDrills"]]],
     ["remote", "remote", "tabRemote", [["now", "subNow"], ["sessions", "subSessions"], ["devices", "subDevices"]]],
+    ["settings", "cog", "tabSettings", [["lines", "subLines"], ["backup", "subBackup"], ["keep", "subKeep"]]],
   ];
+  // The settings of each page of the area Settings, in cards: card title, its (i), the settings
+  // (name, unit); the expected link speeds per WAN port join the card "ports"
+  const SETTING_PAGES = {
+    lines: [
+      ["cardUnstable", "cardUnstableHelp", [["unstable_outages", ""], ["unstable_window_minutes", "min"], ["stable_after_minutes", "min"]]],
+      ["cardLost", "", [["internet_lost_minutes", "min"]]],
+      ["cardConsole", "", [["stale_status_minutes", "min"], ["unreachable_minutes", "min"]]],
+      ["ports", "cardPortsHelp", []],
+    ],
+    backup: [
+      ["cardDrill", "", [["auto_off_minutes", "min"], ["lte_limit_percent", "%"]]],
+      ["cardPlan", "", [["lte_billing_day", ""]]],
+    ],
+    keep: [["cardKeep", "", [["history_days", "d"]]]],
+  };
+  // Numbers go into the fields as text in the number format, and come back as numbers
+  const numOrNull = (v) => {
+    const n = parseFloat(String(v).replace(",", "."));
+    return Number.isFinite(n) ? n : null;
+  };
   // The addresses of the pages before the areas, as bookmarks still have them;
   // /uplinks and /remote are areas now and lead to their first page
   const OLD_PAGES = { events: "uplinks/history", speedtests: "tests/speedtests", drills: "tests/drills" };
@@ -77,7 +103,12 @@ if (!customElements.get("network-plus-panel")) {
       ip: "New public {f} address", ipOf: "on {u}", evSwitch: "Switch", evBack: "Back", evDown: "Outage", evChange: "Change", evStale: "Stuck",
       stale: "Status stuck", staleNote: "The console reports this uplink offline although it works. A restart of the console clears that.", staleEvent: "Status of {u} stuck", staleEventNote: "the console reports it offline although it works; restart the console",
       noEvents: "Nothing happened in the kept period.", kept: "Kept for {n} days.",
-      keptHistory: "Kept for {n} days. Of a new public address only the uplink and the family are kept, not the address.",
+      keptHistory: "Kept for {n} days.",
+      subAddresses: "Addresses", addressesNow: "Public addresses now", addressChanges: "Changes", family: "Family",
+      addressBefore: "Before", addressAfter: "After", noAddresses: "The console reports no public address.",
+      noAddressChanges: "No address changed in the kept period.",
+      addressesHelp: "The address of each uplink's port. Behind another router this is a private address.",
+      keptAddresses: "Every change of a public address, with the old and the new one, kept for {n} days. A change recorded before this version names neither.",
       keptDrills: "Drills are kept for good.", download: "Download", upload: "Upload", ping: "Ping", uplink: "Uplink",
       time: "Time", results: "Results", chart: "Download in Mbit/s over time, one line per uplink: {names}",
       noSpeedtests: "No speed test in the kept period.", running: "A speed test is running.", average: "Average",
@@ -95,6 +126,36 @@ if (!customElements.get("network-plus-panel")) {
       networks: "Networks", network: "Network", internet: "Internet now", clients: "Clients",
       carries: "carries it", notCarries: "does not carry it", noBackup: "no backup", withBackup: "with backup", redundancy: "Failover",
       networksHelp: "Whether each local network reaches the internet, now and over each uplink. A wired uplink carries every network; a cellular backup only the networks assigned to it in UniFi Network. A traffic route with kill switch binds a network to its target uplink. Failover: whether a second uplink carries the network, whatever is online now; an exclamation mark if only one does. Clients: connected now.",
+      unstable: "Unstable", unstableNote: "Down {n} times since {t}. It counts as stable again after {q} without an outage.",
+      lost: "Internet lost since {t}: every uplink is offline.", outages: "Outages", outagesCount: "{d} in 24 h · {w} in 7 days",
+      unstableEvent: "{u} unstable", unstableEventNote: "{n} outages within {w} min", stableEvent: "{u} stable again",
+      stableEventNote: "after {d}, {n} outages", lostEvent: "Internet lost", lostEventNote: "every uplink offline",
+      restoredEvent: "Internet back", evUnstable: "Unstable", evLost: "Internet lost",
+      tabSettings: "Settings", subLines: "Uplinks", subBackup: "Backup & LTE", subKeep: "History", save: "Save",
+      saved: "Saved. The console is loaded anew with the settings.", noSettings: "The settings come with the console.",
+      cardUnstable: "Unstable uplink", cardUnstableHelp: "An uplink that goes down again and again: the event “Uplink unstable” fires, the uplink's sensor gets the attribute unstable, and this page shows it. It ends with “Uplink stable again” after the quiet time without an outage.",
+      cardLost: "Internet lost", cardConsole: "Console", ports: "Expected link speed",
+      cardPortsHelp: "What each WAN port should negotiate. With a value, a binary sensor turns on while the port negotiated less or half duplex. Empty or 0: not checked.",
+      cardDrill: "Enforce backup uplink", cardPlan: "LTE data plan", cardKeep: "History",
+      field_unstable_outages: "Outages until unstable",
+      help_unstable_outages: "How many outages within the period make an uplink unstable. 0 switches the detection off. Default 3.",
+      field_unstable_window_minutes: "within", help_unstable_window_minutes: "The period in which the outages count. Default 30 minutes.",
+      field_stable_after_minutes: "Stable again after",
+      help_stable_after_minutes: "How long without an outage until an unstable uplink counts as stable again. Default 60 minutes.",
+      field_internet_lost_minutes: "Internet counts as lost after",
+      help_internet_lost_minutes: "How long every uplink must be offline before the event “Internet lost” fires. 0: at once. Default 3 minutes.",
+      field_stale_status_minutes: "Status stuck after",
+      help_stale_status_minutes: "How long a cellular backup the console reports offline must look working by its device before the integration calls the status stuck. Default 30 minutes.",
+      field_unreachable_minutes: "Console unreachable after",
+      help_unreachable_minutes: "How long the console may not answer before a repair issue says so. Default 15 minutes.",
+      field_auto_off_minutes: "Switch back after",
+      help_auto_off_minutes: "Minutes after which the preferred uplink is switched on again by itself. In a test, about 60 MB per minute ran over LTE. Default 15.",
+      field_lte_limit_percent: "Refuse from an LTE usage of",
+      help_lte_limit_percent: "Percent of the LTE data plan from which the switch refuses to switch on. Default 80.",
+      field_lte_billing_day: "Billing day",
+      help_lte_billing_day: "Day of the month on which the mobile plan starts a new data period. 1: the console's monthly counter. Another day: the integration adds up the console's daily reports from that day on. The console's own warning and data limits still reset on the 1st. Default 1.",
+      field_history_days: "Keep history", help_history_days: "How long switches, outages and speed tests stay on this page. Drills stay for good. Default 365 days.",
+      field_speed: "{u}", help_speed: "In Mbit/s, for example 2500 for a 2.5G port. Empty or 0: not checked.",
     },
     de: {
       title: "Network Plus", tabUplinks: "Leitungen", tabTests: "Tests", tabRemote: "Fernzugriff", subStatus: "Status",
@@ -118,7 +179,12 @@ if (!customElements.get("network-plus-panel")) {
       ip: "Neue öffentliche {f}-Adresse", ipOf: "an {u}", evSwitch: "Umschaltung", evBack: "Zurück", evDown: "Ausfall", evStale: "Hängt",
       stale: "Status hängt", staleNote: "Die Konsole meldet diese Leitung als getrennt, obwohl sie funktioniert. Ein Neustart der Konsole behebt das.", staleEvent: "Status von {u} hängt", staleEventNote: "die Konsole meldet sie als getrennt, obwohl sie funktioniert; Konsole neu starten",
       evChange: "Änderung", noEvents: "Im aufbewahrten Zeitraum ist nichts passiert.", kept: "Aufbewahrt für {n} Tage.",
-      keptHistory: "Aufbewahrt für {n} Tage. Von einer neuen öffentlichen Adresse bleiben nur Leitung und Familie, nicht die Adresse.",
+      keptHistory: "Aufbewahrt für {n} Tage.",
+      subAddresses: "Adressen", addressesNow: "Öffentliche Adressen jetzt", addressChanges: "Wechsel", family: "Familie",
+      addressBefore: "Vorher", addressAfter: "Nachher", noAddresses: "Die Konsole meldet keine öffentliche Adresse.",
+      noAddressChanges: "Im aufbewahrten Zeitraum hat sich keine Adresse geändert.",
+      addressesHelp: "Die Adresse am Port jeder Leitung. Hinter einem anderen Router ist das eine private Adresse.",
+      keptAddresses: "Jeder Wechsel einer öffentlichen Adresse mit alter und neuer Adresse, aufbewahrt für {n} Tage. Ein Wechsel aus der Zeit vor dieser Version nennt keine.",
       keptDrills: "Übungen bleiben dauerhaft.", download: "Download", upload: "Upload", ping: "Ping", uplink: "Leitung",
       time: "Zeit", results: "Ergebnisse", chart: "Download in Mbit/s über die Zeit, eine Linie je Leitung: {names}",
       noSpeedtests: "Kein Speedtest im aufbewahrten Zeitraum.", running: "Ein Speedtest läuft gerade.", average: "Mittel",
@@ -136,6 +202,36 @@ if (!customElements.get("network-plus-panel")) {
       networks: "Netze", network: "Netz", internet: "Internet jetzt", clients: "Clients",
       carries: "versorgt es", notCarries: "versorgt es nicht", noBackup: "ohne Reserve", withBackup: "mit Reserve", redundancy: "Ausfallsicherheit",
       networksHelp: "Ob jedes lokale Netz ins Internet kommt, jetzt und über jede Leitung. Eine Kabel-Leitung versorgt alle Netze, eine Mobilfunk-Reserve nur die Netze, die ihr in UniFi Network zugewiesen sind. Eine Traffic Route mit Kill Switch bindet ein Netz an ihre Ziel-Leitung. Ausfallsicherheit: ob eine zweite Leitung das Netz versorgt, egal was gerade online ist; ein Ausrufezeichen, wenn nur eine es tut. Clients: gerade verbunden.",
+      unstable: "Instabil", unstableNote: "Seit {t} {n}-mal ausgefallen. Sie gilt nach {q} ohne Ausfall wieder als stabil.",
+      lost: "Internet weg seit {t}: alle Leitungen sind getrennt.", outages: "Ausfälle", outagesCount: "{d} in 24 h · {w} in 7 Tagen",
+      unstableEvent: "{u} instabil", unstableEventNote: "{n} Ausfälle in {w} min", stableEvent: "{u} wieder stabil",
+      stableEventNote: "nach {d}, {n} Ausfälle", lostEvent: "Internet weg", lostEventNote: "alle Leitungen getrennt",
+      restoredEvent: "Internet wieder da", evUnstable: "Instabil", evLost: "Internet weg",
+      tabSettings: "Einstellungen", subLines: "Leitungen", subBackup: "Backup & LTE", subKeep: "Verlauf", save: "Speichern",
+      saved: "Gespeichert. Die Konsole wird mit den Einstellungen neu geladen.", noSettings: "Die Einstellungen kommen mit der Konsole.",
+      cardUnstable: "Instabile Leitung", cardUnstableHelp: "Eine Leitung, die immer wieder ausfällt: Das Ereignis „Leitung instabil“ kommt, der Sensor der Leitung bekommt das Attribut unstable, und diese Seite zeigt es. Es endet mit „Leitung wieder stabil“ nach der Ruhezeit ohne Ausfall.",
+      cardLost: "Internet weg", cardConsole: "Konsole", ports: "Erwartete Link-Geschwindigkeit",
+      cardPortsHelp: "Was jeder WAN-Port aushandeln soll. Mit einem Wert schaltet ein Binärsensor ein, solange der Port weniger oder Halbduplex ausgehandelt hat. Leer oder 0: nicht geprüft.",
+      cardDrill: "Backup-Leitung erzwingen", cardPlan: "LTE-Datenplan", cardKeep: "Verlauf",
+      field_unstable_outages: "Ausfälle bis instabil",
+      help_unstable_outages: "Wie viele Ausfälle im Zeitraum eine Leitung instabil machen. 0 schaltet die Erkennung aus. Standard 3.",
+      field_unstable_window_minutes: "im Zeitraum von", help_unstable_window_minutes: "Der Zeitraum, in dem die Ausfälle zählen. Standard 30 Minuten.",
+      field_stable_after_minutes: "Wieder stabil nach",
+      help_stable_after_minutes: "Wie lange ohne Ausfall, bis eine instabile Leitung wieder als stabil gilt. Standard 60 Minuten.",
+      field_internet_lost_minutes: "Internet gilt als weg nach",
+      help_internet_lost_minutes: "Wie lange alle Leitungen getrennt sein müssen, bis das Ereignis „Internet weg“ kommt. 0: sofort. Standard 3 Minuten.",
+      field_stale_status_minutes: "Status hängt nach",
+      help_stale_status_minutes: "Wie lange ein Mobilfunk-Backup, das die Konsole als getrennt meldet, an seinem Gerät funktionieren muss, bis die Integration den Status als hängend meldet. Standard 30 Minuten.",
+      field_unreachable_minutes: "Konsole nicht erreichbar nach",
+      help_unreachable_minutes: "Wie lange die Konsole nicht antworten darf, bis eine Reparaturmeldung das sagt. Standard 15 Minuten.",
+      field_auto_off_minutes: "Zurückschalten nach",
+      help_auto_off_minutes: "Minuten, nach denen die bevorzugte Leitung von selbst wieder eingeschaltet wird. Im Test liefen etwa 60 MB pro Minute über LTE. Standard 15.",
+      field_lte_limit_percent: "Ablehnen ab LTE-Verbrauch",
+      help_lte_limit_percent: "Prozent des LTE-Datenplans, ab denen der Schalter das Einschalten ablehnt. Standard 80.",
+      field_lte_billing_day: "Abrechnungstag",
+      help_lte_billing_day: "Tag im Monat, an dem der Mobilfunktarif einen neuen Zeitraum beginnt. 1: der Monatszähler der Konsole. Ein anderer Tag: Die Integration addiert ab diesem Tag die Tagesberichte der Konsole. Die eigenen Warn- und Datengrenzen der Konsole beginnen weiter am 1. Standard 1.",
+      field_history_days: "Verlauf aufbewahren", help_history_days: "Wie lange Umschaltungen, Ausfälle und Speedtests auf dieser Seite bleiben. Übungen bleiben dauerhaft. Standard 365 Tage.",
+      field_speed: "{u}", help_speed: "In Mbit/s, zum Beispiel 2500 für einen 2,5G-Port. Leer oder 0: nicht geprüft.",
     },
   };
 
@@ -145,8 +241,10 @@ if (!customElements.get("network-plus-panel")) {
   const STATE_COLOR = {
     ok: "var(--success-color, #43a047)", err: "var(--error-color, #db4437)", warn: "var(--warning-color, #ffa600)",
     on: "var(--primary-color)", unknown: "var(--secondary-text-color)", ip: "var(--secondary-text-color)",
-    alert: "var(--warning-color, #ffa600)",
+    alert: "var(--warning-color, #ffa600)", unstable: "var(--warning-color, #ffa600)", lost: "var(--error-color, #db4437)",
   };
+  // The icon of a kind of entry that has none of its own name
+  const ICON = { unstable: "alert", lost: "err" };
 
   const esc = (text) =>
     String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -191,6 +289,13 @@ if (!customElements.get("network-plus-panel")) {
       this._pending = 0;
       this._loadedAt = null;
       this._hid = 0;
+      // The settings of the console shown, as saved ({entry_id, settings, speeds}),
+      // the changes not saved yet by name, and the line after saving
+      this._settings = null;
+      this._edits = {};
+      this._saveNote = null;
+      this._saving = false;
+      this._forms = {};
       this._bindOnce();
     }
 
@@ -240,6 +345,7 @@ if (!customElements.get("network-plus-panel")) {
         this._chosen = wanted;
         this._data = null;
         this._note = null;
+        this._forgetSettings();
         this._load();
       }
       this._render();
@@ -380,8 +486,13 @@ if (!customElements.get("network-plus-panel")) {
       const root = this.shadowRoot;
       root.addEventListener("click", (e) => {
         const act = e.target.closest?.("[data-act]")?.dataset.act;
-        if (act === "refresh") this._load();
+        if (act === "refresh") {
+          // Unsaved changes stay; without any the settings are read again too
+          if (!this._dirty) this._settings = null;
+          this._load();
+        }
         if (act === "integration") navigate(INTEGRATION_PATH);
+        if (act === "save") this._saveSettings();
       });
       // Home Assistant's tabs of the pages of an area
       root.addEventListener("wa-tab-show", (e) => {
@@ -413,13 +524,20 @@ if (!customElements.get("network-plus-panel")) {
       }
       this._choice();
       this._hid = 0;
+      const forms = this._forms;
+      this._forms = {};
       const html = (this._note ? this._alert("error", this._note.text, this._note.detail) : "") + this._content();
       const sheet = this.shadowRoot.getElementById("sheet");
-      // Drawn anew only when it changed, so an open (i) stays open through a refresh
-      if (html !== this._sheetHtml) {
+      // Drawn anew only when it changed, so an open (i) stays open through a refresh,
+      // and not while a field has the focus, so the input is not lost
+      if (html !== this._sheetHtml && !this._typing()) {
         this._sheetHtml = html;
         sheet.innerHTML = html;
+        this._hydrate(sheet);
+      } else {
+        this._forms = forms;
       }
+      this._fab();
       this.shadowRoot.getElementById("about").textContent = this._about?.version
         ? this._t("about", { version: this._about.version })
         : "";
@@ -445,6 +563,7 @@ if (!customElements.get("network-plus-panel")) {
           <div class="page${this._narrow ? " narrow" : ""}">${pages}
             <div class="sheet"><div class="choice" id="choice" hidden></div><div class="body" id="sheet"></div></div>
             <div class="about" id="about"></div></div>
+          <ha-button slot="fab" id="save" size="l" data-act="save" hidden><ha-svg-icon slot="start" path="${MDI.save}"></ha-svg-icon>${esc(this._t("save"))}</ha-button>
         </hass-tabs-subpage>`;
       const frame = this.shadowRoot.getElementById("frame");
       frame.hass = this._hass;
@@ -486,11 +605,15 @@ if (!customElements.get("network-plus-panel")) {
       }
       switch (this._tab) {
         case "history": return this._history(c);
+        case "addresses": return this._addresses(c);
         case "speedtests": return this._speedtests(c);
         case "drills": return this._drills(c);
         case "now": return this._remoteNow(c);
         case "sessions": return this._sessions(c);
         case "devices": return this._known(c);
+        case "lines":
+        case "backup":
+        case "keep": return this._settingsPage(c);
         default: return this._status(c);
       }
     }
@@ -560,12 +683,14 @@ if (!customElements.get("network-plus-panel")) {
         [this._t("lastDrill"), lastDrill ? `${esc(this._when(lastDrill.at))} · → ${esc(this._duration(lastDrill.failover_seconds))} · ← ${esc(this._duration(lastDrill.restore_seconds))}` : esc(this._t("never"))],
       ]);
       const model = [c.gateway.model, c.gateway.version].filter(Boolean).join(" · ");
-      let html = this._card(`<span>${esc(c.title)}</span> <span class="muted head-note">${esc(model)}</span>`, summary);
+      let html = c.internet_lost_since ? this._alert("error", this._t("lost", { t: this._when(c.internet_lost_since) })) : "";
+      html += this._card(`<span>${esc(c.title)}</span> <span class="muted head-note">${esc(model)}</span>`, summary);
       html += this._networks(c);
       html += `<div class="grid">`;
       for (const u of c.uplinks) {
         const badges = [
           u.status_stale ? this._badge(this._t("stale"), "alert", "alert") : this._online(u.online),
+          u.unstable ? this._badge(this._t("unstable"), "alert", "alert") : "",
           u.key === c.active ? this._badge(this._t("active"), "on") : "",
           u.key === c.primary ? this._badge(this._t("preferred")) : "",
         ].join("");
@@ -574,8 +699,12 @@ if (!customElements.get("network-plus-panel")) {
           ? `${Number.isFinite(u.link_speed) ? `${this._num(u.link_speed)} Mbit/s · ${esc(this._t(u.full_duplex === false ? "halfDuplex" : "fullDuplex"))}` : "–"}` +
             `${Number.isFinite(u.expected_speed) ? ` <span class="${slow ? "bad" : "muted"}">(${esc(this._t("expected"))} ${this._num(u.expected_speed)}${slow ? `, ${esc(this._t("slow"))}` : ""})</span>` : ""}`
           : null;
-        html += this._card(`<span>${esc(u.name)}</span><span class="badges">${badges}</span>`, (u.status_stale ? this._alert("warning", this._t("staleNote")) : "") + this._kv([
+        const unstable = u.unstable
+          ? this._alert("warning", this._t("unstableNote", { n: this._num(u.unstable.outages), t: this._when(u.unstable.since), q: this._duration(60 * c.stable_after_minutes) }))
+          : "";
+        html += this._card(`<span>${esc(u.name)}</span><span class="badges">${badges}</span>`, (u.status_stale ? this._alert("warning", this._t("staleNote")) : "") + unstable + this._kv([
           [this._t("latency"), Number.isFinite(u.latency) ? `${this._num(u.latency)} ms` : "–"],
+          [this._t("outages"), esc(this._t("outagesCount", { d: this._num(this._outages(c, u.key, 1)), w: this._num(this._outages(c, u.key, 7)) }))],
           [this._t("availability"), Number.isFinite(u.availability) ? `${this._num(u.availability, 1)} %` : "–"],
           speed && [this._t("linkSpeed"), speed],
           u.port && [this._t("port"), esc(u.port)],
@@ -605,6 +734,146 @@ if (!customElements.get("network-plus-panel")) {
       return html + `</div>`;
     }
 
+    // Outages of an uplink in the last ``days`` days, from the history
+    _outages(c, key, days) {
+      const from = Date.now() - days * 864e5;
+      return c.history.events.filter((e) => e.type === "uplink_down" && e.uplink === key && time(e.at) >= from).length;
+    }
+
+    // ---- Settings ----
+
+    get _dirty() {
+      return Object.keys(this._edits).length > 0;
+    }
+
+    _forgetSettings() {
+      this._settings = null;
+      this._edits = {};
+      this._saveNote = null;
+    }
+
+    async _loadSettings(entryId) {
+      if (this._settingsLoading === entryId) return;
+      this._settingsLoading = entryId;
+      try {
+        const result = await this._hass.callWS({ type: `${DOMAIN}/settings`, entry_id: entryId });
+        if (entryId === this._shownConsole) this._settings = { ...result, entry_id: entryId };
+      } catch (err) {
+        // Read again with refresh, not with every redraw
+        if (entryId === this._shownConsole) this._settings = { entry_id: entryId, failed: this._error(err) };
+      } finally {
+        this._settingsLoading = null;
+      }
+      this._render();
+    }
+
+    // Settings › a page: the settings of its topic, in cards, as Home Assistant's rows
+    _settingsPage(c) {
+      const st = this._settings?.entry_id === c.entry_id ? this._settings : null;
+      if (!st) {
+        this._loadSettings(c.entry_id);
+        return `<div class="muted">${esc(this._t("loading"))}</div>`;
+      }
+      if (st.failed) return this._alert("error", st.failed.text, st.failed.detail);
+      let html = this._saveNote ? this._alert(this._saveNote.kind, this._saveNote.text, this._saveNote.detail) : "";
+      for (const [title, help, fields] of SETTING_PAGES[this._tab] || []) {
+        const rows = title === "ports"
+          ? st.speeds.map((f) => this._row(f.key, this._t("field_speed", { u: f.name }), f.value, "Mbit/s", this._t("help_speed")))
+          : fields.map(([name, unit]) => this._row(name, this._t(`field_${name}`), st.settings[name]?.value, unit, this._t(`help_${name}`)));
+        if (!rows.length) continue;
+        html += this._card(esc(this._t(title)), rows.join(""), help ? this._t(help) : "", "settings");
+      }
+      return html;
+    }
+
+    // A setting: Home Assistant's row with its name and (i), the field at the end
+    _row(name, label, value, unit, help) {
+      this._forms[name] = { value: Number.isFinite(value) ? value : null, unit, label };
+      return `<ha-settings-row${this._narrow ? " narrow" : ""} wrap-heading>` +
+        `<span slot="heading" class="heading">${esc(label)}${this._help(help)}</span>` +
+        `<div class="haform" data-form="${esc(name)}" data-v="${esc(String(value ?? ""))}"></div></ha-settings-row>`;
+    }
+
+    // The fields, Home Assistant's form with a text field in the number format, made
+    // once the HTML is in the page; a change is kept until saved
+    _hydrate(root) {
+      const shown = (v) => (Number.isFinite(v)
+        ? v.toLocaleString(numberLocale(this._hass), { useGrouping: false, maximumFractionDigits: 3 }) : "");
+      for (const slot of root.querySelectorAll("[data-form]")) {
+        const name = slot.dataset.form;
+        const spec = this._forms[name];
+        if (!spec) continue;
+        const form = document.createElement("ha-form");
+        form.hass = this._hass;
+        form.schema = [{ name, label: "", selector: { text: spec.unit ? { suffix: spec.unit } : {} } }];
+        form.computeLabel = () => "";
+        form.data = { [name]: shown(name in this._edits ? this._edits[name] : spec.value) };
+        this._ariaName(form, spec.label);
+        form.addEventListener("value-changed", (e) => {
+          form.data = e.detail.value;
+          const raw = e.detail.value[name];
+          const value = raw === "" || raw == null ? null : numOrNull(raw);
+          if (value === spec.value) delete this._edits[name];
+          else this._edits[name] = value;
+          this._saveNote = null;
+          this._fab();
+        });
+        slot.append(form);
+      }
+    }
+
+    // The input deep in Home Assistant's field gets the name the row shows beside it
+    async _ariaName(form, name, tries = 10) {
+      await form.updateComplete;
+      const find = (root) => {
+        for (const el of root.querySelectorAll("*")) {
+          if (el.tagName === "INPUT") return el;
+          const deep = el.shadowRoot && find(el.shadowRoot);
+          if (deep) return deep;
+        }
+        return null;
+      };
+      const input = form.shadowRoot && find(form.shadowRoot);
+      if (input) input.setAttribute("aria-label", name);
+      else if (tries > 0) setTimeout(() => this._ariaName(form, name, tries - 1), 100);
+    }
+
+    // A redraw while a field has the focus would lose the input
+    _typing() {
+      return this.shadowRoot.activeElement?.tagName === "HA-FORM";
+    }
+
+    // The save button: only on the settings pages and while something differs from what is saved
+    _fab() {
+      const fab = this.shadowRoot.getElementById("save");
+      if (!fab) return;
+      const show = areaOf(this._tab)[0] === "settings" && this._dirty;
+      fab.hidden = !show;
+      fab.disabled = this._saving;
+      this.shadowRoot.getElementById("frame").hasFab = show;
+    }
+
+    async _saveSettings() {
+      const entryId = this._settings?.entry_id;
+      if (!entryId || !this._dirty || this._saving) return;
+      const sent = { ...this._edits };
+      this._saving = true;
+      this._fab();
+      try {
+        const result = await this._hass.callWS({ type: `${DOMAIN}/save_settings`, entry_id: entryId, settings: sent });
+        this._settings = { ...result, entry_id: entryId };
+        for (const name of Object.keys(sent)) if (this._edits[name] === sent[name]) delete this._edits[name];
+        this._saveNote = { kind: "success", text: this._t("saved"), detail: "" };
+      } catch (err) {
+        this._saveNote = { kind: "error", ...this._error(err) };
+      } finally {
+        this._saving = false;
+      }
+      this._sheetHtml = null;
+      this._render();
+      this._load();
+    }
+
     // Uplinks › Status: every local network, whether it reaches the internet now and over which uplink
     _networks(c) {
       if (!c.networks?.length) return "";
@@ -627,7 +896,7 @@ if (!customElements.get("network-plus-panel")) {
         const [kind, icon, word] = carrying > 1 ? ["ok", "ok", this._t("withBackup")] : ["warn", "alert", this._t("noBackup")];
         return `<ha-svg-icon class="kind" style="color:${STATE_COLOR[kind]}" path="${MDI[icon]}" role="img" aria-label="${esc(word)}" title="${esc(word)}"></ha-svg-icon>`;
       };
-      const rows = c.networks.map((n) => `<tr><td>${esc(n.name)}</td><td>${this._online(n.internet)}</td>` +
+      const rows = c.networks.map((n) => `<tr><td>${esc(n.name)}</td><td>${mark(n.internet, `${this._t("internet")}: ${this._t("online")}`, `${this._t("internet")}: ${this._t("offline")}`)}</td>` +
         c.uplinks.map((u) => `<td>${mark(n.uplinks[u.key], `${u.name}: ${this._t("carries")}`, `${u.name}: ${this._t("notCarries")}`)}</td>`).join("") +
         `<td>${redundancy(n)}</td>` +
         `<td class="n">${Number.isFinite(n.clients) ? this._num(n.clients) : "–"}</td></tr>`).join("");
@@ -680,9 +949,26 @@ if (!customElements.get("network-plus-panel")) {
           title = this._t("staleEvent", { u: e.uplink_name || this._name(c, e.uplink) });
           note = this._t("staleEventNote");
           kind = "alert";
+        } else if (e.type === "uplink_unstable") {
+          title = this._t("unstableEvent", { u: e.uplink_name || this._name(c, e.uplink) });
+          note = this._t("unstableEventNote", { n: this._num(e.outages), w: this._num(e.window_minutes) });
+          kind = "unstable";
+        } else if (e.type === "uplink_stable") {
+          title = this._t("stableEvent", { u: e.uplink_name || this._name(c, e.uplink) });
+          note = this._t("stableEventNote", { d: this._duration(60 * e.unstable_minutes), n: this._num(e.outages) });
+          kind = "ok";
+        } else if (e.type === "internet_lost") {
+          title = this._t("lostEvent");
+          note = this._t("lostEventNote");
+          kind = "lost";
+        } else if (e.type === "internet_restored") {
+          title = this._t("restoredEvent");
+          note = this._t("after", { d: this._duration(e.seconds) });
+          kind = "ok";
         } else if (e.type === "public_ip_changed") {
           title = this._t("ip", { f: e.family === "ipv6" ? "IPv6" : "IPv4" });
-          note = this._t("ipOf", { u: e.uplink_name || this._name(c, e.uplink) });
+          note = this._t("ipOf", { u: e.uplink_name || this._name(c, e.uplink) }) +
+            (e.address ? ` · ${e.previous || "–"} → ${e.address}` : "");
           kind = "ip";
         } else continue;
         rows.push({ at: e.at, title, note, kind });
@@ -690,7 +976,7 @@ if (!customElements.get("network-plus-panel")) {
       const help = this._t("keptHistory", { n: this._num(h.days) });
       if (!rows.length) return this._card(esc(this._t("subHistory")), `<div class="muted">${esc(this._t("noEvents"))}</div>`, help);
       // The kind of each entry: its icon and its word, besides the colour
-      const word = { warn: "evSwitch", ok: "evBack", err: "evDown", ip: "evChange", alert: "evStale" };
+      const word = { warn: "evSwitch", ok: "evBack", err: "evDown", ip: "evChange", alert: "evStale", unstable: "evUnstable", lost: "evLost" };
       let items = "";
       let day = null;
       for (const r of rows.reverse()) {
@@ -699,11 +985,30 @@ if (!customElements.get("network-plus-panel")) {
           day = d;
           items += `<h2 class="day">${esc(d)}</h2>`;
         }
-        items += `<div class="item"><ha-svg-icon class="kind" style="color:${STATE_COLOR[r.kind]}" path="${MDI[r.kind]}" role="img" aria-label="${esc(this._t(word[r.kind]))}"></ha-svg-icon>` +
+        items += `<div class="item"><ha-svg-icon class="kind" style="color:${STATE_COLOR[r.kind]}" path="${MDI[ICON[r.kind] || r.kind]}" role="img" aria-label="${esc(this._t(word[r.kind]))}"></ha-svg-icon>` +
           `<span class="clock">${esc(this._clock(r.at))}</span>` +
           `<div class="text"><span class="headline">${esc(r.title)}</span>${r.note ? `<span class="supporting">${esc(r.note)}</span>` : ""}</div></div>`;
       }
       return this._card(esc(this._t("subHistory")), items, help, "list");
+    }
+
+    // Uplinks › Addresses: the public addresses now, and every change with the old and the new one
+    _addresses(c) {
+      const now = c.uplinks.filter((u) => u.ipv4 || u.ipv6).map((u) =>
+        `<tr><td>${esc(u.name)}</td><td class="mono">${esc(u.ipv4 || "–")}</td><td class="mono">${esc(u.ipv6 || "–")}</td></tr>`).join("");
+      let html = this._card(esc(this._t("addressesNow")),
+        now ? `<div class="scroll"><table class="data"><tr><th>${esc(this._t("uplink"))}</th><th>IPv4</th><th>IPv6</th></tr>${now}</table></div>`
+          : `<div class="muted">${esc(this._t("noAddresses"))}</div>`, this._t("addressesHelp"));
+      const changes = c.history.events.filter((e) => e.type === "public_ip_changed").reverse();
+      const help = this._t("keptAddresses", { n: this._num(c.history.days) });
+      const rows = changes.map((e) =>
+        `<tr><td>${esc(this._when(e.at))}</td><td>${esc(e.uplink_name || this._name(c, e.uplink))}</td>` +
+        `<td>${e.family === "ipv6" ? "IPv6" : "IPv4"}</td><td class="mono">${esc(e.previous || "–")}</td><td class="mono">${esc(e.address || "–")}</td></tr>`).join("");
+      html += this._card(esc(this._t("addressChanges")), rows
+        ? `<div class="scroll"><table class="data"><tr><th>${esc(this._t("time"))}</th><th>${esc(this._t("uplink"))}</th><th>${esc(this._t("family"))}</th>` +
+          `<th>${esc(this._t("addressBefore"))}</th><th>${esc(this._t("addressAfter"))}</th></tr>${rows}</table></div>`
+        : `<div class="muted">${esc(this._t("noAddressChanges"))}</div>`, help);
+      return html;
     }
 
     // Tests › Speed tests: download over time per uplink, and every result
@@ -858,6 +1163,12 @@ if (!customElements.get("network-plus-panel")) {
     .narrow .grid { grid-template-columns: 1fr; gap: 8px; }
     ha-card { display: block; overflow: hidden; }
     ha-card.list .card-content { padding: 0 0 8px; }
+    ha-card.settings .card-content { padding: 0 0 8px; }
+    ha-settings-row { --settings-row-content-width: 100%; padding: 0 16px; }
+    ha-settings-row + ha-settings-row:not([narrow]) { border-top: 1px solid var(--divider-color); }
+    ha-settings-row .heading { display: inline-flex; align-items: center; gap: 2px; }
+    ha-settings-row .haform { width: 180px; max-width: 100%; }
+    ha-settings-row[narrow] .haform { width: 100%; }
     .head-note { font-size: var(--ha-font-size-m, 14px); }
     .badges { display: inline-flex; gap: 4px; flex-wrap: wrap; }
     ha-badge { --ha-badge-size: 26px; --ha-badge-icon-size: 16px; vertical-align: middle; }

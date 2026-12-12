@@ -106,11 +106,12 @@ class ActiveUplinkSensor(NetworkPlusEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return the active uplink's name, the uplinks and the local networks."""
+        """Return the active uplink's name, whether the internet is lost, the uplinks and networks."""
         data = self.coordinator.data
         uplink = data.uplinks.get(data.active) if data.active else None
         return {
             "uplink_name": uplink.name if uplink else None,
+            "internet_lost": self.coordinator.config_entry.runtime_data.stability.internet_lost,
             "uplinks": [
                 {
                     "key": key.lower(),

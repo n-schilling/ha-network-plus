@@ -4,6 +4,22 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-12
+
+### Added
+
+- **Unstable uplink.** An uplink that goes down again and again (by default 3 outages within 30 minutes) is unstable: the event `uplink_unstable` fires once, with `uplink`, `uplink_name`, `outages`, `window_minutes` and `since`, and the uplink's binary sensor gets the attribute `unstable`. After 60 minutes without another outage `uplink_stable` fires with `outages` and `unstable_minutes`. A brief failover counts as an outage of the preferred uplink, a backup drill does not. The page shows the badge "Unstable" with the outages, the history keeps both, and every uplink shows its outages in the last 24 hours and 7 days.
+- **Internet lost.** When every uplink is offline for 3 minutes, `internet_lost` fires with `since`, and the sensor "Active uplink" gets the attribute `internet_lost`; once one uplink is back, `internet_restored` fires with `since` and `seconds`. A cellular backup whose status is stuck does not count as offline. The page shows a line at the top while the internet is lost.
+- The card shows a line for every connection that is unstable, for example "Main line keeps dropping out".
+- Both survive a restart of Home Assistant: they are taken up again from the page's history, and what ended meanwhile is announced at the start.
+- **Settings on the page.** A new area "Settings" holds every setting as Home Assistant's rows with their explanation and one save button: the detection of an unstable uplink (outages, period, quiet time; 0 outages switches it off), when the internet counts as lost, after how long a backup's status counts as stuck (was fixed at 30 minutes) and the console as unreachable (was fixed at 15 polls), and the settings that were options before. Saving loads the console anew. New WebSocket commands `network_plus/settings` and `network_plus/save_settings`.
+- **Uplinks › Addresses**: the public addresses now and every change with its time, the uplink, the old and the new address, for troubleshooting. The page's history keeps the two addresses of a change from now on; changes kept before name neither.
+
+### Changed
+
+- The options dialog is gone; the settings are on the page. Existing values stay.
+- The column "Internet now" of the networks shows the same marks as the other columns, also in dark mode.
+
 ## [0.18.0] - 2026-12-12
 
 ### Added

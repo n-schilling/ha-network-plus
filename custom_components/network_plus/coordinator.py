@@ -46,9 +46,13 @@ from .const import (
     CONF_LTE_BILLING_DAY,
     CONF_LTE_LIMIT_PERCENT,
     CONF_SPEEDTEST_UPLINK,
+    CONF_STALE_STATUS_MINUTES,
+    CONF_UNREACHABLE_MINUTES,
     DEFAULT_AUTO_OFF_MINUTES,
     DEFAULT_LTE_BILLING_DAY,
     DEFAULT_LTE_LIMIT_PERCENT,
+    DEFAULT_STALE_STATUS_MINUTES,
+    DEFAULT_UNREACHABLE_MINUTES,
     DOMAIN,
     DRILL_RETURN_GRACE,
     EVENT_DRILL,
@@ -65,8 +69,6 @@ from .const import (
     SERVER_ERROR_DELAY,
     SERVER_ERROR_RETRIES,
     STALE_CARRIED_DELAY,
-    STALE_STATUS_DELAY,
-    UNREACHABLE_POLLS,
     UPDATE_INTERVAL,
     WAN_TYPE_DISABLED,
 )
@@ -99,6 +101,7 @@ from .model import (
 
 if TYPE_CHECKING:
     from .history import History
+    from .stability import Stability
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -116,6 +119,7 @@ class RuntimeData:
     coordinator: NetworkCoordinator
     gateway_device_id: str
     history: History
+    stability: Stability
     admin_client: NetworkClient | None = None  # only with the admin opt-in
 
 
@@ -228,12 +232,12 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
                 raise self._poll_error(err) from err
         except UpdateFailed:
             self._failed_polls += 1
-            if self._failed_polls == UNREACHABLE_POLLS:
+            if self._failed_polls == self.unreachable_polls:
                 self._create_issue(
                     ISSUE_UNREACHABLE,
                     {
                         "minutes": str(
-                            int(UNREACHABLE_POLLS * UPDATE_INTERVAL.total_seconds() // 60)
+                            int(self.unreachable_polls * UPDATE_INTERVAL.total_seconds() // 60)
                         )
                     },
                 )
@@ -368,6 +372,25 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
             _LOGGER.debug("Client history not readable: %s", err)
             return
         self._client_history_at = now
+
+    @property
+    def unreachable_polls(self) -> int:
+        """Return the failed polls in a row after which the console counts as unreachable."""
+        minutes = int(
+            self.config_entry.options.get(CONF_UNREACHABLE_MINUTES, DEFAULT_UNREACHABLE_MINUTES)
+        )
+        return max(1, int(minutes * 60 // UPDATE_INTERVAL.total_seconds()))
+
+    @property
+    def stale_status_delay(self) -> timedelta:
+        """Return how long a backup must look working by its device to count as stuck."""
+        return timedelta(
+            minutes=int(
+                self.config_entry.options.get(
+                    CONF_STALE_STATUS_MINUTES, DEFAULT_STALE_STATUS_MINUTES
+                )
+            )
+        )
 
     @property
     def lte_billing_day(self) -> int:
@@ -950,7 +973,8 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         """Follow the uplinks whose status the gateway got stuck on; return the new ones.
 
         Evidence that lasts counts: the gateway routing over the backup for
-        STALE_CARRIED_DELAY, the backup's device alone for STALE_STATUS_DELAY,
+        STALE_CARRIED_DELAY, the backup's device alone for the setting
+        "Status stuck after",
         both counted from the first evidence. The repair issue goes once the
         gateway reports the uplink online again or the evidence is gone.
         """
@@ -963,7 +987,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         events = []
         for key, reason in evidence.items():
             since = self._stale_since.setdefault(key, now)
-            delay = STALE_CARRIED_DELAY if reason == STALE_CARRIED else STALE_STATUS_DELAY
+            delay = STALE_CARRIED_DELAY if reason == STALE_CARRIED else self.stale_status_delay
             if key in self.stale or now - since < delay:
                 continue
             self.stale.add(key)
@@ -1048,6 +1072,11 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
                 self._pending_brief = None
         events += detect_address_events(self._known_addresses, state)
         events += self._check_stale(state, now)
+        self.emit(events)
+
+    @callback
+    def emit(self, events: list[UplinkEvent]) -> None:
+        """Pass ``events`` on to every listener, in order."""
         for event in events:
             for listener in list(self._event_listeners):
                 listener(event)

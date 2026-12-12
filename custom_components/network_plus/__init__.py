@@ -40,6 +40,7 @@ from .frontend import (
     async_unregister_panel,
 )
 from .history import History
+from .stability import Stability
 from .websocket import async_register_websocket
 
 _LOGGER = logging.getLogger(__name__)
@@ -121,6 +122,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NetworkConfigEntry) -> b
         coordinator=coordinator,
         gateway_device_id=device.id,
         history=history,
+        stability=Stability(hass, coordinator, history, entry.options),
         admin_client=admin_client,
     )
     if admin_client is not None:
@@ -129,6 +131,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: NetworkConfigEntry) -> b
         coordinator.arm_auto_off_after_restart()
         entry.async_on_unload(coordinator.cancel_auto_off)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    # After the platforms, so the event entity hears what the start announces
+    # (an uplink that became stable or the internet back while stopped)
+    entry.async_on_unload(entry.runtime_data.stability.attach())
     await async_register_frontend(hass)
     await async_register_card(hass)
     entry.async_create_background_task(hass, coordinator.async_listen(), "network_plus websocket")

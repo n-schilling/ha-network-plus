@@ -62,7 +62,14 @@ async def test_switches_and_uplinks_are_kept(
             "to_uplink": "WAN",
             "to_uplink_name": "Cable",
         },
-        {"type": "public_ip_changed", "uplink": "WAN", "uplink_name": "Cable", "family": "ipv4"},
+        {
+            "type": "public_ip_changed",
+            "uplink": "WAN",
+            "uplink_name": "Cable",
+            "family": "ipv4",
+            "previous": "198.51.100.7",
+            "address": "198.51.100.8",
+        },
     ]
 
 

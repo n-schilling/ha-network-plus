@@ -72,7 +72,7 @@ flowchart LR
     automations --> notify["Notifications, dashboards"]
 ```
 
-Network Plus reads the console with a local read-only user and pushes what changes into Home Assistant: uplink states and failovers from the websocket at once, numbers from a poll every minute. It decides nothing; what counts as slow and who is told is up to your automations. It writes to the console only with the admin opt-in, through a second user, and only the three things described under [Admin features](#admin-features-opt-in).
+Network Plus reads the console with a local read-only user and pushes what changes into Home Assistant: uplink states and failovers from the websocket at once, numbers from a poll every minute. It reports states and events; who is told, and how, is up to your automations. It writes to the console only with the admin opt-in, through a second user, and only the three things described under [Admin features](#admin-features-opt-in).
 
 ### Uplinks and failover
 
@@ -82,11 +82,17 @@ The built-in UniFi integration reports latency, but not whether an uplink is dow
 
 Entities are kept to what automations and dashboards need. The details (link speed, addresses, the gateway's own latency and availability per uplink) and the history (switches, speed tests, drills, remote sessions) are on [the page](#the-page).
 
-A port that negotiated 1000 Mbit/s on a 2.5G line is a bad cable or a bad port, and nobody notices without looking. Set the speed each WAN port should negotiate in the integration's options (one field per WAN port the gateway reports, for example 2500); the problem sensor exists only for ports with a value. The page shows the negotiated speed of every port.
+A port that negotiated 1000 Mbit/s on a 2.5G line is a bad cable or a bad port, and nobody notices without looking. Set the speed each WAN port should negotiate on the page under [Settings](#settings) (one field per WAN port the gateway reports, for example 2500); the problem sensor exists only for ports with a value. The page shows the negotiated speed of every port.
 
 Only uplinks the gateway monitors get entities; a configured but unused WAN port has none. An uplink is reported offline only when the gateway says so. If the console cannot be reached, the entities become unavailable instead. A console can get stuck reporting its cellular backup offline although it works; the integration recognises that, says so on the page and in the card, and raises a [repair issue](#repair-issues) that recommends a restart of the console.
 
 `brief_failover` fires when the gateway switched to the backup and back between two states the integration saw, for example while Home Assistant restarted.
+
+**Unstable uplink.** An uplink that goes down again and again is unstable: by default 3 outages within 30 minutes. The event `uplink_unstable` fires once, with `uplink`, `uplink_name`, `outages`, `window_minutes` and `since` (the first outage of the window), and the uplink's binary sensor gets the attribute `unstable`. After 60 minutes without another outage it is stable again: `uplink_stable` fires with `outages` (all of the unstable time) and `unstable_minutes`. An outage is the gateway reporting the uplink offline; a brief failover counts as one of the preferred uplink, a backup drill does not. Every uplink is followed, the backup too. The numbers are [settings](#settings); 0 outages switches the detection off.
+
+**Internet lost.** When every uplink is offline for 3 minutes (a setting; 0: at once), `internet_lost` fires with `since`, and the sensor "Active uplink" gets the attribute `internet_lost`. As soon as one uplink is back, `internet_restored` fires with `since` and `seconds`. A cellular backup whose status is stuck (see above) works and does not count as offline.
+
+Both are kept in the page's history, so after a restart of Home Assistant an unstable uplink stays unstable and a lost internet stays lost; what ended meanwhile is announced at the start.
 
 ### Internet per network
 
@@ -110,13 +116,13 @@ For automations the integration fires the event `network_plus_speedtest` with `d
 
 ### Public addresses
 
-The event `public_ip_changed` fires when an address of an uplink's port changes, with `family`, `address` and `previous`, so DynDNS or similar can follow. The two addresses reach automations but not the recorder, so history, logbook and backups do not keep them; the page's history names only the uplink and the family. An address that appears or vanishes, for example while an uplink is down, is no change. Behind another router this is a private address. The page shows the current addresses.
+The event `public_ip_changed` fires when an address of an uplink's port changes, with `family`, `address` and `previous`, so DynDNS or similar can follow. The two addresses reach automations but not the recorder, so Home Assistant's history and logbook do not keep them. The page keeps them in its own history, for administrators: **Uplinks › Addresses** lists every change with its time, the uplink, the old and the new address, which helps troubleshooting. An address that appears or vanishes, for example while an uplink is down, is no change. Behind another router this is a private address. The page shows the current addresses.
 
 ### LTE backup
 
 If the console has an LTE backup device, it gets a device of its own below the gateway, with sensors for the data plan, the signal and the SIM (see [Interface](#interface)).
 
-**Billing day.** The console counts LTE data per calendar month and resets on the 1st. If your mobile plan starts a new period on another day, set that day in the options (*LTE data plan: billing day*, 1 to 28). The integration then adds up the console's daily reports: the console's counter for the month, minus the days of the month before the billing day, or, before the billing day, plus the previous month's days since it. Closed days come from the reports, today from the counter, so the value stays current. The reports are read once an hour.
+**Billing day.** The console counts LTE data per calendar month and resets on the 1st. If your mobile plan starts a new period on another day, set that day under [Settings](#settings) (*Billing day*, 1 to 28). The integration then adds up the console's daily reports: the console's counter for the month, minus the days of the month before the billing day, or, before the billing day, plus the previous month's days since it. Closed days come from the reports, today from the counter, so the value stays current. The reports are read once an hour.
 
 - "LTE data this month" then holds the bytes of the billing period, with the period's start as `last_reset`; the statistics reset on the billing day. The attribute `month_bytes` is the console's own monthly counter.
 - "LTE data used" is the share of the billing period; the attribute `month_percent` is the share the console counts for the calendar month.
@@ -126,18 +132,20 @@ If the console has an LTE backup device, it gets a device of its own below the g
 
 ### The page
 
-**Network Plus** in the sidebar, for administrators. It shows one console at a time (a choice above the cards when there are several; the chosen one is in the address, `?console=…`) and reads it again every 30 seconds while it is open. The page is Home Assistant's own frame with three areas as tabs, each with two pages below the header; at the end of the header the time the page last got its data ("As of 14:02:37", hidden on a phone), **Refresh** (reads the data again at once) and **Integration in Home Assistant** (Home Assistant's page of the integration):
+**Network Plus** in the sidebar, for administrators. It shows one console at a time (a choice above the cards when there are several; the chosen one is in the address, `?console=…`) and reads it again every 30 seconds while it is open. The page is Home Assistant's own frame with four areas as tabs, each with its pages below the header; at the end of the header the time the page last got its data ("As of 14:02:37", hidden on a phone), **Refresh** (reads the data again at once) and **Integration in Home Assistant** (Home Assistant's page of the integration):
 
 - **Uplinks › Status** (`/network-plus/uplinks/status`): the active uplink, latency, last switch, last speed test and last drill; every local network, whether it reaches the internet now, over which uplinks, whether a second uplink carries it, and its clients; per uplink its state, the gateway's latency and availability, the negotiated link speed against the expected one, port, connection type and public addresses; the LTE backup with data used against the plan and the signal.
-- **Uplinks › History** (`/uplinks/history`): failovers and returns with how long the backup carried the traffic, brief failovers, uplinks going down and up with how long they were gone, new public addresses (the uplink and the family, not the address).
+- **Uplinks › History** (`/uplinks/history`): failovers and returns with how long the backup carried the traffic, brief failovers, uplinks going down and up with how long they were gone, an uplink unstable and stable again, the internet lost and back, new public addresses. On the status page an unstable uplink has the badge "Unstable" with its outages, a lost internet a line at the top, and every uplink its outages in the last 24 hours and 7 days.
+- **Uplinks › Addresses** (`/uplinks/addresses`): the current public addresses per uplink and every change, newest first, with the old and the new address.
 - **Tests › Speed tests** (`/tests/speedtests`): download over time per uplink, and every result with upload and ping.
 - **Tests › Drills** (`/tests/drills`): every backup drill with failover time, return time and LTE data, and the averages.
 - **Remote › Connected now** and **Remote › Sessions** (`/remote/now`, `/remote/sessions`): the Teleport and VPN clients connected now with the network they land in and their download and upload, and the finished sessions with their volume (the last values read before the session ended, so up to a minute may be missing).
+- **Settings › Uplinks**, **Settings › Backup & LTE**, **Settings › History** (`/settings/lines`, `/settings/backup`, `/settings/keep`): the [settings](#settings).
 - **Remote › Known devices** (`/remote/devices`): every remote client the console knows, connected now or before, with its network and when it was last connected, from the console's client history (read every 15 minutes). The console does not report a remote client's public address, so the page cannot show where it connects from.
 
 The addresses of before (`/network-plus/events`, `/speedtests`, `/drills`, `/uplinks`, `/remote`) lead to the page that took their place. Explanations, such as how long something is kept, sit behind an (i) in a card's title.
 
-The history is kept by the integration in a store of its own (`.storage/network_plus.history.<entry>`), not in the recorder, for 365 days (option *Keep history*, 1 to 3650 days); backup drills stay. It starts with the installation: nothing from before is shown. Removing the console removes its history.
+The history is kept by the integration in a store of its own (`.storage/network_plus.history.<entry>`), not in the recorder, for 365 days (setting *Keep history*, 1 to 3650 days); backup drills stay. It starts with the installation: nothing from before is shown. Removing the console removes its history.
 
 At the bottom of every page the page shows the version of the integration, also when the data could not be read. The page is built from Home Assistant's own elements and follows its theme, its language (English or German) and the number format of the user's profile, dark mode and phone width. On a narrow screen (Home Assistant's own "narrow", below 870 px, phones and small tablets) the areas move to Home Assistant's bar at the bottom.
 
@@ -149,7 +157,7 @@ Its parts, from most to least important; each can be switched on or off in the e
 
 | Part | What it shows | Default |
 |---|---|---|
-| Overall state | "Internet is working", "Running on mobile data" (or "on the second line") with the time it began, "No internet" while every uplink is down | on |
+| Overall state | "Internet is working", "Running on mobile data" (or "on the second line") with the time it began, "No internet" while every uplink is down; below it a line for every connection that is [unstable](#uplinks-and-failover) ("Main line keeps dropping out") | on |
 | Networks | The networks that lost their internet ("Guest without internet"); the large card lists every network | on |
 | Connections | Every uplink with its state, the one in use marked | on |
 | Names from UniFi Network | The uplinks by their names in UniFi Network instead of "Main line" and "Mobile backup" | off |
@@ -158,7 +166,7 @@ Its parts, from most to least important; each can be switched on or off in the e
 | Last change | When the active uplink took over | off |
 | Problems | "SIM problem" and "link slower than expected", while they are on | off |
 
-Only what needs someone has a colour: the backup carrying the traffic, an uplink that is down, a network that lost its uplink, the data plan from the console's own warning limit on, no internet. A backup switched on by hand reads "Test: running on mobile data" without a colour, until the preferred uplink carries the traffic again, and a network that no uplink would ever carry is not a warning.
+Only what needs someone has a colour: the backup carrying the traffic, an uplink that is down or unstable, a network that lost its uplink, the data plan from the console's own warning limit on, no internet. A backup switched on by hand reads "Test: running on mobile data" without a colour, until the preferred uplink carries the traffic again, and a network that no uplink would ever carry is not a warning.
 
 The size follows the space. Without rows (a masonry view, or a sections view that leaves the height to the card) the card is as high as what it shows. Given fewer rows, it draws itself large, then medium (state, networks cut off, connections, and the mobile data while the backup carries the traffic, which is the first to go when the room is short), then small (one row: the name and one line, which gives up its end before it is cut off). *Size* fixes one. With more than one console, *Gateway* chooses whose internet the card shows; otherwise it is the first.
 
@@ -172,8 +180,8 @@ The switch **"Enforce backup uplink"**: on switches the preferred uplink off in 
 
 The switch guards itself:
 
-- it switches back by itself after **15 minutes** (option *switch back after*, 1 to 1440 minutes), also after a restart of Home Assistant;
-- it refuses while the backup already carries the traffic, and from **80 %** of the LTE data plan on (option *refuse from an LTE usage of*);
+- it switches back by itself after **15 minutes** (setting *Switch back after*, 1 to 1440 minutes), also after a restart of Home Assistant;
+- it refuses while the backup already carries the traffic, and from **80 %** of the LTE data plan on (setting *Refuse from an LTE usage of*);
 - errors of the console come back as readable messages;
 - only administrators of Home Assistant may use the switch and the buttons; automations and scripts may as well. A user without administrator rights gets an error, like for the page.
 
@@ -233,14 +241,14 @@ Four things need a hand and get a repair issue under Settings → Repairs; each 
 
 | Issue | When | Gone when |
 |---|---|---|
-| Console not reachable | 15 polls in a row failed (about 15 minutes; with server errors about 30, the first quarter of an hour keeps the last state); the entities are unavailable meanwhile | The next poll succeeds |
+| Console not reachable | Polls failed for 15 minutes in a row (setting *Console unreachable after*; with server errors about 15 minutes more, the first quarter of an hour keeps the last state); the entities are unavailable meanwhile | The next poll succeeds |
 | LTE data limit turned off | An LTE device has no data limit in UniFi Network, so "LTE data used" stays unknown; the switch still goes by the plan size, if the console reports one | The limit is turned on |
 | Admin user cannot write | At setup the admin user lacks the admin role or its login is rejected, or the console refused a write of the switch or a button | A later setup finds the user working |
-| Status of an uplink stuck | The console reports its cellular backup offline although it works: for 30 minutes the backup's device was registered, ready, without SIM problem and below its data limit, or for two minutes the gateway routed over the backup. The console does this after the data limit was reached, also once the limit was raised; a restart of the console clears it. The event `status_stale` fires once | The console reports the backup online again, or the evidence is gone (for example the device reached its limit) |
+| Status of an uplink stuck | The console reports its cellular backup offline although it works: for 30 minutes (setting *Status stuck after*) the backup's device was registered, ready, without SIM problem and below its data limit, or for two minutes the gateway routed over the backup. The console does this after the data limit was reached, also once the limit was raised; a restart of the console clears it. The event `status_stale` fires once | The console reports the backup online again, or the evidence is gone (for example the device reached its limit) |
 
 ## Examples
 
-The integration reports; it decides nothing. What counts as slow, when you want to be told and what a dashboard shows is yours to set, and Home Assistant's own building blocks are enough for it. The examples use the entity IDs of a gateway named "Gateway" with uplinks named "WAN" and "LTE Failover WAN" (the names UniFi Network gives them) and an LTE device named "LTE backup"; yours will differ.
+The integration reports states and events; it sends no notifications. What counts as slow, when you want to be told and what a dashboard shows is yours to set, and Home Assistant's own building blocks are enough for it. The examples use the entity IDs of a gateway named "Gateway" with uplinks named "WAN" and "LTE Failover WAN" (the names UniFi Network gives them) and an LTE device named "LTE backup"; yours will differ.
 
 ### A helper that knows which uplink is active
 
@@ -470,6 +478,24 @@ With admin features, the switch and the buttons ask before they act:
       text: Switch to the backup uplink and measure it? This costs mobile data.
 ```
 
+### Settings
+
+On the page, area **Settings**; each setting is a row with its explanation behind the (i), and one save button shows while something differs from what is saved. Saving loads the console anew with the settings.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| Outages until unstable | 3 | outages within the period that make an uplink unstable; 0 switches the detection off (2 to 20) |
+| within | 30 min | the period in which they count (5 to 1440) |
+| Stable again after | 60 min | without another outage (5 to 1440) |
+| Internet counts as lost after | 3 min | every uplink offline that long (0 to 60; 0: at once) |
+| Status stuck after | 30 min | how long a cellular backup reported offline must look working by its device (5 to 1440); the evidence of the gateway routing over it stays two minutes |
+| Console unreachable after | 15 min | failed polls before the repair issue (5 to 1440) |
+| Expected link speed, per WAN port | none | what the port should negotiate, in Mbit/s; empty or 0: not checked. Only ports the gateway reports now; one set for another port stays |
+| Switch back after | 15 min | of "Enforce backup uplink" (1 to 1440) |
+| Refuse from an LTE usage of | 80 % | of the data plan (1 to 100) |
+| Billing day | 1 | of the LTE data plan (1 to 28) |
+| Keep history | 365 days | of the page (1 to 3650) |
+
 ## Known limitations
 
 - Only uplinks the gateway monitors get entities; a configured but unused WAN port has none.
@@ -499,14 +525,14 @@ Of the gateway:
 
 | Entity | What it shows |
 |---|---|
-| Binary sensor per uplink, named like the uplink in UniFi Network | Online or offline, as the gateway sees it. The attribute `status_stale` is true while the gateway reports a cellular backup offline although it works (see [Repair issues](#repair-issues)); the state stays what the gateway says |
+| Binary sensor per uplink, named like the uplink in UniFi Network | Online or offline, as the gateway sees it. The attribute `status_stale` is true while the gateway reports a cellular backup offline although it works (see [Repair issues](#repair-issues)); the state stays what the gateway says. The attribute `unstable` is true while the uplink is [unstable](#uplinks-and-failover) |
 | Binary sensor "Backup uplink active" | On while another uplink than the preferred one carries the traffic. The attribute `drill` is true while that is on purpose: from "Enforce backup uplink" switching the preferred uplink off until the gateway routes over it again, also while the uplink is on its way back (at most five minutes after the switch-back) |
-| Sensor "Active uplink" | `wan`, `wan2`, `wan_lte_failover`, …; the attribute `uplink_name` holds the name set in UniFi Network. The attributes `uplinks` (`key`, `name`, `entity_id` of the uplink's binary sensor, `preferred`, `cellular`) and `networks` (`name`, `entity_id` of the network's binary sensor) list what a dashboard would show; an `entity_id` is empty while that sensor is disabled or removed. Both are not recorded |
+| Sensor "Active uplink" | `wan`, `wan2`, `wan_lte_failover`, …; the attribute `uplink_name` holds the name set in UniFi Network. The attributes `uplinks` (`key`, `name`, `entity_id` of the uplink's binary sensor, `preferred`, `cellular`) and `networks` (`name`, `entity_id` of the network's binary sensor) list what a dashboard would show; an `entity_id` is empty while that sensor is disabled or removed. Both are not recorded. The attribute `internet_lost` is true while the [internet is lost](#uplinks-and-failover) |
 | Sensor "Active uplink since" | When the active uplink took over: the last failover or return in the history, or a later switch to or from a cellular backup as the gateway reports it. Unknown while neither knows one. Unlike "last changed", it survives a restart of Home Assistant |
 | Sensor "Internet latency" | Latency on the uplink that carries the traffic, one series across failovers |
-| Event "Internet" | `failover`, `restored`, `brief_failover`, `uplink_down`, `uplink_up`, `public_ip_changed`, `drill_completed`, `status_stale` |
+| Event "Internet" | `failover`, `restored`, `brief_failover`, `uplink_down`, `uplink_up`, `public_ip_changed`, `drill_completed`, `status_stale`, `uplink_unstable`, `uplink_stable`, `internet_lost`, `internet_restored` |
 | Binary sensor "<network> Internet", per local network | On while the network reaches the internet over the uplink that carries it now, see [Internet per network](#internet-per-network); attribute `uplinks` |
-| Binary sensor "<uplink> link slower than expected" | Only with an expected link speed in the options: on while the port negotiated less than that, or half duplex. A link that is down is not slow; the sensor is unknown then |
+| Binary sensor "<uplink> link slower than expected" | Only with an expected link speed in the settings: on while the port negotiated less than that, or half duplex. A link that is down is not slow; the sensor is unknown then |
 
 With the admin opt-in, for administrators and automations only:
 
@@ -530,13 +556,13 @@ Of an LTE backup device:
 
 | Event | Data |
 |---|---|
-| Event entity "Internet" | `failover`, `restored` (`from_uplink`, `to_uplink` and their names), `brief_failover` (`at`), `uplink_down`, `uplink_up` (`uplink`, `uplink_name`), `public_ip_changed` (`uplink`, `uplink_name`, `family`, `address`, `previous`; the last two not recorded), `drill_completed` (`started_at`, `failover_seconds`, `restore_seconds`, `data_used_bytes`), `status_stale` (`uplink`, `uplink_name`, `evidence`: `carried` or `device`) |
+| Event entity "Internet" | `failover`, `restored` (`from_uplink`, `to_uplink` and their names), `brief_failover` (`at`), `uplink_down`, `uplink_up` (`uplink`, `uplink_name`), `public_ip_changed` (`uplink`, `uplink_name`, `family`, `address`, `previous`; the last two not recorded), `drill_completed` (`started_at`, `failover_seconds`, `restore_seconds`, `data_used_bytes`), `status_stale` (`uplink`, `uplink_name`, `evidence`: `carried` or `device`), `uplink_unstable` (`uplink`, `uplink_name`, `outages`, `window_minutes`, `since`), `uplink_stable` (`uplink`, `uplink_name`, `outages`, `unstable_minutes`), `internet_lost` (`since`), `internet_restored` (`since`, `seconds`) |
 | Bus event `network_plus_speedtest` | `download`, `upload` (Mbit/s), `ping` (ms), `last_run`, `uplink`, `uplink_name`, `gateway`, `entry_id` |
 | Bus event `network_plus_drill` | as `drill_completed`, with `gateway` and `entry_id` |
 
 ### WebSocket command
 
-`network_plus/overview` (administrators only), optional `entry_id`: the consoles, the chosen one's uplinks, LTE backup, remote clients and history. The page reads it every 30 seconds while it is open. `network_plus/about` (administrators only): the integration's `version`, for the line at the bottom of the page.
+`network_plus/overview` (administrators only), optional `entry_id`: the consoles, the chosen one's uplinks, LTE backup, remote clients and history. The page reads it every 30 seconds while it is open. `network_plus/about` (administrators only): the integration's `version`, for the line at the bottom of the page. `network_plus/settings` (administrators only), `entry_id`: every setting with `value`, `default`, `min`, `max`, and the expected link speed per WAN port. `network_plus/save_settings` (administrators only), `entry_id`, `settings` (name → number; a speed of 0 or none removes it): checks every value against its limits, keeps them and loads the console anew.
 
 ## Installation
 
@@ -581,7 +607,7 @@ Without the Marketplace, by copying the files yourself. Home Assistant then does
 | Pin the certificate | Off by default. For a console with a certificate of its own: a second step asks for its fingerprint, and only that certificate is accepted. Not for a certificate that is renewed regularly. |
 | Use admin features | Off by default. On, a second dialog asks for the admin credentials for the switch "Enforce backup uplink" and the two speed test buttons; see [Admin features](#admin-features-opt-in). |
 
-The entry is named after the gateway. Reconfigure changes the address, the user, the certificate settings or the admin opt-in; when the read-only password changes, Home Assistant asks for the new one. The options hold the two limits of "Enforce backup uplink", the billing day of the LTE data plan, the expected link speeds and how long the page keeps its history. While the console cannot be reached the options show no link speeds; the ones set stay.
+The entry is named after the gateway. Reconfigure changes the address, the user, the certificate settings or the admin opt-in; when the read-only password changes, Home Assistant asks for the new one. Everything else is set on the page under [Settings](#settings); the integration has no options dialog.
 
 ### Removal
 

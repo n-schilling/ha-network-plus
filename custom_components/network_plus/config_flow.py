@@ -10,22 +10,12 @@ import probatio
 from homeassistant.config_entries import (
     SOURCE_REAUTH,
     SOURCE_RECONFIGURE,
-    ConfigEntry,
-    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
-    OptionsFlowWithReload,
 )
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, CONF_VERIFY_SSL
 from homeassistant.core import callback
-from homeassistant.helpers.selector import (
-    NumberSelector,
-    NumberSelectorConfig,
-    NumberSelectorMode,
-    TextSelector,
-    TextSelectorConfig,
-    TextSelectorType,
-)
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
 from . import create_client
 from .api import (
@@ -39,27 +29,11 @@ from .api import (
 from .const import (
     CONF_ADMIN_PASSWORD,
     CONF_ADMIN_USERNAME,
-    CONF_AUTO_OFF_MINUTES,
     CONF_CERT_FINGERPRINT,
     CONF_ENFORCED_AT,
-    CONF_HISTORY_DAYS,
-    CONF_LTE_BILLING_DAY,
-    CONF_LTE_LIMIT_PERCENT,
     CONF_PIN_CERTIFICATE,
     CONF_USE_ADMIN,
-    DEFAULT_AUTO_OFF_MINUTES,
-    DEFAULT_HISTORY_DAYS,
-    DEFAULT_LTE_BILLING_DAY,
-    DEFAULT_LTE_LIMIT_PERCENT,
     DOMAIN,
-    EXPECTED_SPEED_OPTIONS,
-    MAX_AUTO_OFF_MINUTES,
-    MAX_EXPECTED_SPEED,
-    MAX_HISTORY_DAYS,
-    MAX_LTE_BILLING_DAY,
-    MAX_LTE_LIMIT_PERCENT,
-    MIN_AUTO_OFF_MINUTES,
-    MIN_LTE_LIMIT_PERCENT,
 )
 from .model import Gateway, parse_state
 
@@ -406,115 +380,3 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         }
         result, errors = await self._async_connect("reauth_confirm", data)
         return result or self._async_show_step("reauth_confirm", errors, data)
-
-    @staticmethod
-    @callback
-    def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlowHandler:
-        """Return the options flow."""
-        return OptionsFlowHandler()
-
-
-class OptionsFlowHandler(OptionsFlowWithReload):
-    """The switch's limits, and the link speed each WAN port should negotiate."""
-
-    def _speed_options(self) -> list[str]:
-        """Return the option keys of the uplinks with a port the gateway reports."""
-        entry = self.config_entry
-        if entry.state is not ConfigEntryState.LOADED:
-            return []
-        uplinks = entry.runtime_data.coordinator.data.uplinks
-        return [
-            option
-            for key, option in EXPECTED_SPEED_OPTIONS.items()
-            if (uplink := uplinks.get(key)) is not None and uplink.port
-        ]
-
-    async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Show the options."""
-        if user_input is not None:
-            data: dict[str, Any] = {
-                CONF_AUTO_OFF_MINUTES: int(user_input[CONF_AUTO_OFF_MINUTES]),
-                CONF_LTE_LIMIT_PERCENT: int(user_input[CONF_LTE_LIMIT_PERCENT]),
-                CONF_LTE_BILLING_DAY: int(user_input[CONF_LTE_BILLING_DAY]),
-                CONF_HISTORY_DAYS: int(user_input[CONF_HISTORY_DAYS]),
-            }
-            shown = self._speed_options()
-            for option in EXPECTED_SPEED_OPTIONS.values():
-                # A field the form did not show (the console was unreachable)
-                # keeps its value; 0 or empty: no expectation, the sensor goes
-                value = (
-                    user_input.get(option)
-                    if option in shown
-                    else self.config_entry.options.get(option)
-                )
-                if value and int(value) > 0:
-                    data[option] = int(value)
-            return self.async_create_entry(data=data)
-        options = self.config_entry.options
-        speed_fields = {
-            probatio.Optional(
-                option, description={"suggested_value": options.get(option)}
-            ): NumberSelector(
-                NumberSelectorConfig(
-                    min=0,
-                    max=MAX_EXPECTED_SPEED,
-                    step=1,
-                    mode=NumberSelectorMode.BOX,
-                    unit_of_measurement="Mbit/s",
-                )
-            )
-            for option in self._speed_options()
-        }
-        schema = probatio.Schema(
-            {
-                **speed_fields,
-                probatio.Required(
-                    CONF_AUTO_OFF_MINUTES,
-                    default=options.get(CONF_AUTO_OFF_MINUTES, DEFAULT_AUTO_OFF_MINUTES),
-                ): NumberSelector(
-                    NumberSelectorConfig(
-                        min=MIN_AUTO_OFF_MINUTES,
-                        max=MAX_AUTO_OFF_MINUTES,
-                        step=1,
-                        mode=NumberSelectorMode.BOX,
-                        unit_of_measurement="min",
-                    )
-                ),
-                probatio.Required(
-                    CONF_LTE_LIMIT_PERCENT,
-                    default=options.get(CONF_LTE_LIMIT_PERCENT, DEFAULT_LTE_LIMIT_PERCENT),
-                ): NumberSelector(
-                    NumberSelectorConfig(
-                        min=MIN_LTE_LIMIT_PERCENT,
-                        max=MAX_LTE_LIMIT_PERCENT,
-                        step=1,
-                        mode=NumberSelectorMode.BOX,
-                        unit_of_measurement="%",
-                    )
-                ),
-                probatio.Required(
-                    CONF_LTE_BILLING_DAY,
-                    default=options.get(CONF_LTE_BILLING_DAY, DEFAULT_LTE_BILLING_DAY),
-                ): NumberSelector(
-                    NumberSelectorConfig(
-                        min=DEFAULT_LTE_BILLING_DAY,
-                        max=MAX_LTE_BILLING_DAY,
-                        step=1,
-                        mode=NumberSelectorMode.BOX,
-                    )
-                ),
-                probatio.Required(
-                    CONF_HISTORY_DAYS,
-                    default=options.get(CONF_HISTORY_DAYS, DEFAULT_HISTORY_DAYS),
-                ): NumberSelector(
-                    NumberSelectorConfig(
-                        min=1,
-                        max=MAX_HISTORY_DAYS,
-                        step=1,
-                        mode=NumberSelectorMode.BOX,
-                        unit_of_measurement="d",
-                    )
-                ),
-            }
-        )
-        return self.async_show_form(step_id="init", data_schema=schema)

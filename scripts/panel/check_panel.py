@@ -6,7 +6,7 @@ this machine only (see run_hass.py). The consoles are added through the config
 flow, the first with its certificate pinned and the admin opt-in; a made-up
 history goes into the first one's store. Then Playwright drives the page and
 the checks look at what it shows and who may do what, as STANDARD.md §7 "Page
-check" lists it: on every page Home Assistant's frame with the three areas (one
+check" lists it: on every page Home Assistant's frame with the four areas (one
 active) and the menu button, the page's own tab, stamp, refresh and the
 integration button; the areas at the bottom on a phone, no sideways scrolling;
 old addresses and a change of the query alone; every (i); an error as one line
@@ -168,6 +168,41 @@ def _history(now: datetime) -> dict[str, Any]:
             "type": "public_ip_changed",
             **wan,
             "family": "ipv4",
+            "previous": "198.51.100.3",
+            "address": "198.51.100.7",
+        }
+    )
+    # An unstable cable, and once the internet lost (both uplinks down for a while)
+    unstable_at = today - timedelta(days=2) + timedelta(hours=17, minutes=33)
+    events.append(
+        {
+            "at": iso(unstable_at + timedelta(minutes=3)),
+            "type": "uplink_unstable",
+            **wan,
+            "outages": 3,
+            "window_minutes": 30,
+            "since": iso(unstable_at),
+        }
+    )
+    events.append(
+        {
+            "at": iso(unstable_at + timedelta(minutes=125)),
+            "type": "uplink_stable",
+            **wan,
+            "outages": 6,
+            "unstable_minutes": 125,
+        }
+    )
+    lost_at = today - timedelta(days=3) + timedelta(hours=9, minutes=12)
+    events.append(
+        {"at": iso(lost_at + timedelta(minutes=3)), "type": "internet_lost", "since": iso(lost_at)}
+    )
+    events.append(
+        {
+            "at": iso(lost_at + timedelta(minutes=7)),
+            "type": "internet_restored",
+            "since": iso(lost_at),
+            "seconds": 420,
         }
     )
     events.append(
@@ -709,9 +744,10 @@ INTEGRATION_ICON = "M12,8A4,4 0 0,1 16,12"
 INTEGRATION_PATH = "/config/integrations/integration/network_plus"
 # The areas, their pages and the address of each
 AREAS = {
-    "uplinks": ("status", "history"),
+    "uplinks": ("status", "history", "addresses"),
     "tests": ("speedtests", "drills"),
     "remote": ("now", "sessions", "devices"),
+    "settings": ("lines", "backup", "keep"),
 }
 PAGES = [f"{area}/{page}" for area, pages in AREAS.items() for page in pages]
 # Home Assistant's elements the page uses; all of them on the list of STANDARD.md §7
@@ -726,6 +762,9 @@ ELEMENTS = [
     "ha-tooltip",
     "ha-select",
     "ha-badge",
+    "ha-settings-row",
+    "ha-form",
+    "ha-button",
 ]
 
 
@@ -734,7 +773,7 @@ async def _stamp(page: Page) -> str:
 
 
 async def _frame(page: Page, where: str, *, page_id: str, phone: bool = False) -> None:
-    """STANDARD.md §7: Home Assistant's frame with the three areas as tabs (one
+    """STANDARD.md §7: Home Assistant's frame with the four areas as tabs (one
     active, in the header on a wide screen, at the bottom on a narrow one) and
     the menu button; the page's own tab active below it; at the end of the header
     stamp, refresh and the integration button, in this order and nothing else."""
@@ -759,7 +798,7 @@ async def _frame(page: Page, where: str, *, page_id: str, phone: bool = False) -
         }"""
     )
     expect(h["menu"] and not h["back"], f"{where}: no menu button in the frame ({h})")
-    expect(h["tabs"] == 3 and h["active"] == 1, f"{where}: areas {h}")
+    expect(h["tabs"] == len(AREAS) and h["active"] == 1, f"{where}: areas {h}")
     expect(h["bottom"] == phone, f"{where}: areas {'not ' if phone else ''}at the bottom ({h})")
     expect(h["page"] == page_id, f"{where}: tab of the page {h['page']!r}, not {page_id!r}")
     shape = [(p["tag"], p["id"]) for p in h["parts"]]
@@ -886,8 +925,82 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
             expect(about == f"Network Plus {VERSION}", f"{path}: version line {about!r}")
 
     await checks.run(
-        "every page: the three areas, its own tab, stamp, refresh, integration, (i), version",
+        "every page: the four areas, its own tab, stamp, refresh, integration, (i), version",
         every_page,
+    )
+
+    async def settings() -> None:
+        await _goto(page, instance, "settings/lines")
+        rows = page.locator(f"{PANEL} ha-settings-row")
+        await rows.first.wait_for()
+        text = await _text(page)
+        for title in ("Unstable uplink", "Internet lost", "Console", "Expected link speed"):
+            expect(title in text, f"settings: card {title!r} missing")
+        names = await rows.evaluate_all(
+            """rows => rows.map((r) => r.querySelector('[slot=heading]').innerText.trim())"""
+        )
+        expect(
+            names[:3] == ["Outages until unstable", "within", "Stable again after"], f"rows {names}"
+        )
+        # Every row has its (i), its field named like the row, the unit in the field
+        await _helps(page, "settings/lines")
+        await page.wait_for_timeout(500)
+        fields = await rows.evaluate_all(
+            """rows => rows.map((r) => {
+                const deep = (root) => {
+                    for (const el of root.querySelectorAll("*")) {
+                        if (el.tagName === "INPUT") return el;
+                        const d = el.shadowRoot && deep(el.shadowRoot);
+                        if (d) return d;
+                    }
+                    return null;
+                };
+                const input = deep(r);
+                return {help: !!r.querySelector("ha-icon-button.help"),
+                        label: input?.getAttribute("aria-label"), value: input?.value};
+            })"""
+        )
+        expect(all(f["help"] for f in fields), f"a row without (i): {fields}")
+        expect(
+            fields[0] == {"help": True, "label": "Outages until unstable", "value": "3"},
+            f"{fields[0]}",
+        )
+        save = page.locator(f"{PANEL} #save")
+        expect(await save.is_hidden(), "the save button shows without a change")
+        first = page.locator(f"{PANEL} ha-settings-row input").first
+        await first.fill("4")
+        await save.wait_for(state="visible")
+        # Back to the saved value: nothing to save
+        await first.fill("3")
+        await save.wait_for(state="hidden")
+        await first.fill("5")
+        await save.click()
+        await page.locator(f"{PANEL} ha-alert[alert-type=success]").wait_for()
+        await save.wait_for(state="hidden")
+        await _goto(page, instance, "settings/lines")
+        await rows.first.wait_for()
+
+        async def kept() -> bool:
+            value = await page.locator(f"{PANEL} ha-settings-row input").first.input_value()
+            return bool(value == "5")
+
+        await _until(kept, "the saved value after a reload")
+        # Out of its limits: one error line, nothing saved
+        await page.locator(f"{PANEL} ha-settings-row input").first.fill("1")
+        await save.click()
+        await page.locator(f"{PANEL} ha-alert[alert-type=error]").wait_for()
+        text = await _text(page)
+        expect("The input does not fit." in text, f"error line {text[:200]!r}")
+        if shots is not None:
+            await page.screenshot(path=str(shots / "settings.png"))
+        # Put it back for the other checks
+        await page.locator(f"{PANEL} ha-settings-row input").first.fill("3")
+        await save.click()
+        await page.locator(f"{PANEL} ha-alert[alert-type=success]").wait_for()
+
+    await checks.run(
+        "Settings: rows with (i) and named fields, save only while changed, kept, refused out of limits",
+        settings,
     )
 
     async def history() -> None:
@@ -896,19 +1009,49 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
         expect("Switched to LTE Failover WAN" in text, "failover missing")
         expect("Back on WAN" in text and "after 18 min" in text, "return with its duration missing")
         expect("New public IPv6 address" in text, "address change missing")
-        expect("198.51.100" not in text, "an address in the history")
+        expect("198.51.100.3 → 198.51.100.7" in text, "old and new address missing")
+        expect("WAN unstable" in text and "3 outages within 30 min" in text, "unstable missing")
+        expect(
+            "WAN stable again" in text and "after 2 h 5 min, 6 outages" in text, "stable missing"
+        )
+        expect(
+            "Internet lost" in text and "Internet back" in text and "after 7 min" in text,
+            "lost missing",
+        )
         kinds = set(
             await page.locator(PANEL).evaluate(
                 """el => [...el.shadowRoot.querySelectorAll(".item .kind")]
                     .map((k) => k.getAttribute("aria-label"))"""
             )
         )
-        expect(kinds == {"Switch", "Back", "Outage", "Change"}, f"kinds in words {kinds}")
+        expect(
+            kinds == {"Switch", "Back", "Outage", "Change", "Unstable", "Internet lost"},
+            f"kinds in words {kinds}",
+        )
         expect(await _helps(page, "history") == 1, "the kept days behind the card's (i)")
         if shots is not None:
             await page.screenshot(path=str(shots / "history.png"))
 
     await checks.run("Uplinks, History: switches with durations, kinds in words", history)
+
+    async def addresses() -> None:
+        await _goto(page, instance, "uplinks/addresses")
+        text = await _text(page)
+        expect("Public addresses now" in text and "Changes" in text, f"cards {text[:200]!r}")
+        rows = await page.locator(f"{PANEL} table.data").nth(1).locator("tr").all_inner_texts()
+        expect(len(rows) == 3, f"two changes and a head expected: {rows}")
+        # Newest first: the IPv6 change of before this version names no address
+        expect("IPv6" in rows[1] and "\u2013" in rows[1], f"a change without addresses {rows[1]!r}")
+        expect(
+            "198.51.100.3" in rows[2] and "198.51.100.7" in rows[2], f"the IPv4 change {rows[2]!r}"
+        )
+        expect(await _helps(page, "addresses") == 2, "an (i) per card")
+        if shots is not None:
+            await page.screenshot(path=str(shots / "addresses.png"))
+
+    await checks.run(
+        "Uplinks, Addresses: the addresses now and every change, old and new", addresses
+    )
 
     async def speedtests() -> None:
         await _goto(page, instance, "tests/speedtests")
@@ -1138,7 +1281,10 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
 
             await _until(german, "German texts with 99,8 %")
             tabs = await page.locator(f"{PANEL} ha-tab-group-tab").all_inner_texts()
-            expect([t.strip() for t in tabs] == ["Status", "Verlauf"], f"German tabs {tabs}")
+            expect(
+                [t.strip() for t in tabs] == ["Status", "Verlauf", "Adressen"],
+                f"German tabs {tabs}",
+            )
             label = await page.locator(f"{PANEL} #integration").get_attribute("label")
             expect(label == "Integration in Home Assistant", f"German label {label!r}")
             await _goto(page, instance, "tests/speedtests")

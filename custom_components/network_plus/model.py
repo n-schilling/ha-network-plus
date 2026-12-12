@@ -53,6 +53,10 @@ EVENT_UPLINK_UP = "uplink_up"
 EVENT_PUBLIC_IP_CHANGED = "public_ip_changed"
 EVENT_DRILL_COMPLETED = "drill_completed"
 EVENT_STATUS_STALE = "status_stale"
+EVENT_UPLINK_UNSTABLE = "uplink_unstable"
+EVENT_UPLINK_STABLE = "uplink_stable"
+EVENT_INTERNET_LOST = "internet_lost"
+EVENT_INTERNET_RESTORED = "internet_restored"
 EVENT_TYPES = [
     EVENT_FAILOVER,
     EVENT_RESTORED,
@@ -62,6 +66,10 @@ EVENT_TYPES = [
     EVENT_PUBLIC_IP_CHANGED,
     EVENT_DRILL_COMPLETED,
     EVENT_STATUS_STALE,
+    EVENT_UPLINK_UNSTABLE,
+    EVENT_UPLINK_STABLE,
+    EVENT_INTERNET_LOST,
+    EVENT_INTERNET_RESTORED,
 ]
 
 # Why a cellular backup the gateway reports offline works all the same: the

@@ -20,14 +20,14 @@ from custom_components.network_plus.api import (
     NetworkPermissionError,
 )
 from custom_components.network_plus.const import (
+    DEFAULT_STALE_STATUS_MINUTES,
+    DEFAULT_UNREACHABLE_MINUTES,
     DOMAIN,
     ISSUE_ADMIN,
     ISSUE_LTE_LIMIT,
     ISSUE_STATUS_STALE,
     ISSUE_UNREACHABLE,
     STALE_CARRIED_DELAY,
-    STALE_STATUS_DELAY,
-    UNREACHABLE_POLLS,
 )
 
 from .conftest import LTE_MAC, FakeConsole, gateway, lte_device
@@ -47,7 +47,7 @@ async def test_console_unreachable(
 ) -> None:
     """After a quarter of an hour without answers an issue says so; the next answer clears it."""
     console.error = NetworkError("down")
-    for _ in range(UNREACHABLE_POLLS - 1):
+    for _ in range(DEFAULT_UNREACHABLE_MINUTES - 1):
         await _poll(hass, setup_entry)
     assert _issue(hass, setup_entry, ISSUE_UNREACHABLE) is None
     await _poll(hass, setup_entry)
@@ -188,7 +188,7 @@ async def test_stale_status_by_device_after_delay(
     assert _issue(hass, setup_entry, STALE) is None
     assert hass.states.get(LTE).state == "off"  # type: ignore[union-attr]
     assert not _stale_attribute(hass)
-    freezer.tick(STALE_STATUS_DELAY - timedelta(seconds=1))
+    freezer.tick(timedelta(minutes=DEFAULT_STALE_STATUS_MINUTES) - timedelta(seconds=1))
     await _poll(hass, setup_entry)
     assert _issue(hass, setup_entry, STALE) is None
     freezer.tick(timedelta(seconds=1))
@@ -251,7 +251,7 @@ async def test_stale_status_ends_with_the_evidence(
     """A device that reaches its limit makes the offline status right again."""
     console.set_gateway(gateway(lte="offline"))
     await _poll(hass, setup_entry)
-    freezer.tick(STALE_STATUS_DELAY)
+    freezer.tick(timedelta(minutes=DEFAULT_STALE_STATUS_MINUTES))
     await _poll(hass, setup_entry)
     assert _issue(hass, setup_entry, STALE) is not None
     console.devices[2] = lte_device(rx=8_000_000_000)

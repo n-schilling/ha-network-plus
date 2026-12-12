@@ -88,8 +88,12 @@ class UplinkOnlineSensor(UplinkEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, bool]:
-        """Return whether the gateway's offline status is stuck although the uplink works."""
-        return {"status_stale": self.uplink_key in self.coordinator.stale}
+        """Return whether the gateway's offline status is stuck, and whether the uplink is unstable."""
+        return {
+            "status_stale": self.uplink_key in self.coordinator.stale,
+            "unstable": self.uplink_key
+            in self.coordinator.config_entry.runtime_data.stability.unstable,
+        }
 
 
 class BackupActiveSensor(NetworkPlusEntity, BinarySensorEntity):

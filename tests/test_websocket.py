@@ -51,6 +51,8 @@ async def test_overview(
     assert (cable["latency"], cable["ipv4"]) == (14, "198.51.100.7")
     assert lte["key"] == "WAN_LTE_FAILOVER" and lte["expected_speed"] is None
     assert cable["status_stale"] is False and lte["status_stale"] is False
+    assert cable["unstable"] is None and console["internet_lost_since"] is None
+    assert console["stable_after_minutes"] == 60
     assert console["lte"][0]["name"] == "LTE backup"
     assert console["lte"][0]["limit_bytes"] == 8_000_000_000
     assert console["speedtest_running"] is False
@@ -268,3 +270,21 @@ def test_texts_have_each_key_once_in_both_languages() -> None:
     # Every text the page asks for is there
     asked = set(re.findall(r'_t\("([A-Za-z_]+)"', code))
     assert asked <= set(english), sorted(asked - set(english))
+
+
+async def test_overview_unstable(
+    hass: HomeAssistant,
+    setup_admin_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """An unstable uplink comes with since when and its outages."""
+    from datetime import UTC, datetime
+
+    from custom_components.network_plus.stability import Phase
+
+    since = datetime(2026, 1, 1, tzinfo=UTC)
+    setup_admin_entry.runtime_data.stability.unstable["WAN"] = Phase(since, 3, since)
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "network_plus/overview"})
+    cable = (await client.receive_json())["result"]["console"]["uplinks"][0]
+    assert cable["unstable"] == {"since": "2026-01-01T00:00:00+00:00", "outages": 3}

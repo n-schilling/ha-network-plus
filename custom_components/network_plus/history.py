@@ -1,4 +1,4 @@
-"""The history the page shows: switches, speed tests, drills and remote sessions.
+"""The history the page shows: switches, outages, speed tests, drills and remote sessions.
 
 Kept in a store of its own per console instead of the recorder: the page
 needs a handful of entries a day, the recorder would need sensors for them.
@@ -21,10 +21,14 @@ from .coordinator import NetworkCoordinator
 from .model import (
     EVENT_BRIEF_FAILOVER,
     EVENT_FAILOVER,
+    EVENT_INTERNET_LOST,
+    EVENT_INTERNET_RESTORED,
     EVENT_PUBLIC_IP_CHANGED,
     EVENT_RESTORED,
     EVENT_STATUS_STALE,
     EVENT_UPLINK_DOWN,
+    EVENT_UPLINK_STABLE,
+    EVENT_UPLINK_UNSTABLE,
     EVENT_UPLINK_UP,
     UplinkEvent,
     VpnClient,
@@ -36,16 +40,22 @@ STORAGE_MINOR_VERSION = 2
 # What a remote session holds; one without them is not kept
 SESSION_FIELDS = frozenset({"until", "type", "name", "key"})
 
-# What an event of the "Internet" entity keeps in the history; the addresses
-# of a changed public IP stay out, the page names only the uplink and the family
+# What an event of the "Internet" entity keeps in the history. A changed public
+# IP keeps the old and the new address: the page lists them for troubleshooting
+# (when which address changed to which). They stay in this store, for
+# administrators; the event entity keeps them out of the recorder.
 EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     EVENT_FAILOVER: ("from_uplink", "from_uplink_name", "to_uplink", "to_uplink_name"),
     EVENT_RESTORED: ("from_uplink", "from_uplink_name", "to_uplink", "to_uplink_name"),
     EVENT_BRIEF_FAILOVER: (),
     EVENT_UPLINK_DOWN: ("uplink", "uplink_name"),
     EVENT_UPLINK_UP: ("uplink", "uplink_name"),
-    EVENT_PUBLIC_IP_CHANGED: ("uplink", "uplink_name", "family"),
+    EVENT_PUBLIC_IP_CHANGED: ("uplink", "uplink_name", "family", "previous", "address"),
     EVENT_STATUS_STALE: ("uplink", "uplink_name", "evidence"),
+    EVENT_UPLINK_UNSTABLE: ("uplink", "uplink_name", "outages", "window_minutes", "since"),
+    EVENT_UPLINK_STABLE: ("uplink", "uplink_name", "outages", "unstable_minutes"),
+    EVENT_INTERNET_LOST: ("since",),
+    EVENT_INTERNET_RESTORED: ("since", "seconds"),
 }
 SPEEDTEST_FIELDS = ("uplink", "uplink_name", "download", "upload", "ping")
 DRILL_FIELDS = ("failover_seconds", "restore_seconds", "data_used_bytes")

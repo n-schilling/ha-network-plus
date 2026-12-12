@@ -1,4 +1,4 @@
-"""The WebSocket commands of the page: the consoles, their uplinks now and their history.
+"""The WebSocket commands of the page: the consoles, their uplinks now, their history, the settings.
 
 For administrators only: the page shows public addresses and the names of
 remote clients. The version for the line at the bottom of the page has a
@@ -8,6 +8,7 @@ command of its own, so the line stays when the overview fails.
 from __future__ import annotations
 
 from datetime import datetime
+import math
 from typing import Any
 
 import probatio
@@ -23,7 +24,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.loader import async_get_integration
 from homeassistant.util.hass_dict import HassKey
 
-from .const import DOMAIN
+from .const import DOMAIN, EXPECTED_SPEED_OPTIONS, MAX_EXPECTED_SPEED, SETTINGS, SETTINGS_ZERO_OFF
 from .coordinator import NetworkConfigEntry
 from .entity import expected_speed
 from .model import LanNetwork, LteBackup, NetworkState, Uplink
@@ -37,6 +38,8 @@ async def async_register_websocket(hass: HomeAssistant) -> None:
     hass.data[DATA_VERSION] = str((await async_get_integration(hass, DOMAIN)).version)
     async_register_command(hass, websocket_overview)
     async_register_command(hass, websocket_about)
+    async_register_command(hass, websocket_settings)
+    async_register_command(hass, websocket_save_settings)
 
 
 @require_admin
@@ -89,6 +92,8 @@ def websocket_overview(
             **state_dict(entry, runtime.coordinator.data),
             "admin": runtime.admin_client is not None,
             "backup_enforced": runtime.coordinator.backup_enforced,
+            "internet_lost_since": _iso(runtime.stability.lost_since),
+            "stable_after_minutes": int(runtime.stability.quiet.total_seconds() // 60),
             "history": runtime.history.as_dict(),
         }
     connection.send_result(msg["id"], {"consoles": consoles, "console": console})
@@ -143,6 +148,7 @@ def _uplink(entry: NetworkConfigEntry, uplink: Uplink) -> dict[str, Any]:
         "priority": uplink.priority,
         "online": uplink.online,
         "status_stale": uplink.key in entry.runtime_data.coordinator.stale,
+        "unstable": _phase(entry, uplink.key),
         "latency": uplink.latency,
         "availability": uplink.availability,
         "ipv4": uplink.ipv4,
@@ -153,6 +159,14 @@ def _uplink(entry: NetworkConfigEntry, uplink: Uplink) -> dict[str, Any]:
         "full_duplex": uplink.full_duplex,
         "expected_speed": expected_speed(entry, uplink.key),
     }
+
+
+def _phase(entry: NetworkConfigEntry, key: str) -> dict[str, Any] | None:
+    """Return since when and with how many outages the uplink is unstable; None if it is not."""
+    phase = entry.runtime_data.stability.unstable.get(key)
+    if phase is None:
+        return None
+    return {"since": phase.since.isoformat(), "outages": phase.outages}
 
 
 def _network_name(state: NetworkState, ident: str | None) -> str | None:
@@ -191,3 +205,124 @@ def _lte(lte: LteBackup) -> dict[str, Any]:
 
 def _iso(value: datetime | None) -> str | None:
     return value.isoformat() if value else None
+
+
+def _loaded_entry(hass: HomeAssistant, entry_id: str) -> NetworkConfigEntry | None:
+    entry = hass.config_entries.async_get_entry(entry_id)
+    if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
+        return None
+    return entry
+
+
+def _speed_fields(entry: NetworkConfigEntry) -> list[dict[str, Any]]:
+    """Return the expected link speed fields: one per WAN port the gateway reports."""
+    uplinks = entry.runtime_data.coordinator.data.uplinks
+    return [
+        {"key": option, "uplink": key, "name": uplink.name}
+        for key, option in EXPECTED_SPEED_OPTIONS.items()
+        if (uplink := uplinks.get(key)) is not None and uplink.port
+    ]
+
+
+def settings_dict(entry: NetworkConfigEntry) -> dict[str, Any]:
+    """Return the settings with their limits, and the expected link speed per WAN port."""
+    options = entry.options
+    return {
+        "settings": {
+            key: {
+                "value": int(options.get(key, default)),
+                "default": default,
+                "min": minimum,
+                "max": maximum,
+                "zero_off": key in SETTINGS_ZERO_OFF,
+            }
+            for key, (default, minimum, maximum) in SETTINGS.items()
+        },
+        "speeds": [
+            {**field, "value": options.get(field["key"]), "max": MAX_EXPECTED_SPEED}
+            for field in _speed_fields(entry)
+        ],
+    }
+
+
+@require_admin
+@websocket_command(
+    {
+        probatio.Required("type"): "network_plus/settings",
+        probatio.Required("entry_id"): str,
+    }
+)
+@callback
+def websocket_settings(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Return the settings of a console."""
+    entry = _loaded_entry(hass, msg["entry_id"])
+    if entry is None:
+        connection.send_error(msg["id"], "not_found", "No such console")
+        return
+    connection.send_result(msg["id"], settings_dict(entry))
+
+
+@require_admin
+@websocket_command(
+    {
+        probatio.Required("type"): "network_plus/save_settings",
+        probatio.Required("entry_id"): str,
+        probatio.Required("settings"): {str: probatio.Any(int, float, None)},
+    }
+)
+@callback
+def websocket_save_settings(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Check and keep the settings of a console, then load it anew with them.
+
+    A setting missing from the message keeps its value. An expected link speed
+    of 0 or none removes it, and its sensor goes with the reload; one for a
+    port the gateway does not report now keeps its value.
+    """
+    entry = _loaded_entry(hass, msg["entry_id"])
+    if entry is None:
+        connection.send_error(msg["id"], "not_found", "No such console")
+        return
+    given: dict[str, Any] = msg["settings"]
+    speeds = {field["key"] for field in _speed_fields(entry)}
+    options = dict(entry.options)
+    for key, value in given.items():
+        if key in SETTINGS:
+            _default, minimum, maximum = SETTINGS[key]
+            if not _whole(value) or not (
+                minimum <= value <= maximum or (value == 0 and key in SETTINGS_ZERO_OFF)
+            ):
+                connection.send_error(msg["id"], "invalid_format", f"{key}: {minimum} to {maximum}")
+                return
+            options[key] = int(value)
+        elif key in speeds:
+            if value is None or value == 0:
+                options.pop(key, None)
+            elif not _whole(value) or not 0 < value <= MAX_EXPECTED_SPEED:
+                connection.send_error(
+                    msg["id"], "invalid_format", f"{key}: 0 to {MAX_EXPECTED_SPEED}"
+                )
+                return
+            else:
+                options[key] = int(value)
+        else:
+            connection.send_error(msg["id"], "invalid_format", f"{key}: no such setting")
+            return
+    if options != entry.options:
+        hass.config_entries.async_update_entry(entry, options=options)
+        # The coordinator, the detection and the entities take them up anew
+        hass.config_entries.async_schedule_reload(entry.entry_id)
+    connection.send_result(msg["id"], settings_dict(entry))
+
+
+def _whole(value: Any) -> bool:
+    """Return whether ``value`` is a whole number (not a truth value)."""
+    return (
+        isinstance(value, int | float)
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value == int(value)
+    )

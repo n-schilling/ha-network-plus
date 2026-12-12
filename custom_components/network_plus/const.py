@@ -120,8 +120,10 @@ MAX_EXPECTED_SPEED: Final = 100_000
 SERVER_ERROR_RETRIES: Final = 5
 SERVER_ERROR_DELAY: Final = timedelta(minutes=1)
 
-# Consecutive failed polls after which a repair issue says the console is unreachable
-UNREACHABLE_POLLS: Final = 15
+# Setting: minutes of failed polls after which a repair issue says the console
+# is unreachable; a poll runs every UPDATE_INTERVAL
+CONF_UNREACHABLE_MINUTES: Final = "unreachable_minutes"
+DEFAULT_UNREACHABLE_MINUTES: Final = 15
 
 # Consecutive polls with a rejected login before the password is asked for: a
 # console in maintenance or a session edge case rejects a login once in a while
@@ -131,8 +133,45 @@ AUTH_FAILURES_FOR_REAUTH: Final = 3
 # before the integration calls the gateway's status stuck: by its device
 # alone, or while the gateway routes over it. The status and the active
 # uplink change a few seconds apart when a backup really fails.
-STALE_STATUS_DELAY: Final = timedelta(minutes=30)
+# The first is a setting, in minutes.
+CONF_STALE_STATUS_MINUTES: Final = "stale_status_minutes"
+DEFAULT_STALE_STATUS_MINUTES: Final = 30
 STALE_CARRIED_DELAY: Final = timedelta(minutes=2)
+
+# Settings of the detection of an unstable uplink: this many outages within
+# the window make it unstable (0: no detection), and it is stable again after
+# the quiet time without an outage
+CONF_UNSTABLE_OUTAGES: Final = "unstable_outages"
+DEFAULT_UNSTABLE_OUTAGES: Final = 3
+CONF_UNSTABLE_WINDOW_MINUTES: Final = "unstable_window_minutes"
+DEFAULT_UNSTABLE_WINDOW_MINUTES: Final = 30
+CONF_STABLE_AFTER_MINUTES: Final = "stable_after_minutes"
+DEFAULT_STABLE_AFTER_MINUTES: Final = 60
+
+# Setting: minutes every uplink must be offline before the internet counts as lost
+CONF_INTERNET_LOST_MINUTES: Final = "internet_lost_minutes"
+DEFAULT_INTERNET_LOST_MINUTES: Final = 3
+
+# The settings of the page with their default and their limits (minimum,
+# maximum); the expected link speeds per WAN port come on top. A setting with
+# a minimum above 0 that also takes 0 (off) is listed in SETTINGS_ZERO_OFF.
+SETTINGS: Final[dict[str, tuple[int, int, int]]] = {
+    CONF_UNSTABLE_OUTAGES: (DEFAULT_UNSTABLE_OUTAGES, 2, 20),
+    CONF_UNSTABLE_WINDOW_MINUTES: (DEFAULT_UNSTABLE_WINDOW_MINUTES, 5, 1440),
+    CONF_STABLE_AFTER_MINUTES: (DEFAULT_STABLE_AFTER_MINUTES, 5, 1440),
+    CONF_INTERNET_LOST_MINUTES: (DEFAULT_INTERNET_LOST_MINUTES, 0, 60),
+    CONF_STALE_STATUS_MINUTES: (DEFAULT_STALE_STATUS_MINUTES, 5, 1440),
+    CONF_UNREACHABLE_MINUTES: (DEFAULT_UNREACHABLE_MINUTES, 5, 1440),
+    CONF_AUTO_OFF_MINUTES: (DEFAULT_AUTO_OFF_MINUTES, MIN_AUTO_OFF_MINUTES, MAX_AUTO_OFF_MINUTES),
+    CONF_LTE_LIMIT_PERCENT: (
+        DEFAULT_LTE_LIMIT_PERCENT,
+        MIN_LTE_LIMIT_PERCENT,
+        MAX_LTE_LIMIT_PERCENT,
+    ),
+    CONF_LTE_BILLING_DAY: (DEFAULT_LTE_BILLING_DAY, 1, MAX_LTE_BILLING_DAY),
+    CONF_HISTORY_DAYS: (DEFAULT_HISTORY_DAYS, 1, MAX_HISTORY_DAYS),
+}
+SETTINGS_ZERO_OFF: Final = frozenset({CONF_UNSTABLE_OUTAGES})
 
 # Repair issues
 ISSUE_UNREACHABLE: Final = "console_unreachable"

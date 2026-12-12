@@ -30,6 +30,7 @@
       drillSecond: "Test: running on the second line",
       offline: "No internet",
       stale: "Works – restart the router",
+      unstable: "{name} keeps dropping out",
       since: "since {time}",
       active: "in use",
       without: "{names} without internet",
@@ -72,6 +73,7 @@
       drillSecond: "Test: läuft über Zweitanschluss",
       offline: "Kein Internet",
       stale: "Funktioniert – Router neu starten",
+      unstable: "{name} fällt immer wieder kurz aus",
       since: "seit {time}",
       active: "in Benutzung",
       without: "{names} ohne Internet",
@@ -435,12 +437,17 @@
         (item) => item.state.state === "off" && (item.state.attributes.uplinks || []).length,
       );
       const without = c.show_networks && cut.length ? fill(t.without, { names: cut.map((item) => item.name).join(", ") }) : "";
+      // A connection that keeps dropping out, while the integration counts it unstable
+      const shaky = c.show_status
+        ? data.uplinks.filter((item) => item.state.attributes.unstable === true)
+          .map((item) => fill(t.unstable, { name: this._label(data, item) }))
+        : [];
 
       if (size === "small") {
         // The second line from most to least: the first that fits is shown
         // The state names the kind of connection already; its UniFi name only where wanted
         const named = c.show_uplinks && c.show_names && status.item ? status.item.name : "";
-        const pieces = [c.show_status ? status.text : "", without, named, c.show_status ? since : ""].filter(Boolean);
+        const pieces = [c.show_status ? status.text : "", without, ...shaky, named, c.show_status ? since : ""].filter(Boolean);
         const lines = pieces.map((_, index) => pieces.slice(0, pieces.length - index).join(" · "));
         if (!lines.length) lines.push("");
         return `<div class="small ${tone}"><ha-icon class="state" icon="${icon}"></ha-icon><div class="who"><div class="name">${esc(title)}</div>` +
@@ -455,6 +462,9 @@
         (c.show_status ? `<span class="pill">${esc([status.text, since].filter(Boolean).join(" · "))}</span>` : "") + `</div>`;
       if (without && !large) {
         html += `<div class="line warning"><ha-icon icon="mdi:lan-disconnect"></ha-icon>${esc(without)}</div>`;
+      }
+      for (const line of shaky) {
+        html += `<div class="line warning"><ha-icon icon="mdi:alert-outline"></ha-icon>${esc(line)}</div>`;
       }
       if (c.show_uplinks && data.uplinks.length) {
         html += `<div class="label">${esc(t.uplinks)}</div>`;
