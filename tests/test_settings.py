@@ -192,3 +192,37 @@ async def test_settings_need_admin(
         {"type": "network_plus/settings", "entry_id": setup_admin_entry.entry_id}
     )
     assert (await client.receive_json())["error"]["code"] == "unauthorized"
+
+
+async def test_save_applies_without_reload(
+    hass: HomeAssistant,
+    setup_admin_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """Settings without a sensor of their own apply at once, the console stays loaded."""
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    from custom_components.network_plus.stability import Phase
+
+    runtime = setup_admin_entry.runtime_data
+    now = dt_util.utcnow()
+    runtime.stability.unstable["WAN"] = Phase(now - timedelta(minutes=5), 3, now)
+    events: list[str] = []
+    runtime.coordinator.async_add_event_listener(lambda event: events.append(event.type))
+    response = await _send(
+        hass,
+        hass_ws_client,
+        {
+            "type": "network_plus/save_settings",
+            "entry_id": setup_admin_entry.entry_id,
+            "settings": {"history_days": 30, "unstable_outages": 0},
+        },
+    )
+    assert response["success"], response
+    assert setup_admin_entry.runtime_data is runtime
+    assert runtime.history.days == 30
+    # The detection switched off ends the unstable uplink at once
+    assert runtime.stability.unstable == {}
+    assert events == ["uplink_stable"]

@@ -7,14 +7,18 @@ The internet counts as lost once every uplink was offline for the delay set.
 Both live in the history of the page: after a restart, an unstable uplink
 and a lost internet that were announced are taken up again from there, and
 the outages that count come from there too, so nothing runs only in memory.
+The state is taken up before the entities are added, so they start with it;
+what ended while Home Assistant was stopped is announced once attached.
+
+The settings are read from the entry's options on every use, so a change
+applies without loading the console anew.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Any
 
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_point_in_utc_time
@@ -25,13 +29,10 @@ from .const import (
     CONF_STABLE_AFTER_MINUTES,
     CONF_UNSTABLE_OUTAGES,
     CONF_UNSTABLE_WINDOW_MINUTES,
-    DEFAULT_INTERNET_LOST_MINUTES,
-    DEFAULT_STABLE_AFTER_MINUTES,
-    DEFAULT_UNSTABLE_OUTAGES,
-    DEFAULT_UNSTABLE_WINDOW_MINUTES,
+    setting,
 )
 from .coordinator import NetworkCoordinator
-from .history import History
+from .history import History, event_time, parse_time
 from .model import (
     EVENT_BRIEF_FAILOVER,
     EVENT_INTERNET_LOST,
@@ -56,26 +57,12 @@ class Stability:
     """Follow the outages of one console's uplinks and whether the internet is there."""
 
     def __init__(
-        self,
-        hass: HomeAssistant,
-        coordinator: NetworkCoordinator,
-        history: History,
-        options: Mapping[str, Any],
+        self, hass: HomeAssistant, coordinator: NetworkCoordinator, history: History
     ) -> None:
-        """Initialize with the settings in ``options``."""
+        """Initialize and take up the state the history holds."""
         self.hass = hass
         self.coordinator = coordinator
         self.history = history
-        self.outages_needed = int(options.get(CONF_UNSTABLE_OUTAGES, DEFAULT_UNSTABLE_OUTAGES))
-        self.window = timedelta(
-            minutes=int(options.get(CONF_UNSTABLE_WINDOW_MINUTES, DEFAULT_UNSTABLE_WINDOW_MINUTES))
-        )
-        self.quiet = timedelta(
-            minutes=int(options.get(CONF_STABLE_AFTER_MINUTES, DEFAULT_STABLE_AFTER_MINUTES))
-        )
-        self.lost_delay = timedelta(
-            minutes=int(options.get(CONF_INTERNET_LOST_MINUTES, DEFAULT_INTERNET_LOST_MINUTES))
-        )
         # Outages within the window, per uplink key
         self._outages: dict[str, list[datetime]] = {}
         # Unstable uplinks by key
@@ -86,6 +73,32 @@ class Stability:
         self.lost_since: datetime | None = None
         self._unsub_stable: dict[str, CALLBACK_TYPE] = {}
         self._unsub_lost: CALLBACK_TYPE | None = None
+        # While attaching, the entities are written once at the end, not per event
+        self._attaching = False
+        self._seed()
+
+    def _minutes(self, key: str) -> timedelta:
+        return timedelta(minutes=setting(self.coordinator.config_entry.options, key))
+
+    @property
+    def outages_needed(self) -> int:
+        """Return the outages within the window that make an uplink unstable; 0: off."""
+        return setting(self.coordinator.config_entry.options, CONF_UNSTABLE_OUTAGES)
+
+    @property
+    def window(self) -> timedelta:
+        """Return the period in which the outages count."""
+        return self._minutes(CONF_UNSTABLE_WINDOW_MINUTES)
+
+    @property
+    def quiet(self) -> timedelta:
+        """Return how long without an outage until an unstable uplink is stable again."""
+        return self._minutes(CONF_STABLE_AFTER_MINUTES)
+
+    @property
+    def lost_delay(self) -> timedelta:
+        """Return how long every uplink must be offline for the internet to count as lost."""
+        return self._minutes(CONF_INTERNET_LOST_MINUTES)
 
     @property
     def enabled(self) -> bool:
@@ -99,17 +112,19 @@ class Stability:
 
     @callback
     def attach(self) -> Callable[[], None]:
-        """Take up the state from the history and follow the console.
+        """Follow the console; announce what ended while Home Assistant was stopped.
 
+        Called once the entities are there, so the event entity hears it.
         Returns the function that stops it.
         """
-        self._seed()
+        self._attaching = True
+        self.apply_settings()
         removers = [
             self.coordinator.async_add_event_listener(self._on_event),
             self.coordinator.async_add_listener(self._check_lost),
         ]
         self._check_lost()
-        # The entities were added before: they show what the history brought back
+        self._attaching = False
         self.coordinator.async_update_listeners()
 
         @callback
@@ -123,6 +138,21 @@ class Stability:
 
         return _detach
 
+    @callback
+    def apply_settings(self) -> None:
+        """Bring the unstable uplinks in line with the settings.
+
+        An uplink ends its unstable time when the detection is off or the quiet
+        time since its last outage has passed; otherwise its timer follows the
+        quiet time set now.
+        """
+        now = dt_util.utcnow()
+        for key in list(self.unstable):
+            if not self.enabled or now - self.unstable[key].last >= self.quiet:
+                self._end_phase(key)
+            else:
+                self._schedule_stable(key)
+
     # ---- Unstable uplinks ----
 
     def _seed(self) -> None:
@@ -133,8 +163,8 @@ class Stability:
         announced: dict[str, datetime | None] = {}
         lost: datetime | None = None
         # The history keeps only entries with a valid time
-        for item in sorted(self.history.events, key=_at):
-            at = _at(item)
+        for item in sorted(self.history.events, key=event_time):
+            at = event_time(item)
             kind = item.get("type")
             key = item.get("uplink")
             if kind == EVENT_UPLINK_DOWN and isinstance(key, str):
@@ -142,25 +172,21 @@ class Stability:
             elif kind == EVENT_BRIEF_FAILOVER and primary is not None:
                 outages.setdefault(primary, []).append(at)
             elif kind == EVENT_UPLINK_UNSTABLE and isinstance(key, str):
-                announced[key] = _parse(item.get("since")) or at
+                announced[key] = parse_time(item.get("since")) or at
             elif kind == EVENT_UPLINK_STABLE and isinstance(key, str):
                 announced[key] = None
             elif kind == EVENT_INTERNET_LOST:
-                lost = _parse(item.get("since")) or at
+                lost = parse_time(item.get("since")) or at
             elif kind == EVENT_INTERNET_RESTORED:
                 lost = None
         for key, since in announced.items():
             if since is None:
                 continue
+            # Whether it ended meanwhile, attach() decides with the settings
             times = [t for t in outages.get(key, []) if t >= since]
-            phase = Phase(since=since, outages=max(len(times), 1), last=max(times, default=since))
-            self.unstable[key] = phase
-            if not self.enabled or now - phase.last >= self.quiet:
-                # It became stable while Home Assistant was not running, or the
-                # detection was switched off since
-                self._end_phase(key)
-            else:
-                self._schedule_stable(key)
+            self.unstable[key] = Phase(
+                since=since, outages=max(len(times), 1), last=max(times, default=since)
+            )
         for key, times in outages.items():
             recent = [t for t in times if now - t < self.window]
             if recent:
@@ -179,7 +205,7 @@ class Stability:
             at = dt_util.utcnow()
         elif event.type == EVENT_BRIEF_FAILOVER:
             key = state.primary if state is not None else None
-            at = _parse(event.attributes.get("at")) or dt_util.utcnow()
+            at = parse_time(event.attributes.get("at")) or dt_util.utcnow()
         else:
             return
         if not isinstance(key, str):
@@ -280,7 +306,7 @@ class Stability:
                         self.hass, self._lost, now + self.lost_delay
                     )
                 else:
-                    self._lost(now)
+                    self._lost()
             return
         self._offline_since = None
         self._cancel_lost()
@@ -295,11 +321,13 @@ class Stability:
             )
 
     @callback
-    def _lost(self, now: datetime) -> None:
+    def _lost(self, _now: datetime | None = None) -> None:
         """Announce the internet lost; the timer goes whenever an uplink comes back."""
         self._unsub_lost = None
-        self.lost_since = self._offline_since or now
-        self._emit(UplinkEvent(EVENT_INTERNET_LOST, {"since": self.lost_since.isoformat()}))
+        since = self._offline_since
+        assert since is not None  # set before the timer starts or the call
+        self.lost_since = since
+        self._emit(UplinkEvent(EVENT_INTERNET_LOST, {"since": since.isoformat()}))
 
     @callback
     def _cancel_lost(self) -> None:
@@ -311,19 +339,12 @@ class Stability:
 
     @callback
     def _emit(self, event: UplinkEvent) -> None:
-        """Pass the event on and let the entities show the new state."""
+        """Pass the event on and let the entities show the new state (once, when attaching)."""
         self.coordinator.emit([event])
-        self.coordinator.async_update_listeners()
+        if not self._attaching:
+            self.coordinator.async_update_listeners()
 
     def _name(self, key: str) -> str | None:
         state = self.coordinator.data
         uplink = state.uplinks.get(key) if state is not None else None
         return uplink.name if uplink is not None else None
-
-
-def _parse(value: Any) -> datetime | None:
-    return dt_util.parse_datetime(value) if isinstance(value, str) else None
-
-
-def _at(item: dict[str, Any]) -> datetime:
-    return _parse(item.get("at")) or dt_util.utc_from_timestamp(0)

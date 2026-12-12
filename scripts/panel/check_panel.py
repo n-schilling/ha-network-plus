@@ -773,8 +773,6 @@ AREAS = {
     "settings": ("lines", "backup", "keep"),
 }
 PAGES = [f"{area}/{page}" for area, pages in AREAS.items() for page in pages]
-# The checks to run (--only); all without
-ONLY: tuple[str, ...] = ()
 # The setup overview: the only page with the version line (STANDARD.md §4)
 VERSION_PAGE = "settings/lines"
 # Home Assistant's elements the page uses; all of them on the list of STANDARD.md §7
@@ -867,7 +865,13 @@ async def _helps(page: Page, where: str) -> int:
     return len(helps)
 
 
-async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path | None) -> Checks:
+async def check_page(
+    browser: Browser,
+    instance: Instance,
+    api: Api,
+    shots: Path | None,
+    only: tuple[str, ...] = (),
+) -> Checks:
     page = await _open(browser, instance, ADMIN)
     gateway_id, office_id = instance.entry_ids["Gateway"], instance.entry_ids["Office"]
     # The overview requests the page sends over the WebSocket
@@ -885,11 +889,29 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
 
     page.on("websocket", watch)
 
+    async def poll() -> None:
+        """Ask the first console's coordinator for a poll now."""
+        await api.post(
+            instance.token,
+            "/api/services/homeassistant/update_entity",
+            {"entity_id": "sensor.gateway_active_uplink"},
+        )
+
+    async def state_of(entity_id: str) -> dict[str, Any]:
+        reply = await api.ws(instance.token, {"type": "get_states"})
+        return next(s for s in reply["result"] if s["entity_id"] == entity_id)
+
+    async def all_loaded() -> bool:
+        entries = await api.ws(
+            instance.token, {"type": "config_entries/get", "domain": "network_plus"}
+        )
+        return all(e["state"] == "loaded" for e in entries["result"])
+
     async def from_start() -> None:
         """Every check starts on the first page, whatever the one before left behind."""
         await _goto(page, instance, "uplinks/status")
 
-    checks = Checks(before=from_start, only=ONLY)
+    checks = Checks(before=from_start, only=only)
     for name in instance.flow_checks:
         checks.passed.append(name)
         print(f"ok   {name}")
@@ -1263,13 +1285,7 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
                 {"type": "config_entries/disable", "entry_id": office_id, "disabled_by": None},
             )
 
-            async def loaded() -> bool:
-                entries = await api.ws(
-                    instance.token, {"type": "config_entries/get", "domain": "network_plus"}
-                )
-                return all(e["state"] == "loaded" for e in entries["result"])
-
-            await _until(loaded, "Office loaded again", seconds=30)
+            await _until(all_loaded, "Office loaded again", seconds=30)
 
     await checks.run("a console not loaded: one line, the why behind its (i)", not_loaded)
 
@@ -1342,9 +1358,7 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
     async def switch_state(entity_id: str, wanted: str) -> None:
         deadline = time.monotonic() + 30
         while time.monotonic() < deadline:
-            reply = await api.ws(instance.token, {"type": "get_states"})
-            state = next(s for s in reply["result"] if s["entity_id"] == entity_id)
-            if state["state"] == wanted:
+            if (await state_of(entity_id))["state"] == wanted:
                 return
             await asyncio.sleep(0.3)
         raise AssertionError(f"{entity_id} did not become {wanted}")
@@ -1774,13 +1788,6 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
         )
         card_page = await _open(browser, instance, USER)
 
-        async def poll() -> None:
-            await api.post(
-                instance.token,
-                "/api/services/homeassistant/update_entity",
-                {"entity_id": "sensor.gateway_active_uplink"},
-            )
-
         async def shows(card: Any, start: str) -> None:
             """The card's state begins with ``start``; the next poll is asked for meanwhile."""
 
@@ -1920,20 +1927,12 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
         card_page = await _open(browser, instance, USER)
         entry_id = gateway_id
 
-        async def state_of(entity_id: str) -> dict[str, Any]:
-            await api.post(
-                instance.token,
-                "/api/services/homeassistant/update_entity",
-                {"entity_id": "sensor.gateway_active_uplink"},
-            )
-            reply = await api.ws(instance.token, {"type": "get_states"})
-            return next(s for s in reply["result"] if s["entity_id"] == entity_id)
-
         async def cable(online: bool) -> None:
             console.cable = online
             console.switch()
 
             async def there() -> bool:
+                await poll()
                 return bool((await state_of(CABLE))["state"] == ("on" if online else "off"))
 
             await _until(there, f"the cable {'back' if online else 'down'}", 30)
@@ -1944,14 +1943,6 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
                 {"type": "network_plus/save_settings", "entry_id": entry_id, "settings": settings},
             )
             expect(reply["success"], str(reply))
-
-            async def loaded() -> bool:
-                entries = await api.ws(
-                    instance.token, {"type": "config_entries/get", "domain": "network_plus"}
-                )
-                return all(e["state"] == "loaded" for e in entries["result"])
-
-            await _until(loaded, "the console loaded again", 30)
 
         try:
             for _ in range(3):
@@ -1984,7 +1975,7 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
         finally:
             console.cable = True
             console.switch()
-            # Off and on again: the detection switched off ends it, the default comes back
+            # Off and on again: the detection switched off ends it at once, the default comes back
             await save({"unstable_outages": 0})
             await save({"unstable_outages": 3})
             await card_page.context.close()
@@ -1998,13 +1989,6 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
         # minutes the page and the card say the status is stuck and a restart helps
         console = instance.consoles[0]
         card_page = await _open(browser, instance, USER)
-
-        async def poll() -> None:
-            await api.post(
-                instance.token,
-                "/api/services/homeassistant/update_entity",
-                {"entity_id": "sensor.gateway_active_uplink"},
-            )
 
         async def issue() -> bool:
             reply = await api.ws(instance.token, {"type": "repairs/list_issues"})
@@ -2099,8 +2083,6 @@ async def main() -> int:
         help="run only the checks whose name holds TEXT (repeatable); for working on one part",
     )
     args = parser.parse_args()
-    global ONLY
-    ONLY = tuple(args.only)
     if args.screenshots is not None:
         args.screenshots.mkdir(parents=True, exist_ok=True)
 
@@ -2121,7 +2103,9 @@ async def main() -> int:
                     headless=not args.headed,
                 )
                 try:
-                    checks = await check_page(browser, instance, api, args.screenshots)
+                    checks = await check_page(
+                        browser, instance, api, args.screenshots, tuple(args.only)
+                    )
                 finally:
                     await browser.close()
         except Exception as err:

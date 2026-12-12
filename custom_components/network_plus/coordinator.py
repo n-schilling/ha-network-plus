@@ -48,11 +48,7 @@ from .const import (
     CONF_SPEEDTEST_UPLINK,
     CONF_STALE_STATUS_MINUTES,
     CONF_UNREACHABLE_MINUTES,
-    DEFAULT_AUTO_OFF_MINUTES,
     DEFAULT_LTE_BILLING_DAY,
-    DEFAULT_LTE_LIMIT_PERCENT,
-    DEFAULT_STALE_STATUS_MINUTES,
-    DEFAULT_UNREACHABLE_MINUTES,
     DOMAIN,
     DRILL_RETURN_GRACE,
     EVENT_DRILL,
@@ -71,6 +67,7 @@ from .const import (
     STALE_CARRIED_DELAY,
     UPDATE_INTERVAL,
     WAN_TYPE_DISABLED,
+    setting,
 )
 from .model import (
     EVENT_BRIEF_FAILOVER,
@@ -376,26 +373,18 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
     @property
     def unreachable_polls(self) -> int:
         """Return the failed polls in a row after which the console counts as unreachable."""
-        minutes = int(
-            self.config_entry.options.get(CONF_UNREACHABLE_MINUTES, DEFAULT_UNREACHABLE_MINUTES)
-        )
+        minutes = setting(self.config_entry.options, CONF_UNREACHABLE_MINUTES)
         return max(1, int(minutes * 60 // UPDATE_INTERVAL.total_seconds()))
 
     @property
     def stale_status_delay(self) -> timedelta:
         """Return how long a backup must look working by its device to count as stuck."""
-        return timedelta(
-            minutes=int(
-                self.config_entry.options.get(
-                    CONF_STALE_STATUS_MINUTES, DEFAULT_STALE_STATUS_MINUTES
-                )
-            )
-        )
+        return timedelta(minutes=setting(self.config_entry.options, CONF_STALE_STATUS_MINUTES))
 
     @property
     def lte_billing_day(self) -> int:
         """Return the day of the month on which the LTE data plan starts a new period."""
-        return int(self.config_entry.options.get(CONF_LTE_BILLING_DAY, DEFAULT_LTE_BILLING_DAY))
+        return setting(self.config_entry.options, CONF_LTE_BILLING_DAY)
 
     def _console_now(self) -> datetime:
         """Return the time in the console's time zone, which its reports' days are in."""
@@ -500,9 +489,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
     @property
     def auto_off(self) -> timedelta:
         """Return after how long the preferred uplink is switched on again by itself."""
-        return timedelta(
-            minutes=self.config_entry.options.get(CONF_AUTO_OFF_MINUTES, DEFAULT_AUTO_OFF_MINUTES)
-        )
+        return timedelta(minutes=setting(self.config_entry.options, CONF_AUTO_OFF_MINUTES))
 
     @property
     def restore_type(self) -> str:
@@ -626,7 +613,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="backup_already_active"
             )
-        limit = self.config_entry.options.get(CONF_LTE_LIMIT_PERCENT, DEFAULT_LTE_LIMIT_PERCENT)
+        limit = setting(self.config_entry.options, CONF_LTE_LIMIT_PERCENT)
         for lte in (data.lte or {}).values():
             # The billing period and the console's calendar month both count:
             # the console's own data limit goes by the month

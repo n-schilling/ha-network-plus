@@ -221,15 +221,22 @@ class History:
         """Return the history for the page, oldest first."""
         return {
             "days": self.days,
-            "events": sorted(self.events, key=_at),
-            "speedtests": sorted(self.speedtests, key=_at),
-            "drills": sorted(self.drills, key=_at),
+            "events": sorted(self.events, key=event_time),
+            "speedtests": sorted(self.speedtests, key=event_time),
+            "drills": sorted(self.drills, key=event_time),
             # The key only tells sessions apart; the page has no use for it
             "sessions": [
                 {k: v for k, v in session.items() if k != "key"}
-                for session in sorted(self.sessions, key=_at)
+                for session in sorted(self.sessions, key=event_time)
             ],
         }
+
+    @callback
+    def set_days(self, days: int) -> None:
+        """Keep entries for ``days`` from now on; older ones go at once."""
+        if days != self.days:
+            self.days = days
+            self._changed()
 
     async def async_flush(self) -> None:
         """Write what is not written yet; on unload, so a reload does not lose it."""
@@ -267,7 +274,7 @@ class History:
         limit = dt_util.utcnow() - timedelta(days=self.days)
 
         def keep(item: dict[str, Any], key: str = "at") -> bool:
-            moment = _parse(item.get(key))
+            moment = parse_time(item.get(key))
             return moment is None or moment >= limit
 
         self.events = [item for item in self.events if keep(item)]
@@ -278,15 +285,17 @@ class History:
 
 
 def _valid(item: Any) -> bool:
-    return isinstance(item, dict) and _parse(item.get("at")) is not None
+    return isinstance(item, dict) and parse_time(item.get("at")) is not None
 
 
-def _parse(value: Any) -> datetime | None:
+def parse_time(value: Any) -> datetime | None:
+    """Return the time an entry keeps as ISO text; None if it is none."""
     return dt_util.parse_datetime(value) if isinstance(value, str) else None
 
 
-def _at(item: dict[str, Any]) -> datetime:
-    return _parse(item["at"]) or dt_util.utc_from_timestamp(0)
+def event_time(item: dict[str, Any]) -> datetime:
+    """Return when an entry happened; entries without a time sort first."""
+    return parse_time(item.get("at")) or dt_util.utc_from_timestamp(0)
 
 
 def _now() -> str:

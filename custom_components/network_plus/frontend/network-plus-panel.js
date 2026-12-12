@@ -134,7 +134,7 @@ if (!customElements.get("network-plus-panel")) {
       stableEventNote: "after {d}, {n} outages", lostEvent: "Internet lost", lostEventNote: "every uplink offline",
       restoredEvent: "Internet back", evUnstable: "Unstable", evLost: "Internet lost",
       tabSettings: "Settings", subLines: "Uplinks", subBackup: "Backup & LTE", subKeep: "History", save: "Save",
-      saved: "Saved. The console is loaded anew with the settings.", noSettings: "The settings come with the console.",
+      saved: "Saved.",
       cardUnstable: "Unstable uplink", cardUnstableHelp: "An uplink that goes down again and again: the event “Uplink unstable” fires, the uplink's sensor gets the attribute unstable, and this page shows it. It ends with “Uplink stable again” after the quiet time without an outage.",
       cardLost: "Internet lost", cardConsole: "Console", ports: "Expected link speed",
       cardPortsHelp: "What each WAN port should negotiate. With a value, a binary sensor turns on while the port negotiated less or half duplex. Empty or 0: not checked.",
@@ -210,7 +210,7 @@ if (!customElements.get("network-plus-panel")) {
       stableEventNote: "nach {d}, {n} Ausfälle", lostEvent: "Internet weg", lostEventNote: "alle Leitungen getrennt",
       restoredEvent: "Internet wieder da", evUnstable: "Instabil", evLost: "Internet weg",
       tabSettings: "Einstellungen", subLines: "Leitungen", subBackup: "Backup & LTE", subKeep: "Verlauf", save: "Speichern",
-      saved: "Gespeichert. Die Konsole wird mit den Einstellungen neu geladen.", noSettings: "Die Einstellungen kommen mit der Konsole.",
+      saved: "Gespeichert.",
       cardUnstable: "Instabile Leitung", cardUnstableHelp: "Eine Leitung, die immer wieder ausfällt: Das Ereignis „Leitung instabil“ kommt, der Sensor der Leitung bekommt das Attribut unstable, und diese Seite zeigt es. Es endet mit „Leitung wieder stabil“ nach der Ruhezeit ohne Ausfall.",
       cardLost: "Internet weg", cardConsole: "Konsole", ports: "Erwartete Link-Geschwindigkeit",
       cardPortsHelp: "Was jeder WAN-Port aushandeln soll. Mit einem Wert schaltet ein Binärsensor ein, solange der Port weniger oder Halbduplex ausgehandelt hat. Leer oder 0: nicht geprüft.",
@@ -243,10 +243,14 @@ if (!customElements.get("network-plus-panel")) {
   const STATE_COLOR = {
     ok: "var(--success-color, #43a047)", err: "var(--error-color, #db4437)", warn: "var(--warning-color, #ffa600)",
     on: "var(--primary-color)", unknown: "var(--secondary-text-color)", ip: "var(--secondary-text-color)",
-    alert: "var(--warning-color, #ffa600)", unstable: "var(--warning-color, #ffa600)", lost: "var(--error-color, #db4437)",
+    alert: "var(--warning-color, #ffa600)",
   };
-  // The icon of a kind of entry that has none of its own name
-  const ICON = { unstable: "alert", lost: "err" };
+  // Each kind of history entry: its icon, its colour (a state above) and its word
+  const KIND = {
+    warn: ["warn", "warn", "evSwitch"], ok: ["ok", "ok", "evBack"], err: ["err", "err", "evDown"],
+    ip: ["ip", "ip", "evChange"], alert: ["alert", "alert", "evStale"],
+    unstable: ["alert", "alert", "evUnstable"], lost: ["err", "err", "evLost"],
+  };
 
   const esc = (text) =>
     String(text ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -263,6 +267,11 @@ if (!customElements.get("network-plus-panel")) {
   const formatNumber = (hass, v, d = 1) => (Number.isFinite(v)
     ? v.toLocaleString(numberLocale(hass), { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: hass?.locale?.number_format !== "none" })
     : "–");
+
+  // A number for a field: the profile's decimal sign, no grouping, "" for none
+  const formatInput = (hass, v) => (Number.isFinite(v)
+    ? v.toLocaleString(numberLocale(hass), { useGrouping: false, maximumFractionDigits: 3 })
+    : "");
 
   // In-app navigation like Home Assistant's own links, no page reload
   const navigate = (url, replace = false) => {
@@ -297,7 +306,8 @@ if (!customElements.get("network-plus-panel")) {
       this._edits = {};
       this._saveNote = null;
       this._saving = false;
-      this._forms = {};
+      // Outages per uplink in the last 24 hours and 7 days, counted once per answer
+      this._outageCounts = {};
       this._bindOnce();
     }
 
@@ -394,8 +404,8 @@ if (!customElements.get("network-plus-panel")) {
     }
 
     // The address of a page, with the console chosen
-    _path(area, page) {
-      return `${PANEL_PATH}/${area}/${page}${this._chosen ? `?console=${encodeURIComponent(this._chosen)}` : ""}`;
+    _path(area, page, console = this._chosen) {
+      return `${PANEL_PATH}/${area}/${page}${console ? `?console=${encodeURIComponent(console)}` : ""}`;
     }
 
     // Fetches the page's data over the WebSocket; refresh calls it again. An answer
@@ -419,6 +429,7 @@ if (!customElements.get("network-plus-panel")) {
         const data = await this._hass.callWS(msg);
         if (request !== this._request) return;
         this._data = data;
+        this._outageCounts = this._countOutages(data.console);
         this._consoles = data.consoles;
         this._note = null;
         this._loadedAt = Date.now();
@@ -507,7 +518,7 @@ if (!customElements.get("network-plus-panel")) {
         const value = e.detail?.value;
         if (!value || value === this._shownConsole) return;
         // The address chooses it: the route then loads the console at once
-        navigate(`${PANEL_PATH}/${areaOf(this._tab)[0]}/${this._tab}?console=${encodeURIComponent(value)}`);
+        navigate(this._path(areaOf(this._tab)[0], this._tab, value));
       });
     }
 
@@ -526,8 +537,6 @@ if (!customElements.get("network-plus-panel")) {
       }
       this._choice();
       this._hid = 0;
-      const forms = this._forms;
-      this._forms = {};
       const html = (this._note ? this._alert("error", this._note.text, this._note.detail) : "") + this._content();
       const sheet = this.shadowRoot.getElementById("sheet");
       // Drawn anew only when it changed, so an open (i) stays open through a refresh,
@@ -536,8 +545,6 @@ if (!customElements.get("network-plus-panel")) {
         this._sheetHtml = html;
         sheet.innerHTML = html;
         this._hydrate(sheet);
-      } else {
-        this._forms = forms;
       }
       this._fab();
       // The version line: only on the first page of Settings, also when the data failed
@@ -709,7 +716,7 @@ if (!customElements.get("network-plus-panel")) {
           : "";
         html += this._card(`<span>${esc(u.name)}</span><span class="badges">${badges}</span>`, (u.status_stale ? this._alert("warning", this._t("staleNote")) : "") + unstable + this._kv([
           [this._t("latency"), Number.isFinite(u.latency) ? `${this._num(u.latency)} ms` : "–"],
-          [this._t("outages"), esc(this._t("outagesCount", { d: this._num(this._outages(c, u.key, 1)), w: this._num(this._outages(c, u.key, 7)) }))],
+          [this._t("outages"), esc(this._t("outagesCount", { d: this._num(this._outageCounts[u.key]?.[0] ?? 0), w: this._num(this._outageCounts[u.key]?.[1] ?? 0) }))],
           [this._t("availability"), Number.isFinite(u.availability) ? `${this._num(u.availability, 1)} %` : "–"],
           speed && [this._t("linkSpeed"), speed],
           u.port && [this._t("port"), esc(u.port)],
@@ -739,10 +746,20 @@ if (!customElements.get("network-plus-panel")) {
       return html + `</div>`;
     }
 
-    // Outages of an uplink in the last ``days`` days, from the history
-    _outages(c, key, days) {
-      const from = Date.now() - days * 864e5;
-      return c.history.events.filter((e) => e.type === "uplink_down" && e.uplink === key && time(e.at) >= from).length;
+    // Outages per uplink in the last day and week, in one pass over the history:
+    // the page draws far more often than it gets new data
+    _countOutages(c) {
+      const counts = {};
+      const now = Date.now();
+      for (const e of c?.history.events || []) {
+        if (e.type !== "uplink_down") continue;
+        const age = now - time(e.at);
+        if (!(age <= 7 * 864e5)) continue;
+        const count = (counts[e.uplink] ||= [0, 0]);
+        if (age <= 864e5) count[0] += 1;
+        count[1] += 1;
+      }
+      return counts;
     }
 
     // ---- Settings ----
@@ -792,33 +809,30 @@ if (!customElements.get("network-plus-panel")) {
     }
 
     // A setting: Home Assistant's row with its name and (i), the field at the end
+    // The slot carries what its field needs: name, saved value, unit and label
     _row(name, label, value, unit, help) {
-      this._forms[name] = { value: Number.isFinite(value) ? value : null, unit, label };
       return `<ha-settings-row${this._narrow ? " narrow" : ""} wrap-heading>` +
         `<span slot="heading" class="heading">${esc(label)}${this._help(help)}</span>` +
-        `<div class="haform" data-form="${esc(name)}" data-v="${esc(String(value ?? ""))}"></div></ha-settings-row>`;
+        `<div class="haform" data-form="${esc(name)}" data-v="${esc(String(value ?? ""))}" data-unit="${esc(unit)}" data-label="${esc(label)}"></div></ha-settings-row>`;
     }
 
     // The fields, Home Assistant's form with a text field in the number format, made
     // once the HTML is in the page; a change is kept until saved
     _hydrate(root) {
-      const shown = (v) => (Number.isFinite(v)
-        ? v.toLocaleString(numberLocale(this._hass), { useGrouping: false, maximumFractionDigits: 3 }) : "");
       for (const slot of root.querySelectorAll("[data-form]")) {
-        const name = slot.dataset.form;
-        const spec = this._forms[name];
-        if (!spec) continue;
+        const { form: name, unit, label, v } = slot.dataset;
+        const saved = v === "" ? null : Number(v);
         const form = document.createElement("ha-form");
         form.hass = this._hass;
-        form.schema = [{ name, label: "", selector: { text: spec.unit ? { suffix: spec.unit } : {} } }];
+        form.schema = [{ name, label: "", selector: { text: unit ? { suffix: unit } : {} } }];
         form.computeLabel = () => "";
-        form.data = { [name]: shown(name in this._edits ? this._edits[name] : spec.value) };
-        this._ariaName(form, spec.label);
+        form.data = { [name]: formatInput(this._hass, name in this._edits ? this._edits[name] : saved) };
+        this._ariaName(form, label);
         form.addEventListener("value-changed", (e) => {
           form.data = e.detail.value;
           const raw = e.detail.value[name];
           const value = raw === "" || raw == null ? null : numOrNull(raw);
-          if (value === spec.value) delete this._edits[name];
+          if (value === saved) delete this._edits[name];
           else this._edits[name] = value;
           this._saveNote = null;
           this._fab();
@@ -923,6 +937,7 @@ if (!customElements.get("network-plus-panel")) {
       const rows = [];
       const lastAt = {};
       for (const e of h.events) {
+        const u = e.uplink_name || this._name(c, e.uplink);
         let title = "";
         let note = "";
         let kind = "";
@@ -941,25 +956,25 @@ if (!customElements.get("network-plus-panel")) {
           note = this._t("briefNote");
           kind = "warn";
         } else if (e.type === "uplink_down") {
-          title = this._t("down", { u: e.uplink_name || this._name(c, e.uplink) });
+          title = this._t("down", { u: u });
           kind = "err";
           lastAt[`down:${e.uplink}`] = e.at;
         } else if (e.type === "uplink_up") {
-          title = this._t("up", { u: e.uplink_name || this._name(c, e.uplink) });
+          title = this._t("up", { u: u });
           const down = lastAt[`down:${e.uplink}`];
           if (down) note = this._t("after", { d: this._duration((time(e.at) - time(down)) / 1000) });
           lastAt[`down:${e.uplink}`] = null;
           kind = "ok";
         } else if (e.type === "status_stale") {
-          title = this._t("staleEvent", { u: e.uplink_name || this._name(c, e.uplink) });
+          title = this._t("staleEvent", { u: u });
           note = this._t("staleEventNote");
           kind = "alert";
         } else if (e.type === "uplink_unstable") {
-          title = this._t("unstableEvent", { u: e.uplink_name || this._name(c, e.uplink) });
+          title = this._t("unstableEvent", { u: u });
           note = this._t("unstableEventNote", { n: this._num(e.outages), w: this._num(e.window_minutes) });
           kind = "unstable";
         } else if (e.type === "uplink_stable") {
-          title = this._t("stableEvent", { u: e.uplink_name || this._name(c, e.uplink) });
+          title = this._t("stableEvent", { u: u });
           note = this._t("stableEventNote", { d: this._duration(60 * e.unstable_minutes), n: this._num(e.outages) });
           kind = "ok";
         } else if (e.type === "internet_lost") {
@@ -972,7 +987,7 @@ if (!customElements.get("network-plus-panel")) {
           kind = "ok";
         } else if (e.type === "public_ip_changed") {
           title = this._t("ip", { f: e.family === "ipv6" ? "IPv6" : "IPv4" });
-          note = this._t("ipOf", { u: e.uplink_name || this._name(c, e.uplink) }) +
+          note = this._t("ipOf", { u: u }) +
             (e.address ? ` · ${e.previous || "–"} → ${e.address}` : "");
           kind = "ip";
         } else continue;
@@ -981,7 +996,6 @@ if (!customElements.get("network-plus-panel")) {
       const help = this._t("keptHistory", { n: this._num(h.days) });
       if (!rows.length) return this._card(esc(this._t("subHistory")), `<div class="muted">${esc(this._t("noEvents"))}</div>`, help);
       // The kind of each entry: its icon and its word, besides the colour
-      const word = { warn: "evSwitch", ok: "evBack", err: "evDown", ip: "evChange", alert: "evStale", unstable: "evUnstable", lost: "evLost" };
       let items = "";
       let day = null;
       for (const r of rows.reverse()) {
@@ -990,7 +1004,8 @@ if (!customElements.get("network-plus-panel")) {
           day = d;
           items += `<h2 class="day">${esc(d)}</h2>`;
         }
-        items += `<div class="item"><ha-svg-icon class="kind" style="color:${STATE_COLOR[r.kind]}" path="${MDI[ICON[r.kind] || r.kind]}" role="img" aria-label="${esc(this._t(word[r.kind]))}"></ha-svg-icon>` +
+        const [icon, color, word] = KIND[r.kind];
+        items += `<div class="item"><ha-svg-icon class="kind" style="color:${STATE_COLOR[color]}" path="${MDI[icon]}" role="img" aria-label="${esc(this._t(word))}"></ha-svg-icon>` +
           `<span class="clock">${esc(this._clock(r.at))}</span>` +
           `<div class="text"><span class="headline">${esc(r.title)}</span>${r.note ? `<span class="supporting">${esc(r.note)}</span>` : ""}</div></div>`;
       }

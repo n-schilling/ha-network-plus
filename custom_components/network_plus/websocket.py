@@ -24,7 +24,15 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.loader import async_get_integration
 from homeassistant.util.hass_dict import HassKey
 
-from .const import DOMAIN, EXPECTED_SPEED_OPTIONS, MAX_EXPECTED_SPEED, SETTINGS, SETTINGS_ZERO_OFF
+from .const import (
+    CONF_HISTORY_DAYS,
+    DOMAIN,
+    EXPECTED_SPEED_OPTIONS,
+    MAX_EXPECTED_SPEED,
+    SETTINGS,
+    SETTINGS_ZERO_OFF,
+    setting,
+)
 from .coordinator import NetworkConfigEntry
 from .entity import expected_speed
 from .model import LanNetwork, LteBackup, NetworkState, Uplink
@@ -230,7 +238,7 @@ def settings_dict(entry: NetworkConfigEntry) -> dict[str, Any]:
     return {
         "settings": {
             key: {
-                "value": int(options.get(key, default)),
+                "value": setting(options, key),
                 "default": default,
                 "min": minimum,
                 "max": maximum,
@@ -276,45 +284,48 @@ def websocket_settings(
 def websocket_save_settings(
     hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
 ) -> None:
-    """Check and keep the settings of a console, then load it anew with them.
+    """Check and keep the settings of a console.
 
     A setting missing from the message keeps its value. An expected link speed
-    of 0 or none removes it, and its sensor goes with the reload; one for a
-    port the gateway does not report now keeps its value.
+    of 0 or none removes it; one for a port the gateway does not report now
+    keeps its value. Only a change of the expected speeds loads the console
+    anew, since it adds or removes a sensor; every other setting is read where
+    it is used and applies at once.
     """
     entry = _loaded_entry(hass, msg["entry_id"])
     if entry is None:
         connection.send_error(msg["id"], "not_found", "No such console")
         return
-    given: dict[str, Any] = msg["settings"]
+    # Every field with its limits; a speed of 0 or none removes it, a setting
+    # in SETTINGS_ZERO_OFF keeps 0 as "off"
+    limits = {key: (minimum, maximum) for key, (_, minimum, maximum) in SETTINGS.items()}
     speeds = {field["key"] for field in _speed_fields(entry)}
+    limits.update(dict.fromkeys(speeds, (1, MAX_EXPECTED_SPEED)))
     options = dict(entry.options)
-    for key, value in given.items():
-        if key in SETTINGS:
-            _default, minimum, maximum = SETTINGS[key]
-            if not _whole(value) or not (
-                minimum <= value <= maximum or (value == 0 and key in SETTINGS_ZERO_OFF)
-            ):
-                connection.send_error(msg["id"], "invalid_format", f"{key}: {minimum} to {maximum}")
-                return
-            options[key] = int(value)
-        elif key in speeds:
-            if value is None or value == 0:
-                options.pop(key, None)
-            elif not _whole(value) or not 0 < value <= MAX_EXPECTED_SPEED:
-                connection.send_error(
-                    msg["id"], "invalid_format", f"{key}: 0 to {MAX_EXPECTED_SPEED}"
-                )
-                return
-            else:
-                options[key] = int(value)
-        else:
+    for key, value in msg["settings"].items():
+        if key not in limits:
             connection.send_error(msg["id"], "invalid_format", f"{key}: no such setting")
             return
+        minimum, maximum = limits[key]
+        if key in speeds and value in (None, 0):
+            options.pop(key, None)
+        elif _whole(value) and (
+            minimum <= value <= maximum or (value == 0 and key in SETTINGS_ZERO_OFF)
+        ):
+            options[key] = int(value)
+        else:
+            connection.send_error(msg["id"], "invalid_format", f"{key}: {minimum} to {maximum}")
+            return
     if options != entry.options:
+        reload = any(options.get(key) != entry.options.get(key) for key in speeds)
         hass.config_entries.async_update_entry(entry, options=options)
-        # The coordinator, the detection and the entities take them up anew
-        hass.config_entries.async_schedule_reload(entry.entry_id)
+        if reload:
+            hass.config_entries.async_schedule_reload(entry.entry_id)
+        else:
+            runtime = entry.runtime_data
+            runtime.history.set_days(setting(options, CONF_HISTORY_DAYS))
+            runtime.stability.apply_settings()
+            runtime.coordinator.async_update_listeners()
     connection.send_result(msg["id"], settings_dict(entry))
 
 

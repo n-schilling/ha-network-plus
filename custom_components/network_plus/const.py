@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import timedelta
-from typing import Final
+from typing import Any, Final
 
 DOMAIN: Final = "network_plus"
 
@@ -43,18 +44,13 @@ CONF_ENFORCED_AT: Final = "enforced_at"
 CONF_AUTO_OFF_MINUTES: Final = "auto_off_minutes"
 CONF_LTE_LIMIT_PERCENT: Final = "lte_limit_percent"
 DEFAULT_AUTO_OFF_MINUTES: Final = 15
-MIN_AUTO_OFF_MINUTES: Final = 1
-MAX_AUTO_OFF_MINUTES: Final = 1440
 DEFAULT_LTE_LIMIT_PERCENT: Final = 80
-MIN_LTE_LIMIT_PERCENT: Final = 1
-MAX_LTE_LIMIT_PERCENT: Final = 100
 
 # Option: the day of the month on which the mobile plan starts a new data
 # period. On the 1st the console's monthly counter fits; on another day the
 # integration adds up the console's daily reports.
 CONF_LTE_BILLING_DAY: Final = "lte_billing_day"
 DEFAULT_LTE_BILLING_DAY: Final = 1
-MAX_LTE_BILLING_DAY: Final = 28
 # How long the daily reports are taken as read: closed days do not change,
 # but the console rolls up the last hours of a day a while after midnight
 LTE_REPORTS_MAX_AGE: Final = timedelta(hours=1)
@@ -91,7 +87,6 @@ HISTORY_STORAGE_KEY: Final = "network_plus.history.{entry_id}"
 HISTORY_SAVE_DELAY: Final = 10
 CONF_HISTORY_DAYS: Final = "history_days"
 DEFAULT_HISTORY_DAYS: Final = 365
-MAX_HISTORY_DAYS: Final = 3650
 
 # The page in the sidebar, for administrators
 PANEL_URL_PATH: Final = "network-plus"
@@ -162,16 +157,18 @@ SETTINGS: Final[dict[str, tuple[int, int, int]]] = {
     CONF_INTERNET_LOST_MINUTES: (DEFAULT_INTERNET_LOST_MINUTES, 0, 60),
     CONF_STALE_STATUS_MINUTES: (DEFAULT_STALE_STATUS_MINUTES, 5, 1440),
     CONF_UNREACHABLE_MINUTES: (DEFAULT_UNREACHABLE_MINUTES, 5, 1440),
-    CONF_AUTO_OFF_MINUTES: (DEFAULT_AUTO_OFF_MINUTES, MIN_AUTO_OFF_MINUTES, MAX_AUTO_OFF_MINUTES),
-    CONF_LTE_LIMIT_PERCENT: (
-        DEFAULT_LTE_LIMIT_PERCENT,
-        MIN_LTE_LIMIT_PERCENT,
-        MAX_LTE_LIMIT_PERCENT,
-    ),
-    CONF_LTE_BILLING_DAY: (DEFAULT_LTE_BILLING_DAY, 1, MAX_LTE_BILLING_DAY),
-    CONF_HISTORY_DAYS: (DEFAULT_HISTORY_DAYS, 1, MAX_HISTORY_DAYS),
+    CONF_AUTO_OFF_MINUTES: (DEFAULT_AUTO_OFF_MINUTES, 1, 1440),
+    CONF_LTE_LIMIT_PERCENT: (DEFAULT_LTE_LIMIT_PERCENT, 1, 100),
+    CONF_LTE_BILLING_DAY: (DEFAULT_LTE_BILLING_DAY, 1, 28),
+    CONF_HISTORY_DAYS: (DEFAULT_HISTORY_DAYS, 1, 3650),
 }
 SETTINGS_ZERO_OFF: Final = frozenset({CONF_UNSTABLE_OUTAGES})
+
+
+def setting(options: Mapping[str, Any], key: str) -> int:
+    """Return the setting ``key`` from the entry's options, else its default."""
+    return int(options.get(key, SETTINGS[key][0]))
+
 
 # Repair issues
 ISSUE_UNREACHABLE: Final = "console_unreachable"

@@ -29,6 +29,7 @@ from .const import (
     CONF_USE_ADMIN,
     DEFAULT_HISTORY_DAYS,
     DOMAIN,
+    setting,
 )
 from .coordinator import NetworkConfigEntry, NetworkCoordinator, RuntimeData
 from .entity import gateway_device_info
@@ -110,9 +111,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NetworkConfigEntry) -> b
         config_entry_id=entry.entry_id,
         device_info=gateway_device_info(coordinator.data.gateway, entry.title),
     )
-    history = History(
-        hass, entry.entry_id, int(entry.options.get(CONF_HISTORY_DAYS, DEFAULT_HISTORY_DAYS))
-    )
+    history = History(hass, entry.entry_id, setting(entry.options, CONF_HISTORY_DAYS))
     await history.async_load()
     # Unload runs these last first: the history stops listening, then writes
     entry.async_on_unload(history.async_flush)
@@ -122,7 +121,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NetworkConfigEntry) -> b
         coordinator=coordinator,
         gateway_device_id=device.id,
         history=history,
-        stability=Stability(hass, coordinator, history, entry.options),
+        stability=Stability(hass, coordinator, history),
         admin_client=admin_client,
     )
     if admin_client is not None:

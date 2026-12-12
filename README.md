@@ -496,7 +496,7 @@ With admin features, the switch and the buttons ask before they act:
 
 ### Settings
 
-On the page, area **Settings**; each setting is a row with its explanation behind the (i), and one save button shows while something differs from what is saved. Saving loads the console anew with the settings.
+On the page, area **Settings**; each setting is a row with its explanation behind the (i), and one save button shows while something differs from what is saved. Settings apply at once; only a changed expected link speed loads the console anew, since it adds or removes a sensor.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -578,7 +578,7 @@ Of an LTE backup device:
 
 ### WebSocket command
 
-`network_plus/overview` (administrators only), optional `entry_id`: the consoles, the chosen one's uplinks, LTE backup, remote clients and history. The page reads it every 30 seconds while it is open. `network_plus/about` (administrators only): the integration's `version`, for the line at the bottom of the page. `network_plus/settings` (administrators only), `entry_id`: every setting with `value`, `default`, `min`, `max`, and the expected link speed per WAN port. `network_plus/save_settings` (administrators only), `entry_id`, `settings` (name → number; a speed of 0 or none removes it): checks every value against its limits, keeps them and loads the console anew.
+`network_plus/overview` (administrators only), optional `entry_id`: the consoles, the chosen one's uplinks, LTE backup, remote clients and history. The page reads it every 30 seconds while it is open. `network_plus/about` (administrators only): the integration's `version`, for the line at the bottom of the page. `network_plus/settings` (administrators only), `entry_id`: every setting with `value`, `default`, `min`, `max`, and the expected link speed per WAN port. `network_plus/save_settings` (administrators only), `entry_id`, `settings` (name → number; a speed of 0 or none removes it): checks every value against its limits and keeps them; a changed expected link speed loads the console anew.
 
 ## Installation
 
