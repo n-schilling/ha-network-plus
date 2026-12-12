@@ -22,13 +22,25 @@ While the cellular backup carries the traffic, with the guest network that is no
 
 <img src="docs/screenshots/card-backup.png" alt="The card on the backup: running on mobile data with the time it began, the main line disconnected, the mobile backup in use, the guest network disconnected" width="400">
 
+While the main line keeps dropping out:
+
+<img src="docs/screenshots/card-unstable.png" alt="The card with internet working and the line: main line keeps dropping out" width="400">
+
 The page, made up for these pictures: the uplinks with the gateway's summary, the cable, the LTE uplink and the LTE backup's data plan:
 
 <img src="docs/screenshots/uplinks.png" alt="Uplinks, Status: the gateway's summary, the main uplink, the LTE uplink and the LTE backup's data plan" width="700">
 
-The history of failovers, returns, outages and new public addresses, by day:
+An unstable uplink, with its outages:
 
-<img src="docs/screenshots/history.png" alt="Uplinks, History: failovers to LTE and back with their duration, the uplink down and up again, new public addresses" width="700">
+<img src="docs/screenshots/uplink-unstable.png" alt="The uplink WAN online and unstable: down 4 times since a time, stable again after an hour without an outage; outages in 24 hours and 7 days" width="350">
+
+The history of failovers, returns, outages, unstable uplinks, the internet lost and new public addresses, by day:
+
+<img src="docs/screenshots/history.png" alt="Uplinks, History: failovers to LTE and back with their duration, the uplink down and up again, new public addresses with the old and the new one, an uplink unstable and stable again" width="700">
+
+The public addresses now and every change:
+
+<img src="docs/screenshots/addresses.png" alt="Uplinks, Addresses: the public IPv4 and IPv6 now, and every change with time, uplink, family, old and new address" width="700">
 
 The speed tests per uplink over two months, and every result:
 
@@ -37,6 +49,10 @@ The speed tests per uplink over two months, and every result:
 Every backup drill with failover time, return time, LTE data and the averages:
 
 <img src="docs/screenshots/drills.png" alt="Tests, Drills: three drills with failover time, return time, LTE data and the averages" width="700">
+
+The settings, with their explanations behind the (i):
+
+<img src="docs/screenshots/settings.png" alt="Settings, Uplinks: outages until unstable, the period, stable again after, internet counts as lost after" width="700">
 
 On a phone, in dark mode:
 

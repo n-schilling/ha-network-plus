@@ -211,6 +211,17 @@ def _history(now: datetime) -> dict[str, Any]:
             "type": "public_ip_changed",
             **wan,
             "family": "ipv6",
+            "previous": "2001:db8:91c0::1",
+            "address": "2001:db8:4e2a::1",
+        }
+    )
+    # A change kept before the history held addresses
+    events.append(
+        {
+            "at": iso(today - timedelta(days=20) + timedelta(hours=4, minutes=40)),
+            "type": "public_ip_changed",
+            **wan,
+            "family": "ipv4",
         }
     )
     events.append(
@@ -747,6 +758,8 @@ async def _text(page: Page) -> str:
 # How long the gateway must route over a backup it reports offline before the
 # status counts as stuck: two minutes live, a few seconds in the page tests
 STALE_CARRIED_TEST = timedelta(seconds=5)
+# The binary sensor of the first console's cable
+CABLE = "binary_sensor.gateway_wan"
 STAMP = re.compile(r"As of \d{2}:\d{2}:\d{2}")
 # mdi:refresh and mdi:cog-outline, as Home Assistant and the other pages draw them
 REFRESH_ICON = "M17.65,6.35"
@@ -1009,12 +1022,15 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
         await page.locator(f"{PANEL} ha-alert[alert-type=error]").wait_for()
         text = await _text(page)
         expect("The input does not fit." in text, f"error line {text[:200]!r}")
-        if shots is not None:
-            await page.screenshot(path=str(shots / "settings.png"))
         # Put it back for the other checks
         await page.locator(f"{PANEL} ha-settings-row input").first.fill("3")
         await save.click()
         await page.locator(f"{PANEL} ha-alert[alert-type=success]").wait_for()
+        if shots is not None:
+            await _goto(page, instance, "settings/lines")
+            await rows.first.wait_for()
+            await page.wait_for_timeout(500)
+            await page.screenshot(path=str(shots / "settings.png"))
 
     await checks.run(
         "Settings: rows with (i) and named fields, save only while changed, kept, refused out of limits",
@@ -1057,12 +1073,13 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
         text = await _text(page)
         expect("Public addresses now" in text and "Changes" in text, f"cards {text[:200]!r}")
         rows = await page.locator(f"{PANEL} table.data").nth(1).locator("tr").all_inner_texts()
-        expect(len(rows) == 3, f"two changes and a head expected: {rows}")
-        # Newest first: the IPv6 change of before this version names no address
-        expect("IPv6" in rows[1] and "\u2013" in rows[1], f"a change without addresses {rows[1]!r}")
+        expect(len(rows) == 4, f"three changes and a head expected: {rows}")
+        # Newest first; the change kept before the history held addresses names none
+        expect("2001:db8:4e2a::1" in rows[1], f"the IPv6 change {rows[1]!r}")
         expect(
             "198.51.100.3" in rows[2] and "198.51.100.7" in rows[2], f"the IPv4 change {rows[2]!r}"
         )
+        expect("\u2013" in rows[3], f"a change without addresses {rows[3]!r}")
         expect(await _helps(page, "addresses") == 2, "an (i) per card")
         if shots is not None:
             await page.screenshot(path=str(shots / "addresses.png"))
@@ -1519,6 +1536,13 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
       set(of('active_uplink_since').entity_id, '2026-01-05T09:30:00+00:00');
       set(guest.entity_id, 'off');
       if (change.drill) set(of('enforce_backup').entity_id, 'on');
+      if (change.unstable) {{
+        // The cable carries the traffic again, but keeps dropping out
+        set(wan.entity_id, 'on', {{ unstable: true }});
+        set(gateway.entity_id, wan.key);
+        set(of('backup_active').entity_id, 'off');
+        set(guest.entity_id, 'on');
+      }}
       const card = document.createElement('{CARD}');
       card.setConfig({{ size: change.size }});
       document.body.appendChild(card);
@@ -1717,6 +1741,15 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
             )
             expect("warning" not in drill["tone"], "a drill as a warning")
             # Every uplink down
+            # A connection that keeps dropping out: one line for residents, in every size
+            shaky = await card_page.evaluate(changed_card, {"size": "large", "unstable": True})
+            expect(shaky["pill"] == "Internet is working", f"unstable: {shaky['pill']}")
+            expect(shaky["line"] == ["Main line keeps dropping out"], f"unstable: {shaky['line']}")
+            small = await card_page.evaluate(changed_card, {"size": "small", "unstable": True})
+            expect(
+                small["lines"][0] == "Internet is working · Main line keeps dropping out",
+                f"unstable in one row: {small['lines']}",
+            )
             offline = await card_page.evaluate(changed_card, {"size": "large", "offline": True})
             expect(offline["pill"] == "No internet", f"every uplink down: {offline['pill']}")
             expect("error" in offline["tone"], "no internet without its colour")
@@ -1879,6 +1912,85 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
     await checks.run(
         "the card through a failover to the cellular backup and back, and through a drill",
         card_through_a_failover,
+    )
+
+    async def unstable_uplink() -> None:
+        # The cable down and back three times: unstable at once with the defaults
+        console = instance.consoles[0]
+        card_page = await _open(browser, instance, USER)
+        entry_id = gateway_id
+
+        async def state_of(entity_id: str) -> dict[str, Any]:
+            await api.post(
+                instance.token,
+                "/api/services/homeassistant/update_entity",
+                {"entity_id": "sensor.gateway_active_uplink"},
+            )
+            reply = await api.ws(instance.token, {"type": "get_states"})
+            return next(s for s in reply["result"] if s["entity_id"] == entity_id)
+
+        async def cable(online: bool) -> None:
+            console.cable = online
+            console.switch()
+
+            async def there() -> bool:
+                return bool((await state_of(CABLE))["state"] == ("on" if online else "off"))
+
+            await _until(there, f"the cable {'back' if online else 'down'}", 30)
+
+        async def save(settings: dict[str, int]) -> None:
+            reply = await api.ws(
+                instance.token,
+                {"type": "network_plus/save_settings", "entry_id": entry_id, "settings": settings},
+            )
+            expect(reply["success"], str(reply))
+
+            async def loaded() -> bool:
+                entries = await api.ws(
+                    instance.token, {"type": "config_entries/get", "domain": "network_plus"}
+                )
+                return all(e["state"] == "loaded" for e in entries["result"])
+
+            await _until(loaded, "the console loaded again", 30)
+
+        try:
+            for _ in range(3):
+                await cable(False)
+                await cable(True)
+            expect((await state_of(CABLE))["attributes"].get("unstable") is True, "not unstable")
+            cards = await card_at(card_page, "large")
+            card = cards.nth(0)
+            line = card.locator(".line.warning", has_text="Main line keeps dropping out")
+            await line.wait_for(timeout=15000)
+            if shots is not None:
+                await card_page.mouse.move(0, 0)
+                await card_page.wait_for_timeout(500)
+                await card.locator("ha-card").screenshot(path=str(shots / "card-unstable.png"))
+            await _goto(page, instance, "uplinks/status")
+            text = await _text(page)
+            # The checks before pulled the cable too: at least these three count
+            down = re.search(r"Down (\d+) times since", text)
+            expect("Unstable" in text and bool(down), f"no badge on the status: {text[:300]!r}")
+            expect(int(down.group(1)) >= 3 if down else False, f"outages {down}")
+            day = re.search(r"(\d+) in 24 h", text)
+            expect(
+                bool(day) and int(day.group(1)) >= 3 if day else False, "outages of the last day"
+            )
+            if shots is not None:
+                uplink = page.locator(f"{PANEL} ha-card", has_text="Down ")
+                await uplink.screenshot(path=str(shots / "uplink-unstable.png"))
+            await _goto(page, instance, "uplinks/history")
+            expect("WAN unstable" in await _text(page), "not in the history")
+        finally:
+            console.cable = True
+            console.switch()
+            # Off and on again: the detection switched off ends it, the default comes back
+            await save({"unstable_outages": 0})
+            await save({"unstable_outages": 3})
+            await card_page.context.close()
+
+    await checks.run(
+        "an unstable uplink: badge, outages, history, the card's line", unstable_uplink
     )
 
     async def stuck_backup_status() -> None:

@@ -7,6 +7,7 @@ shape the console sends. Nothing in it comes from a real console.
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 import hashlib
 import ipaddress
@@ -86,6 +87,10 @@ class FakeConsole:
         # Fixed when the console starts: a run time that moves looks like a new test
         self.started = int(time.time())
         self._runner: web.AppRunner | None = None
+        # The websockets of the integration: a switch is pushed at once, as the
+        # gateway sends its state about once a second
+        self._sockets: set[web.WebSocketResponse] = set()
+        self._pushes: set[asyncio.Task[None]] = set()
 
     # The runtime objects, in the shape stat/device and the websocket send
 
@@ -95,8 +100,14 @@ class FakeConsole:
         return not self.cable or (self.fails_over and self.wan_type == "disabled")
 
     def switch(self) -> None:
-        """Note the moment the traffic moved, as the gateway reports it."""
+        """Note the moment the traffic moved, as the gateway reports it, and push the gateway."""
         self.switched_at = int(time.time())
+        message = {"meta": {"message": "device:sync"}, "data": [self.gateway()]}
+        loop = asyncio.get_running_loop()
+        for ws in list(self._sockets):
+            task = loop.create_task(ws.send_json(message))
+            self._pushes.add(task)
+            task.add_done_callback(self._pushes.discard)
 
     def gateway(self) -> dict[str, Any]:
         now = self.started
@@ -354,6 +365,10 @@ class FakeConsole:
     async def _websocket(self, request: web.Request) -> web.WebSocketResponse:
         ws = web.WebSocketResponse(heartbeat=30)
         await ws.prepare(request)
-        async for _ in ws:
-            pass
+        self._sockets.add(ws)
+        try:
+            async for _ in ws:
+                pass
+        finally:
+            self._sockets.discard(ws)
         return ws
