@@ -13,8 +13,8 @@
 // format of the user's profile. Colours, fonts and spacing only through Home
 // Assistant's variables. The area Settings holds the settings of the console as
 // Home Assistant's rows, one save button for all (STANDARD.md §7 "Settings").
-// The setup itself is Home Assistant's (add, reconfigure): there are no setup
-// steps to list, so the version line stays at the bottom of every page.
+// The setup itself is Home Assistant's (add, reconfigure), so the first page of
+// Settings is the setup overview: the version line sits at its bottom only.
 
 const DOMAIN = "network_plus";
 const PANEL_PATH = "/network-plus";
@@ -55,6 +55,8 @@ if (!customElements.get("network-plus-panel")) {
     ["remote", "remote", "tabRemote", [["now", "subNow"], ["sessions", "subSessions"], ["devices", "subDevices"]]],
     ["settings", "cog", "tabSettings", [["lines", "subLines"], ["backup", "subBackup"], ["keep", "subKeep"]]],
   ];
+  // The page with the version line at its bottom: the first of Settings
+  const VERSION_PAGE = "lines";
   // The settings of each page of the area Settings, in cards: card title, its (i), the settings
   // (name, unit); the expected link speeds per WAN port join the card "ports"
   const SETTING_PAGES = {
@@ -504,8 +506,8 @@ if (!customElements.get("network-plus-panel")) {
         if (e.target?.id !== "console") return;
         const value = e.detail?.value;
         if (!value || value === this._shownConsole) return;
-        this._chosen = value;
-        navigate(this._path(areaOf(this._tab)[0], this._tab));
+        // The address chooses it: the route then loads the console at once
+        navigate(`${PANEL_PATH}/${areaOf(this._tab)[0]}/${this._tab}?console=${encodeURIComponent(value)}`);
       });
     }
 
@@ -538,7 +540,10 @@ if (!customElements.get("network-plus-panel")) {
         this._forms = forms;
       }
       this._fab();
-      this.shadowRoot.getElementById("about").textContent = this._about?.version
+      // The version line: only on the first page of Settings, also when the data failed
+      const about = this.shadowRoot.getElementById("about");
+      about.hidden = this._tab !== VERSION_PAGE;
+      about.textContent = this._about?.version && !about.hidden
         ? this._t("about", { version: this._about.version })
         : "";
       // When the page last got its data
@@ -1158,6 +1163,7 @@ if (!customElements.get("network-plus-panel")) {
     ha-tooltip { --max-width: min(360px, 90vw); }
     .alertact { display: flex; align-items: center; gap: 4px; }
     /* Name and version at the bottom, centred */
+    .about[hidden] { display: none; }
     .about { text-align: center; color: var(--secondary-text-color); font-size: var(--ha-font-size-s, 12px); padding: 8px 0 24px; margin-top: auto; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
     .narrow .grid { grid-template-columns: 1fr; gap: 8px; }

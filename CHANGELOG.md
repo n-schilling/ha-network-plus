@@ -19,6 +19,11 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 - The options dialog is gone; the settings are on the page. Existing values stay.
 - The column "Internet now" of the networks shows the same marks as the other columns, also in dark mode.
+- The version line is on the first page of the settings only, the setup overview, no longer on every page.
+
+### Fixed
+
+- Choosing another console on the page showed it only with the next refresh, up to 30 seconds later; it now loads at once.
 
 ## [0.18.0] - 2026-12-12
 

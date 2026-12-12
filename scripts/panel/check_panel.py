@@ -396,6 +396,8 @@ class Instance:
                 str(Path(__file__).with_name("run_hass.py")),
                 "-c",
                 str(self.config),
+                "--stale-carried-seconds",
+                str(int(STALE_CARRIED_TEST.total_seconds())),
             ],
             stdout=log,
             stderr=subprocess.STDOUT,
@@ -667,8 +669,13 @@ class Checks:
     passed: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
     before: Callable[[], Awaitable[None]] | None = None
+    # Only the checks whose name holds one of these (--only); all without
+    only: tuple[str, ...] = ()
 
     async def run(self, name: str, check: Callable[[], Awaitable[None]]) -> None:
+        if self.only and not any(part.lower() in name.lower() for part in self.only):
+            return
+        started = time.monotonic()
         try:
             if self.before is not None:
                 await self.before()
@@ -678,7 +685,7 @@ class Checks:
             print(f"FAIL {name}: {err!r}")
         else:
             self.passed.append(name)
-            print(f"ok   {name}")
+            print(f"ok   {name} ({time.monotonic() - started:.0f} s)")
 
 
 def expect(condition: bool, message: str) -> None:
@@ -737,6 +744,9 @@ async def _text(page: Page) -> str:
     return await page.locator(f"{PANEL} #sheet").inner_text()
 
 
+# How long the gateway must route over a backup it reports offline before the
+# status counts as stuck: two minutes live, a few seconds in the page tests
+STALE_CARRIED_TEST = timedelta(seconds=5)
 STAMP = re.compile(r"As of \d{2}:\d{2}:\d{2}")
 # mdi:refresh and mdi:cog-outline, as Home Assistant and the other pages draw them
 REFRESH_ICON = "M17.65,6.35"
@@ -750,6 +760,10 @@ AREAS = {
     "settings": ("lines", "backup", "keep"),
 }
 PAGES = [f"{area}/{page}" for area, pages in AREAS.items() for page in pages]
+# The checks to run (--only); all without
+ONLY: tuple[str, ...] = ()
+# The setup overview: the only page with the version line (STANDARD.md §4)
+VERSION_PAGE = "settings/lines"
 # Home Assistant's elements the page uses; all of them on the list of STANDARD.md §7
 ELEMENTS = [
     "hass-tabs-subpage",
@@ -862,7 +876,7 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
         """Every check starts on the first page, whatever the one before left behind."""
         await _goto(page, instance, "uplinks/status")
 
-    checks = Checks(before=from_start)
+    checks = Checks(before=from_start, only=ONLY)
     for name in instance.flow_checks:
         checks.passed.append(name)
         print(f"ok   {name}")
@@ -906,13 +920,13 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
         )
         expect(flagged == ["Guest"], f"networks without backup {flagged}")
         expect("with backup" in marks, f"a network with backup unmarked {marks}")
-        about = (await page.locator(f"{PANEL} #about").inner_text()).strip()
-        expect(about == f"Network Plus {VERSION}", f"version line: {about!r}")
+        # The version line belongs to the setup overview, the first page of Settings
+        expect(await page.locator(f"{PANEL} #about").is_hidden(), "a version line on Status")
         if shots is not None:
             await page.screenshot(path=str(shots / "uplinks.png"))
 
     await checks.run(
-        "Uplinks, Status: uplinks, networks, LTE backup, states in words and the version line",
+        "Uplinks, Status: uplinks, networks, LTE backup, states in words, no version line",
         status,
     )
 
@@ -921,11 +935,15 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
             await _goto(page, instance, path)
             await _frame(page, path, page_id=path.split("/")[1])
             await _helps(page, path)
-            about = (await page.locator(f"{PANEL} #about").inner_text()).strip()
-            expect(about == f"Network Plus {VERSION}", f"{path}: version line {about!r}")
+            about = page.locator(f"{PANEL} #about")
+            if path == VERSION_PAGE:
+                text = (await about.inner_text()).strip()
+                expect(text == f"Network Plus {VERSION}", f"{path}: version line {text!r}")
+            else:
+                expect(await about.is_hidden(), f"{path}: a version line off the setup overview")
 
     await checks.run(
-        "every page: the four areas, its own tab, stamp, refresh, integration, (i), version",
+        "every page: the four areas, its own tab, stamp, refresh, integration, (i), version on Settings",
         every_page,
     )
 
@@ -1182,7 +1200,7 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
     )
 
     async def unknown_console() -> None:
-        await page.goto(f"{instance.base}/network-plus/uplinks/status?console=nope")
+        await page.goto(f"{instance.base}/network-plus/{VERSION_PAGE}?console=nope")
         alert = page.locator(
             f"{PANEL} ha-alert[alert-type='error']",
             has_text="This console is not set up (any more).",
@@ -1822,15 +1840,15 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
             # Switched on again, the uplink takes its time: still the test, and no warning
             console.cable = False
             await api.post(instance.token, "/api/services/switch/turn_off", {"entity_id": switch})
-            await poll()
-            await card_page.wait_for_timeout(12000)
-            await poll()
-            await card_page.wait_for_timeout(2000)
-            pill = (await card.locator(".pill").inner_text()).strip()
-            expect(
-                pill.startswith("Test: running on mobile data"),
-                f"the uplink on its way back after a drill: {pill}",
-            )
+            # Two polls apart: the card stays on the test, it does not flip to a warning
+            for _ in range(2):
+                await poll()
+                await card_page.wait_for_timeout(2000)
+                pill = (await card.locator(".pill").inner_text()).strip()
+                expect(
+                    pill.startswith("Test: running on mobile data"),
+                    f"the uplink on its way back after a drill: {pill}",
+                )
             expect(
                 "warning" not in str(await card.locator(".head").get_attribute("class")),
                 "the way back from a drill as a warning",
@@ -1892,7 +1910,7 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
                 await poll()
                 return await issue()
 
-            await _until(raised, "the repair issue of the stuck status", 200)
+            await _until(raised, "the repair issue of the stuck status", 60)
             cards = await card_at(card_page, "large")
             card = cards.nth(0)
             backup = card.locator(".row", has_text="Mobile backup").locator(".value")
@@ -1961,7 +1979,16 @@ async def main() -> int:
     parser.add_argument("--keep", action="store_true", help="keep the temporary directory")
     parser.add_argument("--browser", choices=["chrome", "chromium"], default="chromium")
     parser.add_argument("--headed", action="store_true")
+    parser.add_argument(
+        "--only",
+        action="append",
+        default=[],
+        metavar="TEXT",
+        help="run only the checks whose name holds TEXT (repeatable); for working on one part",
+    )
     args = parser.parse_args()
+    global ONLY
+    ONLY = tuple(args.only)
     if args.screenshots is not None:
         args.screenshots.mkdir(parents=True, exist_ok=True)
 
@@ -1970,8 +1997,12 @@ async def main() -> int:
     checks = Checks()
     async with aiohttp.ClientSession() as session:
         try:
+            started = time.monotonic()
             api = await instance.start(session)
-            print(f"Home Assistant on {instance.base}, files in {directory}")
+            print(
+                f"Home Assistant on {instance.base}, files in {directory}"
+                f" ({time.monotonic() - started:.0f} s)"
+            )
             async with async_playwright() as playwright:
                 browser = await playwright.chromium.launch(
                     channel="chrome" if args.browser == "chrome" else None,

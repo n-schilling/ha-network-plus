@@ -147,7 +147,7 @@ The addresses of before (`/network-plus/events`, `/speedtests`, `/drills`, `/upl
 
 The history is kept by the integration in a store of its own (`.storage/network_plus.history.<entry>`), not in the recorder, for 365 days (setting *Keep history*, 1 to 3650 days); backup drills stay. It starts with the installation: nothing from before is shown. Removing the console removes its history.
 
-At the bottom of every page the page shows the version of the integration, also when the data could not be read. The page is built from Home Assistant's own elements and follows its theme, its language (English or German) and the number format of the user's profile, dark mode and phone width. On a narrow screen (Home Assistant's own "narrow", below 870 px, phones and small tablets) the areas move to Home Assistant's bar at the bottom.
+At the bottom of **Settings › Uplinks**, the first page of the settings, the page shows the version of the integration, also when the data could not be read. The page is built from Home Assistant's own elements and follows its theme, its language (English or German) and the number format of the user's profile, dark mode and phone width. On a narrow screen (Home Assistant's own "narrow", below 870 px, phones and small tablets) the areas move to Home Assistant's bar at the bottom.
 
 ### The card
 
@@ -622,7 +622,7 @@ scripts/check.sh
 
 `scripts/check.sh` runs what CI runs: ruff, the changelog and translation checks, mypy, the tests with their coverage threshold, the page checks and hassfest in Docker. The page check is not part of CI: run `scripts/check.sh` before a release that changes the page.
 
-The page checks start two made-up consoles (HTTPS on 127.0.0.1 with their own certificates) and a throwaway Home Assistant, reachable from this machine only, add the consoles through the config flow (one pinned, one with the check off), and drive the page in a headless browser (every page in Home Assistant's frame with its three areas, the page's own tab, stamp, refresh and the integration button; old addresses, the console in the address and a change of the query alone; every (i); an unknown console as one error line; a console not loaded; numbers with a decimal comma and in German; refresh; the version line; phone width, dark mode; no page and no admin writes for non-administrators), then stop Home Assistant again. They need their own environment:
+The page checks start two made-up consoles (HTTPS on 127.0.0.1 with their own certificates) and a throwaway Home Assistant, reachable from this machine only, add the consoles through the config flow (one pinned, one with the check off), and drive the page in a headless browser (every page in Home Assistant's frame with its four areas, the page's own tab, stamp, refresh and the integration button; old addresses, the console in the address and a change of the query alone; every (i); an unknown console as one error line; a console not loaded; numbers with a decimal comma and in German; refresh; the version line on the first page of the settings; the settings saved, kept and refused out of their limits; phone width, dark mode; no page and no admin writes for non-administrators), then stop Home Assistant again. They need their own environment:
 
 ```bash
 uv venv --python 3.14 .venv-panel && uv pip install --python .venv-panel/bin/python -r requirements_panel.txt
@@ -633,6 +633,8 @@ They use an installed Google Chrome, otherwise Playwright's Chromium (`.venv-pan
 ```bash
 .venv-panel/bin/python -I scripts/panel/check_panel.py --screenshots docs/screenshots
 ```
+
+A full run takes about two minutes; each check prints its time. While working on one part, `--only` runs just the checks whose name holds a text (repeatable), for example `--only Settings`. The wait for a stuck backup status is shortened to a few seconds for these checks (two minutes live).
 
 [ARCHITECTURE.md](ARCHITECTURE.md) explains the data sources, the push/poll design, the decisions taken on purpose and what is not verified yet.
 
