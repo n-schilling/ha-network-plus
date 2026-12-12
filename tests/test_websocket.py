@@ -50,6 +50,7 @@ async def test_overview(
     )
     assert (cable["latency"], cable["ipv4"]) == (14, "198.51.100.7")
     assert lte["key"] == "WAN_LTE_FAILOVER" and lte["expected_speed"] is None
+    assert cable["status_stale"] is False and lte["status_stale"] is False
     assert console["lte"][0]["name"] == "LTE backup"
     assert console["lte"][0]["limit_bytes"] == 8_000_000_000
     assert console["speedtest_running"] is False

@@ -74,7 +74,8 @@ if (!customElements.get("network-plus-panel")) {
       lteUsed: "{p} % of the data plan used", lteWarn: "{p} % of the data plan used, warning at {w} %",
       failover: "Switched to {to}", failoverFrom: "from {from}", restored: "Back on {to}", after: "after {d}",
       brief: "Brief failover", briefNote: "the console switched for a moment", down: "{u} down", up: "{u} up again",
-      ip: "New public {f} address", ipOf: "on {u}", evSwitch: "Switch", evBack: "Back", evDown: "Outage", evChange: "Change",
+      ip: "New public {f} address", ipOf: "on {u}", evSwitch: "Switch", evBack: "Back", evDown: "Outage", evChange: "Change", evStale: "Stuck",
+      stale: "Status stuck", staleNote: "The console reports this uplink offline although it works. A restart of the console clears that.", staleEvent: "Status of {u} stuck", staleEventNote: "the console reports it offline although it works; restart the console",
       noEvents: "Nothing happened in the kept period.", kept: "Kept for {n} days.",
       keptHistory: "Kept for {n} days. Of a new public address only the uplink and the family are kept, not the address.",
       keptDrills: "Drills are kept for good.", download: "Download", upload: "Upload", ping: "Ping", uplink: "Uplink",
@@ -114,7 +115,8 @@ if (!customElements.get("network-plus-panel")) {
       lteUsed: "{p} % des Datenplans verbraucht", lteWarn: "{p} % des Datenplans verbraucht, Warnung bei {w} %",
       failover: "Umgeschaltet auf {to}", failoverFrom: "von {from}", restored: "Zurück auf {to}", after: "nach {d}",
       brief: "Kurze Umschaltung", briefNote: "die Konsole hat kurz umgeschaltet", down: "{u} getrennt", up: "{u} wieder verbunden",
-      ip: "Neue öffentliche {f}-Adresse", ipOf: "an {u}", evSwitch: "Umschaltung", evBack: "Zurück", evDown: "Ausfall",
+      ip: "Neue öffentliche {f}-Adresse", ipOf: "an {u}", evSwitch: "Umschaltung", evBack: "Zurück", evDown: "Ausfall", evStale: "Hängt",
+      stale: "Status hängt", staleNote: "Die Konsole meldet diese Leitung als getrennt, obwohl sie funktioniert. Ein Neustart der Konsole behebt das.", staleEvent: "Status von {u} hängt", staleEventNote: "die Konsole meldet sie als getrennt, obwohl sie funktioniert; Konsole neu starten",
       evChange: "Änderung", noEvents: "Im aufbewahrten Zeitraum ist nichts passiert.", kept: "Aufbewahrt für {n} Tage.",
       keptHistory: "Aufbewahrt für {n} Tage. Von einer neuen öffentlichen Adresse bleiben nur Leitung und Familie, nicht die Adresse.",
       keptDrills: "Übungen bleiben dauerhaft.", download: "Download", upload: "Upload", ping: "Ping", uplink: "Leitung",
@@ -143,6 +145,7 @@ if (!customElements.get("network-plus-panel")) {
   const STATE_COLOR = {
     ok: "var(--success-color, #43a047)", err: "var(--error-color, #db4437)", warn: "var(--warning-color, #ffa600)",
     on: "var(--primary-color)", unknown: "var(--secondary-text-color)", ip: "var(--secondary-text-color)",
+    alert: "var(--warning-color, #ffa600)",
   };
 
   const esc = (text) =>
@@ -562,7 +565,7 @@ if (!customElements.get("network-plus-panel")) {
       html += `<div class="grid">`;
       for (const u of c.uplinks) {
         const badges = [
-          this._online(u.online),
+          u.status_stale ? this._badge(this._t("stale"), "alert", "alert") : this._online(u.online),
           u.key === c.active ? this._badge(this._t("active"), "on") : "",
           u.key === c.primary ? this._badge(this._t("preferred")) : "",
         ].join("");
@@ -571,7 +574,7 @@ if (!customElements.get("network-plus-panel")) {
           ? `${Number.isFinite(u.link_speed) ? `${this._num(u.link_speed)} Mbit/s · ${esc(this._t(u.full_duplex === false ? "halfDuplex" : "fullDuplex"))}` : "–"}` +
             `${Number.isFinite(u.expected_speed) ? ` <span class="${slow ? "bad" : "muted"}">(${esc(this._t("expected"))} ${this._num(u.expected_speed)}${slow ? `, ${esc(this._t("slow"))}` : ""})</span>` : ""}`
           : null;
-        html += this._card(`<span>${esc(u.name)}</span><span class="badges">${badges}</span>`, this._kv([
+        html += this._card(`<span>${esc(u.name)}</span><span class="badges">${badges}</span>`, (u.status_stale ? this._alert("warning", this._t("staleNote")) : "") + this._kv([
           [this._t("latency"), Number.isFinite(u.latency) ? `${this._num(u.latency)} ms` : "–"],
           [this._t("availability"), Number.isFinite(u.availability) ? `${this._num(u.availability, 1)} %` : "–"],
           speed && [this._t("linkSpeed"), speed],
@@ -673,6 +676,10 @@ if (!customElements.get("network-plus-panel")) {
           if (down) note = this._t("after", { d: this._duration((time(e.at) - time(down)) / 1000) });
           lastAt[`down:${e.uplink}`] = null;
           kind = "ok";
+        } else if (e.type === "status_stale") {
+          title = this._t("staleEvent", { u: e.uplink_name || this._name(c, e.uplink) });
+          note = this._t("staleEventNote");
+          kind = "alert";
         } else if (e.type === "public_ip_changed") {
           title = this._t("ip", { f: e.family === "ipv6" ? "IPv6" : "IPv4" });
           note = this._t("ipOf", { u: e.uplink_name || this._name(c, e.uplink) });
@@ -683,7 +690,7 @@ if (!customElements.get("network-plus-panel")) {
       const help = this._t("keptHistory", { n: this._num(h.days) });
       if (!rows.length) return this._card(esc(this._t("subHistory")), `<div class="muted">${esc(this._t("noEvents"))}</div>`, help);
       // The kind of each entry: its icon and its word, besides the colour
-      const word = { warn: "evSwitch", ok: "evBack", err: "evDown", ip: "evChange" };
+      const word = { warn: "evSwitch", ok: "evBack", err: "evDown", ip: "evChange", alert: "evStale" };
       let items = "";
       let day = null;
       for (const r of rows.reverse()) {

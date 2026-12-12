@@ -37,6 +37,7 @@ from custom_components.network_plus.model import (
     parse_routes,
     parse_state,
     period_usage,
+    stale_uplinks,
 )
 
 from .conftest import (
@@ -997,3 +998,44 @@ def test_kill_switch_route_to_a_vpn() -> None:
     assert state.network_internet(lan) is None
     assert state.network_internet(guest) is None
     assert state.uplink_serves(lan, state.uplinks["WAN"]) is False
+
+
+def _lte(**changes: Any) -> dict[str, Any]:
+    return {**lte_device(), **changes}
+
+
+@pytest.mark.parametrize(
+    ("raw", "lte", "expected"),
+    [
+        # Reported offline, the device registered, ready and within its limit
+        (gateway(lte="offline"), [lte_device()], {"WAN_LTE_FAILOVER": "device"}),
+        # The gateway routes over it: proof, whatever the device says
+        (
+            gateway(wan="offline", lte="offline", active="WAN_LTE_FAILOVER"),
+            [lte_device(connected="no")],
+            {"WAN_LTE_FAILOVER": "carried"},
+        ),
+        (gateway(lte="offline"), None, {}),
+        # Reported online: nothing stuck
+        (gateway(), [lte_device()], {}),
+        # A wired uplink offline is no backup device's business, and its status
+        # changes a few seconds before the active uplink does
+        (gateway(wan="offline", active="WAN_LTE_FAILOVER"), [lte_device()], {}),
+        (gateway(wan="offline"), [lte_device()], {}),
+        # At its data limit the console is right
+        (gateway(lte="offline"), [lte_device(rx=8_000_000_000)], {}),
+        (gateway(lte="offline"), [_lte(rx_bytes=None)], {}),
+        # Without a data limit the device decides alone
+        (gateway(lte="offline"), [lte_device(limit=False)], {"WAN_LTE_FAILOVER": "device"}),
+        (gateway(lte="offline"), [lte_device(hard=None)], {"WAN_LTE_FAILOVER": "device"}),
+        (gateway(lte="offline"), [lte_device(connected="no")], {}),
+        (gateway(lte="offline"), [_lte(lte_state="disconnected")], {}),
+        (gateway(lte="offline"), [lte_device(pin_verified=False)], {}),
+        (gateway(lte="offline"), [], {}),
+    ],
+)
+def test_stale_uplinks(
+    raw: dict[str, Any], lte: list[dict[str, Any]] | None, expected: dict[str, str]
+) -> None:
+    """An uplink reported offline counts as stuck only with evidence that it works."""
+    assert stale_uplinks(parse_state(raw, wan_configs(), lte)) == expected

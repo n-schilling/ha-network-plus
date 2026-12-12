@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-12
+
+### Added
+
+- A console can get stuck reporting its cellular backup offline although it works. It does so after the backup's data limit was reached, also once the limit was raised, and only a restart of the console clears it. The integration recognises that: the backup's device registered, ready, without SIM problem and below its data limit for 30 minutes, or the gateway routing over the backup for two minutes. It then raises the repair issue "Status of <uplink> stuck", which recommends a restart of the console, fires the event `status_stale` (attributes `uplink`, `uplink_name`, `evidence`) and sets the attribute `status_stale` of the uplink's binary sensor. The page shows "Status stuck" with the hint instead of "Offline" and keeps the event in the history; the card reads "Works – restart the router". The sensor's state stays what the console reports. A wired uplink is left out: its status and the active uplink change a few seconds apart in every outage.
+
 ## [0.17.0] - 2026-12-02
 
 ### Changed

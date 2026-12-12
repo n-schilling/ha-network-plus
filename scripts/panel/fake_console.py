@@ -77,6 +77,9 @@ class FakeConsole:
         # configuration move the traffic to the cellular backup, as a real gateway does
         self.cable = True
         self.fails_over = False
+        # A check lets the gateway report the cellular backup offline although it
+        # works, as a real one does after the data limit was reached
+        self.lte_stuck = False
         self.switched_at: int | None = None
         self.port = 0
         self.fingerprint = ""
@@ -107,7 +110,7 @@ class FakeConsole:
             "version": "4.0.0",
             "last_wan_status": {
                 "WAN": wan,
-                "WAN_LTE_FAILOVER": "online",
+                "WAN_LTE_FAILOVER": "offline" if self.lte_stuck else "online",
             },
             "last_wan_interfaces": {"WAN": {"ip": self.ipv4, "alive": True}},
             "wan1": {

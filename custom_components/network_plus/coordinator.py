@@ -56,6 +56,7 @@ from .const import (
     FAILOVER_TIMEOUT,
     ISSUE_ADMIN,
     ISSUE_LTE_LIMIT,
+    ISSUE_STATUS_STALE,
     ISSUE_UNREACHABLE,
     LTE_REPORTS_MAX_AGE,
     RECONNECT_MAX,
@@ -63,6 +64,8 @@ from .const import (
     RESULT_TIMEOUT,
     SERVER_ERROR_DELAY,
     SERVER_ERROR_RETRIES,
+    STALE_CARRIED_DELAY,
+    STALE_STATUS_DELAY,
     UNREACHABLE_POLLS,
     UPDATE_INTERVAL,
     WAN_TYPE_DISABLED,
@@ -70,6 +73,8 @@ from .const import (
 from .model import (
     EVENT_BRIEF_FAILOVER,
     EVENT_DRILL_COMPLETED,
+    EVENT_STATUS_STALE,
+    STALE_CARRIED,
     SWITCH_TOLERANCE,
     Drill,
     LteReports,
@@ -89,6 +94,7 @@ from .model import (
     normalize_mac,
     parse_lte_reports,
     parse_state,
+    stale_uplinks,
 )
 
 if TYPE_CHECKING:
@@ -176,6 +182,10 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         # timestamp that may turn out to be a brief failover
         self._switch_seen_at: datetime | None = None
         self._pending_brief: datetime | None = None
+        # Uplinks the gateway reports offline although they look working, and
+        # since when; those it is sure about have a repair issue
+        self._stale_since: dict[str, datetime] = {}
+        self.stale: set[str] = set()
         # Whether the current websocket connection delivered a message
         self._received = False
         # The running or last backup drill, as the entry stored it
@@ -936,6 +946,41 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
                 self._create_issue(f"{ISSUE_LTE_LIMIT}_{mac}", {"name": lte.name}, ISSUE_LTE_LIMIT)
 
     @callback
+    def _check_stale(self, state: NetworkState, now: datetime) -> list[UplinkEvent]:
+        """Follow the uplinks whose status the gateway got stuck on; return the new ones.
+
+        Evidence that lasts counts: the gateway routing over the backup for
+        STALE_CARRIED_DELAY, the backup's device alone for STALE_STATUS_DELAY,
+        both counted from the first evidence. The repair issue goes once the
+        gateway reports the uplink online again or the evidence is gone.
+        """
+        evidence = stale_uplinks(state)
+        for key in [k for k in self._stale_since if k not in evidence]:
+            del self._stale_since[key]
+            if key in self.stale:
+                self.stale.discard(key)
+                self._delete_issue(f"{ISSUE_STATUS_STALE}_{key.lower()}")
+        events = []
+        for key, reason in evidence.items():
+            since = self._stale_since.setdefault(key, now)
+            delay = STALE_CARRIED_DELAY if reason == STALE_CARRIED else STALE_STATUS_DELAY
+            if key in self.stale or now - since < delay:
+                continue
+            self.stale.add(key)
+            name = state.uplinks[key].name
+            self._create_issue(
+                f"{ISSUE_STATUS_STALE}_{key.lower()}",
+                {"name": name},
+                ISSUE_STATUS_STALE,
+            )
+            events.append(
+                UplinkEvent(
+                    EVENT_STATUS_STALE, {"uplink": key, "uplink_name": name, "evidence": reason}
+                )
+            )
+        return events
+
+    @callback
     def _create_issue(
         self, issue_id: str, placeholders: dict[str, str], translation_key: str | None = None
     ) -> None:
@@ -1002,6 +1047,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
                 )
                 self._pending_brief = None
         events += detect_address_events(self._known_addresses, state)
+        events += self._check_stale(state, now)
         for event in events:
             for listener in list(self._event_listeners):
                 listener(event)

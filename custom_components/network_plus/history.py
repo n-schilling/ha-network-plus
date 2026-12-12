@@ -23,6 +23,7 @@ from .model import (
     EVENT_FAILOVER,
     EVENT_PUBLIC_IP_CHANGED,
     EVENT_RESTORED,
+    EVENT_STATUS_STALE,
     EVENT_UPLINK_DOWN,
     EVENT_UPLINK_UP,
     UplinkEvent,
@@ -44,6 +45,7 @@ EVENT_FIELDS: dict[str, tuple[str, ...]] = {
     EVENT_UPLINK_DOWN: ("uplink", "uplink_name"),
     EVENT_UPLINK_UP: ("uplink", "uplink_name"),
     EVENT_PUBLIC_IP_CHANGED: ("uplink", "uplink_name", "family"),
+    EVENT_STATUS_STALE: ("uplink", "uplink_name", "evidence"),
 }
 SPEEDTEST_FIELDS = ("uplink", "uplink_name", "download", "upload", "ping")
 DRILL_FIELDS = ("failover_seconds", "restore_seconds", "data_used_bytes")

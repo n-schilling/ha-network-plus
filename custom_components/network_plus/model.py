@@ -52,6 +52,7 @@ EVENT_UPLINK_DOWN = "uplink_down"
 EVENT_UPLINK_UP = "uplink_up"
 EVENT_PUBLIC_IP_CHANGED = "public_ip_changed"
 EVENT_DRILL_COMPLETED = "drill_completed"
+EVENT_STATUS_STALE = "status_stale"
 EVENT_TYPES = [
     EVENT_FAILOVER,
     EVENT_RESTORED,
@@ -60,7 +61,14 @@ EVENT_TYPES = [
     EVENT_UPLINK_UP,
     EVENT_PUBLIC_IP_CHANGED,
     EVENT_DRILL_COMPLETED,
+    EVENT_STATUS_STALE,
 ]
+
+# Why a cellular backup the gateway reports offline works all the same: the
+# gateway routes over it, or its device is registered, ready and within its
+# data limit
+STALE_CARRIED = "carried"
+STALE_DEVICE = "device"
 
 
 def normalize_mac(value: Any) -> str:
@@ -550,6 +558,42 @@ class NetworkState:
             if route.networks is None or network.id in route.networks
         ]
         return targets or None
+
+
+def stale_uplinks(state: NetworkState) -> dict[str, str]:
+    """Return the cellular backups the gateway reports offline although they work, with the evidence.
+
+    The console keeps a cellular backup offline after its data limit was
+    reached, also once the limit was raised; only a restart of the console
+    clears that. Evidence is the gateway routing over the backup, or else its
+    device: registered in the mobile network, ready, no SIM problem, and below
+    the data limit, which the console counts by calendar month. A device at
+    its limit is offline for good reason. Both hold for a moment also when an
+    uplink really fails, so the caller wants them to last.
+
+    A wired uplink is left out: its status and the active uplink change a few
+    seconds apart in every outage, and its port tells whether it is down.
+    """
+    found: dict[str, str] = {}
+    for key, uplink in state.uplinks.items():
+        if uplink.online is not False or uplink.port is not None:
+            continue
+        if key == state.active:
+            found[key] = STALE_CARRIED
+        elif any(_device_works(lte) for lte in (state.lte or {}).values()):
+            found[key] = STALE_DEVICE
+    return found
+
+
+def _device_works(lte: LteBackup) -> bool:
+    """Return whether the LTE device can carry traffic, as far as it tells."""
+    if lte.connected is not True or str(lte.state or "").lower() != "ready":
+        return False
+    if lte.sim_problem is True:
+        return False
+    if not lte.limit_enabled or not lte.hard_limit:
+        return True
+    return lte.usage_bytes is not None and lte.usage_bytes < lte.hard_limit
 
 
 @dataclass(frozen=True, slots=True)

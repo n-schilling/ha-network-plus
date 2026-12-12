@@ -91,7 +91,12 @@
   "entity": {
     "binary_sensor": {
       "uplink_online": {
-        "name": "{uplink}"
+        "name": "{uplink}",
+        "state_attributes": {
+          "status_stale": {
+            "name": "Status hängt"
+          }
+        }
       },
       "backup_active": {
         "name": "Backup-Leitung aktiv"
@@ -131,7 +136,8 @@
               "uplink_down": "Leitung ausgefallen",
               "uplink_up": "Leitung wieder da",
               "public_ip_changed": "Öffentliche Adresse geändert",
-              "drill_completed": "Backup-Übung abgeschlossen"
+              "drill_completed": "Backup-Übung abgeschlossen",
+              "status_stale": "Leitungsstatus hängt"
             }
           }
         }
@@ -264,6 +270,10 @@
     "admin_not_allowed": {
       "title": "{title}: Admin-Benutzer kann nicht schreiben",
       "description": "Der Admin-Benutzer der Admin-Funktionen funktioniert nicht: {reason}. Der Schalter „Backup-Leitung erzwingen“ und die Speedtest-Tasten werden fehlschlagen. Gib dem Benutzer in UniFi OS die Admin-Rolle für die Network-Anwendung, oder ändere die Zugangsdaten über „Neu konfigurieren“. Der Hinweis verschwindet, sobald eine Prüfung gelingt."
+    },
+    "uplink_status_stale": {
+      "title": "{title}: Status von {name} hängt",
+      "description": "Die Konsole meldet {name} als getrennt, obwohl die Leitung funktioniert: Das Gateway hat Verkehr darüber geleitet, oder das Backup-Gerät ist verbunden, bereit und unter seinem Datenlimit. Das passiert, nachdem das Datenlimit einer Mobilfunk-Reserve erreicht war, auch wenn es danach erhöht wurde. Ein Neustart der Konsole in UniFi OS behebt das; bis dahin bleibt der Sensor von {name} aus. Der Hinweis verschwindet, sobald die Konsole die Leitung wieder als verbunden meldet."
     }
   }
 }

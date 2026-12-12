@@ -1717,6 +1717,66 @@ async def check_page(browser: Browser, instance: Instance, api: Api, shots: Path
         card_through_a_failover,
     )
 
+    async def stuck_backup_status() -> None:
+        # The gateway routes over the cellular backup and reports it offline: after two
+        # minutes the page and the card say the status is stuck and a restart helps
+        console = instance.consoles[0]
+        card_page = await _open(browser, instance, USER)
+
+        async def poll() -> None:
+            await api.post(
+                instance.token,
+                "/api/services/homeassistant/update_entity",
+                {"entity_id": "sensor.gateway_active_uplink"},
+            )
+
+        async def issue() -> bool:
+            reply = await api.ws(instance.token, {"type": "repairs/list_issues"})
+            return any(
+                i["domain"] == "network_plus" and i["translation_key"] == "uplink_status_stale"
+                for i in reply["result"]["issues"]
+            )
+
+        try:
+            console.lte_stuck = True
+            console.cable = False
+            console.switch()
+
+            async def raised() -> bool:
+                await poll()
+                return await issue()
+
+            await _until(raised, "the repair issue of the stuck status", 200)
+            cards = await card_at(card_page, "large")
+            card = cards.nth(0)
+            backup = card.locator(".row", has_text="Mobile backup").locator(".value")
+            await backup.wait_for(timeout=15000)
+            value = (await backup.inner_text()).strip()
+            expect(value == "Works \u2013 restart the router", f"the backup in the card: {value!r}")
+            expect("warning" in str(await backup.get_attribute("class")), "no colour")
+            await _goto(page, instance, "uplinks/status")
+            text = await _text(page)
+            expect("Status stuck" in text, "no badge on Uplinks: Status")
+            expect("A restart of the console clears that." in text, "no hint on Uplinks: Status")
+            await _goto(page, instance, "uplinks/history")
+            expect("Status of LTE Failover WAN stuck" in await _text(page), "not in the history")
+        finally:
+            console.lte_stuck = False
+            console.cable = True
+            console.switch()
+
+            async def cleared() -> bool:
+                await poll()
+                return not await issue()
+
+            await _until(cleared, "the issue gone with the status back", 90)
+            await card_page.context.close()
+
+    await checks.run(
+        "a cellular backup the console reports offline although it works: hint, card, issue",
+        stuck_backup_status,
+    )
+
     async def admin_only() -> None:
         token = await api.login(*USER)
         for command in ("network_plus/overview", "network_plus/about"):

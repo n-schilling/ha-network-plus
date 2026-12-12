@@ -127,7 +127,15 @@ UNREACHABLE_POLLS: Final = 15
 # console in maintenance or a session edge case rejects a login once in a while
 AUTH_FAILURES_FOR_REAUTH: Final = 3
 
+# How long a cellular backup the gateway reports offline must look working
+# before the integration calls the gateway's status stuck: by its device
+# alone, or while the gateway routes over it. The status and the active
+# uplink change a few seconds apart when a backup really fails.
+STALE_STATUS_DELAY: Final = timedelta(minutes=30)
+STALE_CARRIED_DELAY: Final = timedelta(minutes=2)
+
 # Repair issues
 ISSUE_UNREACHABLE: Final = "console_unreachable"
 ISSUE_LTE_LIMIT: Final = "lte_limit_disabled"
 ISSUE_ADMIN: Final = "admin_not_allowed"
+ISSUE_STATUS_STALE: Final = "uplink_status_stale"

@@ -86,6 +86,11 @@ class UplinkOnlineSensor(UplinkEntity, BinarySensorEntity):
         uplink = self.uplink
         return uplink.online if uplink else None
 
+    @property
+    def extra_state_attributes(self) -> dict[str, bool]:
+        """Return whether the gateway's offline status is stuck although the uplink works."""
+        return {"status_stale": self.uplink_key in self.coordinator.stale}
+
 
 class BackupActiveSensor(NetworkPlusEntity, BinarySensorEntity):
     """On while the traffic runs over another uplink than the preferred one.

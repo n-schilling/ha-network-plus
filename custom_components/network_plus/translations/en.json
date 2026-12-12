@@ -91,7 +91,12 @@
   "entity": {
     "binary_sensor": {
       "uplink_online": {
-        "name": "{uplink}"
+        "name": "{uplink}",
+        "state_attributes": {
+          "status_stale": {
+            "name": "Status stuck"
+          }
+        }
       },
       "backup_active": {
         "name": "Backup uplink active"
@@ -131,7 +136,8 @@
               "uplink_down": "Uplink down",
               "uplink_up": "Uplink up",
               "public_ip_changed": "Public address changed",
-              "drill_completed": "Backup drill completed"
+              "drill_completed": "Backup drill completed",
+              "status_stale": "Uplink status stuck"
             }
           }
         }
@@ -264,6 +270,10 @@
     "admin_not_allowed": {
       "title": "{title}: admin user cannot write",
       "description": "The admin user of the admin features does not work: {reason}. The switch \"Enforce backup uplink\" and the speed test buttons will fail. Give the user the admin role for the Network application in UniFi OS, or change the credentials with Reconfigure. This issue goes away once a check succeeds."
+    },
+    "uplink_status_stale": {
+      "title": "{title}: status of {name} stuck",
+      "description": "The console reports {name} as offline although it works: the gateway routed traffic over it, or the backup device is connected, ready and within its data limit. The console does this after the data limit of a cellular backup was reached, also once the limit was raised. Restart the console in UniFi OS to clear it; until then the sensor of {name} stays off. This issue goes away once the console reports the uplink online again."
     }
   }
 }

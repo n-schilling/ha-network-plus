@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
+
+from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -20,11 +23,14 @@ from custom_components.network_plus.const import (
     DOMAIN,
     ISSUE_ADMIN,
     ISSUE_LTE_LIMIT,
+    ISSUE_STATUS_STALE,
     ISSUE_UNREACHABLE,
+    STALE_CARRIED_DELAY,
+    STALE_STATUS_DELAY,
     UNREACHABLE_POLLS,
 )
 
-from .conftest import LTE_MAC, FakeConsole, lte_device
+from .conftest import LTE_MAC, FakeConsole, gateway, lte_device
 
 
 def _issue(hass: HomeAssistant, entry: MockConfigEntry, key: str) -> ir.IssueEntry | None:
@@ -157,3 +163,101 @@ async def test_issues_go_with_the_entry(
     await hass.config_entries.async_remove(setup_entry.entry_id)
     await hass.async_block_till_done()
     assert [i for d, i in registry.issues if d == DOMAIN] == ["other_console"]
+
+
+STALE = f"{ISSUE_STATUS_STALE}_wan_lte_failover"
+LTE = "binary_sensor.gateway_lte"
+EVENT = "event.gateway_internet"
+
+
+def _stale_attribute(hass: HomeAssistant) -> bool:
+    state = hass.states.get(LTE)
+    assert state is not None
+    return bool(state.attributes["status_stale"])
+
+
+async def test_stale_status_by_device_after_delay(
+    hass: HomeAssistant,
+    setup_entry: MockConfigEntry,
+    console: FakeConsole,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A backup reported offline whose device works is stuck after the delay, once."""
+    console.set_gateway(gateway(lte="offline"))
+    await _poll(hass, setup_entry)
+    assert _issue(hass, setup_entry, STALE) is None
+    assert hass.states.get(LTE).state == "off"  # type: ignore[union-attr]
+    assert not _stale_attribute(hass)
+    freezer.tick(STALE_STATUS_DELAY - timedelta(seconds=1))
+    await _poll(hass, setup_entry)
+    assert _issue(hass, setup_entry, STALE) is None
+    freezer.tick(timedelta(seconds=1))
+    await _poll(hass, setup_entry)
+    issue = _issue(hass, setup_entry, STALE)
+    assert issue is not None
+    assert issue.translation_key == ISSUE_STATUS_STALE
+    assert issue.translation_placeholders == {"title": "Gateway", "name": "LTE"}
+    # The sensor keeps what the console says, the attribute tells it is stuck
+    assert hass.states.get(LTE).state == "off"  # type: ignore[union-attr]
+    assert _stale_attribute(hass)
+    event = hass.states.get(EVENT)
+    assert event is not None
+    assert event.attributes["event_type"] == "status_stale"
+    assert (event.attributes["uplink"], event.attributes["uplink_name"]) == (
+        "WAN_LTE_FAILOVER",
+        "LTE",
+    )
+    assert event.attributes["evidence"] == "device"
+    fired = event.state
+    history = setup_entry.runtime_data.history
+    assert history.events[-1]["type"] == "status_stale"
+    assert history.events[-1]["evidence"] == "device"
+    # Still stuck: no second event
+    freezer.tick(timedelta(minutes=1))
+    await _poll(hass, setup_entry)
+    assert hass.states.get(EVENT).state == fired  # type: ignore[union-attr]
+    # The console reports it online again: the issue and the attribute go
+    console.set_gateway(gateway())
+    await _poll(hass, setup_entry)
+    assert _issue(hass, setup_entry, STALE) is None
+    assert not _stale_attribute(hass)
+
+
+async def test_stale_status_carried(
+    hass: HomeAssistant,
+    setup_entry: MockConfigEntry,
+    console: FakeConsole,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The gateway routing over a backup it reports offline for two minutes proves it."""
+    console.devices[2] = lte_device(connected="no")
+    console.set_gateway(gateway(wan="offline", lte="offline", active="WAN_LTE_FAILOVER"))
+    await _poll(hass, setup_entry)
+    assert _issue(hass, setup_entry, STALE) is None
+    freezer.tick(STALE_CARRIED_DELAY)
+    await _poll(hass, setup_entry)
+    assert _issue(hass, setup_entry, STALE) is not None
+    event = hass.states.get(EVENT)
+    assert event is not None
+    assert event.attributes["evidence"] == "carried"
+
+
+async def test_stale_status_ends_with_the_evidence(
+    hass: HomeAssistant,
+    setup_entry: MockConfigEntry,
+    console: FakeConsole,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A device that reaches its limit makes the offline status right again."""
+    console.set_gateway(gateway(lte="offline"))
+    await _poll(hass, setup_entry)
+    freezer.tick(STALE_STATUS_DELAY)
+    await _poll(hass, setup_entry)
+    assert _issue(hass, setup_entry, STALE) is not None
+    console.devices[2] = lte_device(rx=8_000_000_000)
+    await _poll(hass, setup_entry)
+    assert _issue(hass, setup_entry, STALE) is None
+    # The clock starts anew: working again, it takes the whole delay
+    console.devices[2] = lte_device()
+    await _poll(hass, setup_entry)
+    assert _issue(hass, setup_entry, STALE) is None

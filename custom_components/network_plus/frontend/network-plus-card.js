@@ -29,6 +29,7 @@
       drillMobile: "Test: running on mobile data",
       drillSecond: "Test: running on the second line",
       offline: "No internet",
+      stale: "Works – restart the router",
       since: "since {time}",
       active: "in use",
       without: "{names} without internet",
@@ -70,6 +71,7 @@
       drillMobile: "Test: läuft über Mobilfunk",
       drillSecond: "Test: läuft über Zweitanschluss",
       offline: "Kein Internet",
+      stale: "Funktioniert – Router neu starten",
       since: "seit {time}",
       active: "in Benutzung",
       without: "{names} ohne Internet",
@@ -458,8 +460,11 @@
         html += `<div class="label">${esc(t.uplinks)}</div>`;
         for (const item of data.uplinks) {
           const tag = item.key === data.active.state ? `<span class="tag">${esc(t.active)}</span>` : "";
-          // A connection that is down needs someone, unless it was switched off for a test
-          html += row(this._label(data, item), state(item.state), item.entity_id, tag, item.state.state === "off" && !data.enforced);
+          // A connection that is down needs someone, unless it was switched off for a test.
+          // One the gateway only reports down works, but the gateway wants a restart
+          const stale = item.state.attributes.status_stale === true;
+          html += row(this._label(data, item), stale ? t.stale : state(item.state), item.entity_id, tag,
+            stale || (item.state.state === "off" && !data.enforced));
         }
       }
       if (large && c.show_networks && data.networks.length) {

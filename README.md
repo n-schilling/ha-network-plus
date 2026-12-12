@@ -84,7 +84,7 @@ Entities are kept to what automations and dashboards need. The details (link spe
 
 A port that negotiated 1000 Mbit/s on a 2.5G line is a bad cable or a bad port, and nobody notices without looking. Set the speed each WAN port should negotiate in the integration's options (one field per WAN port the gateway reports, for example 2500); the problem sensor exists only for ports with a value. The page shows the negotiated speed of every port.
 
-Only uplinks the gateway monitors get entities; a configured but unused WAN port has none. An uplink is reported offline only when the gateway says so. If the console cannot be reached, the entities become unavailable instead.
+Only uplinks the gateway monitors get entities; a configured but unused WAN port has none. An uplink is reported offline only when the gateway says so. If the console cannot be reached, the entities become unavailable instead. A console can get stuck reporting its cellular backup offline although it works; the integration recognises that, says so on the page and in the card, and raises a [repair issue](#repair-issues) that recommends a restart of the console.
 
 `brief_failover` fires when the gateway switched to the backup and back between two states the integration saw, for example while Home Assistant restarted.
 
@@ -229,13 +229,14 @@ The console's websocket pushes the gateway's state about once a second; the inte
 
 ### Repair issues
 
-Three things need a hand and get a repair issue under Settings → Repairs; each goes away by itself once the cause is gone:
+Four things need a hand and get a repair issue under Settings → Repairs; each goes away by itself once the cause is gone:
 
 | Issue | When | Gone when |
 |---|---|---|
 | Console not reachable | 15 polls in a row failed (about 15 minutes; with server errors about 30, the first quarter of an hour keeps the last state); the entities are unavailable meanwhile | The next poll succeeds |
 | LTE data limit turned off | An LTE device has no data limit in UniFi Network, so "LTE data used" stays unknown; the switch still goes by the plan size, if the console reports one | The limit is turned on |
 | Admin user cannot write | At setup the admin user lacks the admin role or its login is rejected, or the console refused a write of the switch or a button | A later setup finds the user working |
+| Status of an uplink stuck | The console reports its cellular backup offline although it works: for 30 minutes the backup's device was registered, ready, without SIM problem and below its data limit, or for two minutes the gateway routed over the backup. The console does this after the data limit was reached, also once the limit was raised; a restart of the console clears it. The event `status_stale` fires once | The console reports the backup online again, or the evidence is gone (for example the device reached its limit) |
 
 ## Examples
 
@@ -498,12 +499,12 @@ Of the gateway:
 
 | Entity | What it shows |
 |---|---|
-| Binary sensor per uplink, named like the uplink in UniFi Network | Online or offline, as the gateway sees it |
+| Binary sensor per uplink, named like the uplink in UniFi Network | Online or offline, as the gateway sees it. The attribute `status_stale` is true while the gateway reports a cellular backup offline although it works (see [Repair issues](#repair-issues)); the state stays what the gateway says |
 | Binary sensor "Backup uplink active" | On while another uplink than the preferred one carries the traffic. The attribute `drill` is true while that is on purpose: from "Enforce backup uplink" switching the preferred uplink off until the gateway routes over it again, also while the uplink is on its way back (at most five minutes after the switch-back) |
 | Sensor "Active uplink" | `wan`, `wan2`, `wan_lte_failover`, …; the attribute `uplink_name` holds the name set in UniFi Network. The attributes `uplinks` (`key`, `name`, `entity_id` of the uplink's binary sensor, `preferred`, `cellular`) and `networks` (`name`, `entity_id` of the network's binary sensor) list what a dashboard would show; an `entity_id` is empty while that sensor is disabled or removed. Both are not recorded |
 | Sensor "Active uplink since" | When the active uplink took over: the last failover or return in the history, or a later switch to or from a cellular backup as the gateway reports it. Unknown while neither knows one. Unlike "last changed", it survives a restart of Home Assistant |
 | Sensor "Internet latency" | Latency on the uplink that carries the traffic, one series across failovers |
-| Event "Internet" | `failover`, `restored`, `brief_failover`, `uplink_down`, `uplink_up`, `public_ip_changed`, `drill_completed` |
+| Event "Internet" | `failover`, `restored`, `brief_failover`, `uplink_down`, `uplink_up`, `public_ip_changed`, `drill_completed`, `status_stale` |
 | Binary sensor "<network> Internet", per local network | On while the network reaches the internet over the uplink that carries it now, see [Internet per network](#internet-per-network); attribute `uplinks` |
 | Binary sensor "<uplink> link slower than expected" | Only with an expected link speed in the options: on while the port negotiated less than that, or half duplex. A link that is down is not slow; the sensor is unknown then |
 
@@ -529,7 +530,7 @@ Of an LTE backup device:
 
 | Event | Data |
 |---|---|
-| Event entity "Internet" | `failover`, `restored` (`from_uplink`, `to_uplink` and their names), `brief_failover` (`at`), `uplink_down`, `uplink_up` (`uplink`, `uplink_name`), `public_ip_changed` (`uplink`, `uplink_name`, `family`, `address`, `previous`; the last two not recorded), `drill_completed` (`started_at`, `failover_seconds`, `restore_seconds`, `data_used_bytes`) |
+| Event entity "Internet" | `failover`, `restored` (`from_uplink`, `to_uplink` and their names), `brief_failover` (`at`), `uplink_down`, `uplink_up` (`uplink`, `uplink_name`), `public_ip_changed` (`uplink`, `uplink_name`, `family`, `address`, `previous`; the last two not recorded), `drill_completed` (`started_at`, `failover_seconds`, `restore_seconds`, `data_used_bytes`), `status_stale` (`uplink`, `uplink_name`, `evidence`: `carried` or `device`) |
 | Bus event `network_plus_speedtest` | `download`, `upload` (Mbit/s), `ping` (ms), `last_run`, `uplink`, `uplink_name`, `gateway`, `entry_id` |
 | Bus event `network_plus_drill` | as `drill_completed`, with `gateway` and `entry_id` |
 

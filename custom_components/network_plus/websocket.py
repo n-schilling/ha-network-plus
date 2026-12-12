@@ -142,6 +142,7 @@ def _uplink(entry: NetworkConfigEntry, uplink: Uplink) -> dict[str, Any]:
         "name": uplink.name,
         "priority": uplink.priority,
         "online": uplink.online,
+        "status_stale": uplink.key in entry.runtime_data.coordinator.stale,
         "latency": uplink.latency,
         "availability": uplink.availability,
         "ipv4": uplink.ipv4,
