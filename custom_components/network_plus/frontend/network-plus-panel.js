@@ -33,7 +33,6 @@ if (!customElements.get("network-plus-panel")) {
     // The areas: mdi:wan, mdi:speedometer, mdi:remote-desktop, mdi:cog
     cog: "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z",
     // mdi:arrow-left, back to the list
-    back: "M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z",
     // mdi:content-save, the save button
     save: "M15,9H5V5H15M12,19A3,3 0 0,1 9,16A3,3 0 0,1 12,13A3,3 0 0,1 15,16A3,3 0 0,1 12,19M17,3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V7L17,3Z",
     wan: "M12,2A8,8 0 0,0 4,10C4,14.03 7,17.42 11,17.93V19H10A1,1 0 0,0 9,20H2V22H9A1,1 0 0,0 10,23H14A1,1 0 0,0 15,22H22V20H15A1,1 0 0,0 14,19H13V17.93C17,17.43 20,14.03 20,10A8,8 0 0,0 12,2M12,4C12,4 12.74,5.28 13.26,7H10.74C11.26,5.28 12,4 12,4M9.77,4.43C9.5,4.93 9.09,5.84 8.74,7H6.81C7.5,5.84 8.5,4.93 9.77,4.43M14.23,4.44C15.5,4.94 16.5,5.84 17.19,7H15.26C14.91,5.84 14.5,4.93 14.23,4.44M6.09,9H8.32C8.28,9.33 8.25,9.66 8.25,10C8.25,10.34 8.28,10.67 8.32,11H6.09C6.03,10.67 6,10.34 6,10C6,9.66 6.03,9.33 6.09,9M10.32,9H13.68C13.72,9.33 13.75,9.66 13.75,10C13.75,10.34 13.72,10.67 13.68,11H10.32C10.28,10.67 10.25,10.34 10.25,10C10.25,9.66 10.28,9.33 10.32,9M15.68,9H17.91C17.97,9.33 18,9.66 18,10C18,10.34 17.97,10.67 17.91,11H15.68C15.72,10.67 15.75,10.34 15.75,10C15.75,9.66 15.72,9.33 15.68,9M6.81,13H8.74C9.09,14.16 9.5,15.07 9.77,15.56C8.5,15.06 7.5,14.16 6.81,13M10.74,13H13.26C12.74,14.72 12,16 12,16C12,16 11.26,14.72 10.74,13M15.26,13H17.19C16.5,14.16 15.5,15.07 14.23,15.57C14.5,15.07 14.91,14.16 15.26,13Z",
@@ -173,7 +172,7 @@ if (!customElements.get("network-plus-panel")) {
       be_no_return: "The gateway is not back on {main} yet. It is switched on; check the uplinks.",
       be_cancelled: "The test was stopped (Home Assistant restarted or the console was reloaded).",
       be_error: "The test did not finish.", e_refused: "The test cannot start now.",
-      drillOpen: "Tap a drill for its steps.", drillBack: "All drills", drillKindTest: "speed test over the backup",
+      drillOpen: "Tap a drill for its steps.", drillKindTest: "speed test over the backup",
       drillKindSwitch: "switched by hand", drillNoSteps: "From before the steps were kept: only the durations are known.",
       drillMissing: "This drill is not in the kept history.",
     },
@@ -265,7 +264,7 @@ if (!customElements.get("network-plus-panel")) {
       be_no_return: "Das Gateway ist noch nicht zurück auf {main}. Sie ist eingeschaltet; bitte die Leitungen prüfen.",
       be_cancelled: "Der Test wurde angehalten (Home Assistant neu gestartet oder die Konsole neu geladen).",
       be_error: "Der Test ist nicht fertig geworden.", e_refused: "Der Test kann gerade nicht starten.",
-      drillOpen: "Eine Übung antippen für ihre Schritte.", drillBack: "Alle Übungen", drillKindTest: "Speedtest über das Backup",
+      drillOpen: "Eine Übung antippen für ihre Schritte.", drillKindTest: "Speedtest über das Backup",
       drillKindSwitch: "per Schalter", drillNoSteps: "Aus der Zeit, bevor die Schritte gespeichert wurden: nur die Dauern sind bekannt.",
       drillMissing: "Diese Übung ist nicht im aufbewahrten Verlauf.",
     },
@@ -513,7 +512,8 @@ if (!customElements.get("network-plus-panel")) {
     // A card, its title with an (i) when it has something to explain; the title is HTML
     _card(title, body, help = "", cls = "") {
       const head = title ? `<h1 class="card-header">${title}${this._help(help)}</h1>` : "";
-      return `<ha-card${cls ? ` class="${cls}"` : ""}>${head}<div class="card-content${title ? "" : " top"}">${body}</div></ha-card>`;
+      const content = body ? `<div class="card-content${title ? "" : " top"}">${body}</div>` : "";
+      return `<ha-card${cls ? ` class="${cls}"` : ""}>${head}${content}</ha-card>`;
     }
 
     // One line of state, the why behind its (i)
@@ -555,7 +555,10 @@ if (!customElements.get("network-plus-panel")) {
         if (act === "backup-ask") { this._backupAsk = true; this._backupNote = null; this._render(); }
         if (act === "backup-cancel") { this._backupAsk = false; this._render(); }
         if (act === "backup-start") this._startBackupTest();
-        if (act === "drill-back") navigate(this._path("tests", "drills"));
+        // The tab of the page open again: from a drill's steps back to every drill
+        if (this._detail && e.target.closest?.("ha-tab-group-tab")?.getAttribute("panel") === this._tab) {
+          navigate(this._path("tests", this._tab));
+        }
         const row = e.target.closest?.("tr[data-drill]");
         if (row) this._openDrill(row.dataset.drill);
       });
@@ -1187,7 +1190,7 @@ if (!customElements.get("network-plus-panel")) {
         body += `<ha-button data-act="backup-ask">${esc(this._t("backupStart"))}</ha-button>`;
       }
       let html = this._card(esc(this._t("backupTitle")), body, this._t("backupHelp", names));
-      if (!t) return html + this._card(esc(this._t("backupSteps")), `<div class="muted">${esc(this._t("backupNone"))}</div>`, "", "list");
+      if (!t) return html + this._card(esc(this._t("backupSteps")), `<div class="muted">${esc(this._t("backupNone"))}</div>`);
       return html + this._testView(t, names, { running });
     }
 
@@ -1248,13 +1251,12 @@ if (!customElements.get("network-plus-panel")) {
     _drillDetail(c, at) {
       const names = this._backupNames(c);
       const t = c.history.drills.find((d) => d.at === at);
-      const back = `<ha-button appearance="plain" data-act="drill-back"><ha-svg-icon slot="start" path="${MDI.back}"></ha-svg-icon>${esc(this._t("drillBack"))}</ha-button>`;
-      if (!t) return back + this._alert("warning", this._t("drillMissing"));
+      if (!t) return this._alert("warning", this._t("drillMissing"));
       // A drill from before the steps were kept has its durations only
       const kept = "back_at" in t;
       const kind = t.speedtest ? this._t("drillKindTest") : this._t("drillKindSwitch");
       const head = this._card(`<span>${esc(this._when(at))}</span> <span class="muted head-note">${esc(kind)}</span>`,
-        back + (kept ? "" : `<div class="muted">${esc(this._t("drillNoSteps"))}</div>`));
+        kept ? "" : `<div class="muted">${esc(this._t("drillNoSteps"))}</div>`);
       // A drill in the history has come back: every step happened, also where no time was kept
       return head + this._testView(t, names, { complete: !t.error });
     }

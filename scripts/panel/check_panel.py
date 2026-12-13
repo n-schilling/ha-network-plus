@@ -1193,10 +1193,10 @@ async def check_page(
         expect(marks == ["Started"] + ["Online"] * 4, f"steps {marks}")
         if shots is not None:
             await page.screenshot(path=str(shots / "drill-detail.png"))
-        # A reload keeps the drill, back leads to the list
+        # A reload keeps the drill, its tab leads back to the list
         await page.reload()
         await page.locator(f"{PANEL} .item").first.wait_for()
-        await page.locator(f"{PANEL} ha-button[data-act=drill-back]").click()
+        await page.locator(f"{PANEL} ha-tab-group-tab[panel=drills]").click()
         await page.wait_for_url("**/network-plus/tests/drills")
         await page.locator(f"{PANEL} tr[data-drill]").first.wait_for()
         # A drill from before the steps were kept: its durations, every step done

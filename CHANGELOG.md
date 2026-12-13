@@ -4,6 +4,14 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- **Tests › Drills**: a drill's steps no longer carry an "All drills" button; the tab **Drills** leads back to the list.
+
+### Fixed
+
+- **Tests › Backup test**: the line "No test since Home Assistant started" is indented like the text of every other card.
+
 ## [0.20.0] - 2026-12-13
 
 ### Added
