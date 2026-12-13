@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-13
+
 ### Changed
 
 - **Tests › Drills**: a drill's steps no longer carry an "All drills" button; the tab **Drills** leads back to the list.
