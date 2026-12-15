@@ -409,7 +409,12 @@ do not share them, and `async_remove_entry` drops them with the entry.
   it leaves the active uplink unknown rather than reporting a false failover.
 - **LTE usage** is the console's monthly counter, reported with state class
   `total_increasing`: the statistics take the console's monthly drop as the
-  reset, whatever its time zone.
+  reset, whatever its time zone. The console sometimes sends the LTE device's
+  object several times within a second, one of them with counters a few
+  kilobytes behind the one before (seen on failovers). Within a calendar
+  month (billing period for the period's value) a drop of at most 1 % of the
+  value, at least 1 MiB, therefore keeps the last value (`model.hold_lte_counters`);
+  a larger drop or a new month is taken as the console reports it.
 - **Billing day** (option, 2 to 28): the period's usage is the console's
   counter minus the reported days of the month before the billing day, or,
   before the billing day, the counter plus the previous month's total minus
@@ -421,8 +426,8 @@ do not share them, and `async_remove_entry` drops them with the entry.
   hour of the 1st a counter that is still at least last month's total has not
   been reset yet and is not added twice. The sensor then has state class
   `total` with the period's start (midnight in the console's time zone) as
-  `last_reset`, so a value that drops a little within the period (a report
-  rolled up late) is a correction, not a reset. Reports of an earlier day give
+  `last_reset`; a value that drops a little within the period keeps its last
+  value, as above. Reports of an earlier day give
   unknown, not a guess. The console's own limits still reset on the 1st, so
   the switch refuses by the higher of the two shares. The share of the data plan is
   unknown while the limit is turned off in UniFi Network, even if the console

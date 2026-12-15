@@ -749,6 +749,23 @@ async def test_poll_overlapped_by_push_keeps_the_push(
     assert _state(hass, LTE_PERCENT) == "0.01875"  # the LTE device stays known
 
 
+async def test_stale_lte_push_does_not_step_back(
+    hass: HomeAssistant, setup_entry: MockConfigEntry, console: FakeConsole
+) -> None:
+    """A pushed LTE object a little behind the last one keeps the monthly counter."""
+    coordinator = setup_entry.runtime_data.coordinator
+    # On a failover the console sends the device again, its counters a few kilobytes behind
+    await console.push(hass, sync(lte_device(rx=994_000, in_use=True), "device:update"))
+    assert coordinator.data.lte[LTE_MAC].in_use is True  # type: ignore[index]
+    assert _state(hass, LTE_USAGE) == "0.0015"
+    await console.push(hass, sync(lte_device(rx=2_000_000), "device:update"))
+    assert _state(hass, LTE_USAGE) == "0.0025"
+    # The console's reset at the start of a month is taken
+    console.devices[2] = lte_device(rx=100_000, tx=0)
+    await _poll(hass, setup_entry)
+    assert _state(hass, LTE_USAGE) == "0.0001"
+
+
 async def test_uplink_renamed_reloads_entry(
     hass: HomeAssistant, setup_entry: MockConfigEntry, console: FakeConsole
 ) -> None:

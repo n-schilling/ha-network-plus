@@ -82,6 +82,7 @@ from .model import (
     SWITCH_TOLERANCE,
     BackupTest,
     Drill,
+    HeldCounters,
     LteReports,
     NetworkState,
     Speedtest,
@@ -94,6 +95,7 @@ from .model import (
     detect_online_events,
     drill_progress,
     essentials,
+    hold_lte_counters,
     lte_usage,
     month_start,
     normalize_mac,
@@ -177,6 +179,9 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         self._configs: list[dict[str, Any]] = []
         self._gateway_raw: dict[str, Any] = {}
         self._lte_raws: dict[str, dict[str, Any]] = {}
+        # The highest LTE counters seen this month and billing period: the
+        # console now and then sends an object a little behind the one before
+        self._lte_held: dict[str, HeldCounters] = {}
         self._clients: list[dict[str, Any]] | None = None
         # The local networks and the traffic routes, as last read; None: not yet
         self._networks: list[dict[str, Any]] | None = None
@@ -867,7 +872,9 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
             self._routes,
             self._client_history,
         )
-        state = apply_billing(state, self._lte_reports, self._console_now(), self.lte_billing_day)
+        now = self._console_now()
+        state = apply_billing(state, self._lte_reports, now, self.lte_billing_day)
+        state, self._lte_held = hold_lte_counters(state, self._lte_held, now)
         return self._place_speedtest(state)
 
     @callback

@@ -233,8 +233,11 @@ class LteUsageSensor(LteEntity, SensorEntity):
 
     With another billing day the integration sums the period up from the
     console's reports and knows when it started: ``TOTAL`` with the period's
-    start as ``last_reset``. A value that drops a little within the period
-    (a report the console rolled up late) is then a correction, not a reset.
+    start as ``last_reset``.
+
+    Either way a value that drops a little within the month or period (an
+    object the console sent a little behind the one before) keeps the last
+    value; see ``model.hold_lte_counters``.
     """
 
     _attr_device_class = SensorDeviceClass.DATA_SIZE

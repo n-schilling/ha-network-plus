@@ -4,6 +4,12 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.20.2] - 2026-12-15
+
+### Fixed
+
+- **LTE data this month**: the sensor no longer steps back by a few kilobytes, and Home Assistant's warning "has state class total_increasing, but its state is not strictly increasing" is gone. On a failover the console sometimes sends the LTE device several times within a second, one of them with counters slightly behind; a drop of at most 1 % (at least 1 MiB) within the month keeps the last value. The console's monthly reset is taken as before. The same holds for the billing period's value with a billing day other than the 1st.
+
 ## [0.20.1] - 2026-12-13
 
 ### Changed

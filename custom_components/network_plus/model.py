@@ -508,6 +508,68 @@ def apply_billing(
     return replace(state, lte=lte)
 
 
+# A step back of an LTE counter up to this share of its value, or up to
+# COUNTER_SLACK_BYTES, is a stale reading and held; a larger one is a reset
+COUNTER_SLACK_SHARE = 0.01
+COUNTER_SLACK_BYTES = 1 << 20
+
+
+@dataclass(frozen=True, slots=True)
+class HeldCounters:
+    """The highest LTE counters seen in the current month and billing period."""
+
+    month: date
+    usage_bytes: int | None = None
+    period_start: datetime | None = None
+    period_bytes: int | None = None
+
+
+def _held(value: int | None, kept: int | None) -> int | None:
+    """Return ``value``, or ``kept`` when ``value`` is only a small step back from it."""
+    if value is None or kept is None or value >= kept:
+        return value
+    if kept - value <= max(kept * COUNTER_SLACK_SHARE, COUNTER_SLACK_BYTES):
+        return kept
+    return value
+
+
+def hold_lte_counters(
+    state: NetworkState, held: dict[str, HeldCounters], now: datetime
+) -> tuple[NetworkState, dict[str, HeldCounters]]:
+    """Return the state with LTE counters that do not step back, and what to hold next.
+
+    The console sends an LTE device's object several times within a second,
+    now and then one with counters a few kilobytes behind the one before
+    (seen on a failover). A counter that drops a little within the same
+    calendar month or billing period keeps its last value; a large drop is
+    the console's reset and is taken. ``now`` is in the console's zone.
+    """
+    if not state.lte:
+        return state, held
+    month = month_start(now.date())
+    lte: dict[str, LteBackup] = {}
+    kept: dict[str, HeldCounters] = {}
+    for mac, device in state.lte.items():
+        last = held.get(mac)
+        last_usage = last.usage_bytes if last and last.month == month else None
+        last_period = (
+            last.period_bytes
+            if last and device.period_start and last.period_start == device.period_start
+            else None
+        )
+        usage = _held(device.usage_bytes, last_usage)
+        period = _held(device.period_bytes, last_period)
+        lte[mac] = replace(device, usage_bytes=usage, period_bytes=period)
+        # An unknown value forgets nothing: the next known one is held against the last
+        kept[mac] = HeldCounters(
+            month=month,
+            usage_bytes=last_usage if usage is None else usage,
+            period_start=device.period_start,
+            period_bytes=last_period if period is None else period,
+        )
+    return replace(state, lte=lte), kept
+
+
 @dataclass(frozen=True, slots=True)
 class VpnClient:
     """A remote client: Teleport or VPN."""

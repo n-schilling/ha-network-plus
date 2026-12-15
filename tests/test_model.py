@@ -16,6 +16,7 @@ from custom_components.network_plus.model import (
     EVENT_UPLINK_DOWN,
     EVENT_UPLINK_UP,
     Drill,
+    HeldCounters,
     LteReports,
     UplinkEvent,
     VpnClient,
@@ -28,6 +29,7 @@ from custom_components.network_plus.model import (
     detect_online_events,
     drill_progress,
     essentials,
+    hold_lte_counters,
     lte_usage,
     normalize_mac,
     parse_clients,
@@ -1061,3 +1063,74 @@ def test_stale_uplinks(
 ) -> None:
     """An uplink reported offline counts as stuck only with evidence that it works."""
     assert stale_uplinks(parse_state(raw, wan_configs(), lte)) == expected
+
+
+def _counted(used: int, period: int | None = None, start: datetime | None = None) -> Any:
+    """Return a state whose LTE device counted ``used`` bytes this month."""
+    state = parse_state(gateway(), wan_configs(), [lte_device(rx=used, tx=0)])
+    device = replace(state.lte[LTE_MAC], period_bytes=period, period_start=start)  # type: ignore[index]
+    return replace(state, lte={LTE_MAC: device})
+
+
+HOLD_NOW = datetime(2026, 10, 18, 12, tzinfo=UTC)
+GB = 1_000_000_000
+
+
+def test_lte_counter_small_step_back_is_held() -> None:
+    """A reading a few kilobytes behind the last one keeps the last value."""
+    state, held = hold_lte_counters(_counted(12 * GB), {}, HOLD_NOW)
+    assert held[LTE_MAC] == HeldCounters(month=date(2026, 10, 1), usage_bytes=12 * GB)
+    state, held = hold_lte_counters(_counted(12 * GB - 4_000), held, HOLD_NOW)
+    assert state.lte[LTE_MAC].usage_bytes == 12 * GB  # type: ignore[index]
+    # Up to 1 % of the value, at least 1 MiB, is a stale reading
+    state, held = hold_lte_counters(_counted(12 * GB - 120_000_000), held, HOLD_NOW)
+    assert state.lte[LTE_MAC].usage_bytes == 12 * GB  # type: ignore[index]
+    state, held = hold_lte_counters(_counted(1_048_576), {}, HOLD_NOW)
+    state, held = hold_lte_counters(_counted(0), held, HOLD_NOW)
+    assert state.lte[LTE_MAC].usage_bytes == 1_048_576  # type: ignore[index]
+    # Growing again is taken as it is
+    state, held = hold_lte_counters(_counted(12 * GB + 1), held, HOLD_NOW)
+    assert state.lte[LTE_MAC].usage_bytes == 12 * GB + 1  # type: ignore[index]
+
+
+def test_lte_counter_reset_is_taken() -> None:
+    """A large drop is the console's reset, also before the new month in its zone."""
+    _, held = hold_lte_counters(_counted(12 * GB), {}, HOLD_NOW)
+    state, held = hold_lte_counters(_counted(2_000_000), held, HOLD_NOW)
+    assert state.lte[LTE_MAC].usage_bytes == 2_000_000  # type: ignore[index]
+    # In a new month a small step back is taken too: the console counts afresh
+    _, held = hold_lte_counters(_counted(50_000), {}, HOLD_NOW)
+    state, held = hold_lte_counters(_counted(40_000), held, HOLD_NOW + timedelta(days=14))
+    assert state.lte[LTE_MAC].usage_bytes == 40_000  # type: ignore[index]
+    assert held[LTE_MAC].month == date(2026, 11, 1)
+
+
+def test_lte_counter_unknown_keeps_the_held_value() -> None:
+    """An unknown counter stays unknown, and the next reading is held against the last."""
+    _, held = hold_lte_counters(_counted(12 * GB), {}, HOLD_NOW)
+    raw = lte_device()
+    del raw["rx_bytes"]
+    unknown = parse_state(gateway(), wan_configs(), [raw])
+    state, held = hold_lte_counters(unknown, held, HOLD_NOW)
+    assert state.lte[LTE_MAC].usage_bytes is None  # type: ignore[index]
+    state, held = hold_lte_counters(_counted(12 * GB - 4_000), held, HOLD_NOW)
+    assert state.lte[LTE_MAC].usage_bytes == 12 * GB  # type: ignore[index]
+    # Without any LTE device nothing changes
+    bare = parse_state(gateway(), wan_configs())
+    assert hold_lte_counters(bare, held, HOLD_NOW) == (bare, held)
+
+
+def test_lte_period_counter_is_held_within_its_period() -> None:
+    """With a billing day the period's bytes do not step back either, until a new period."""
+    start = datetime(2026, 10, 15, tzinfo=UTC)
+    _, held = hold_lte_counters(_counted(GB, 300_000_000, start), {}, HOLD_NOW)
+    state, held = hold_lte_counters(_counted(GB, 299_990_000, start), held, HOLD_NOW)
+    assert state.lte[LTE_MAC].period_bytes == 300_000_000  # type: ignore[index]
+    # Unknown while the reports are of an earlier day: the period's value is kept for later
+    state, held = hold_lte_counters(_counted(GB, None, start), held, HOLD_NOW)
+    assert state.lte[LTE_MAC].period_bytes is None  # type: ignore[index]
+    assert held[LTE_MAC].period_bytes == 300_000_000
+    # A new period starts from what the console reports
+    later = datetime(2026, 11, 15, tzinfo=UTC)
+    state, held = hold_lte_counters(_counted(GB, 299_990_000, later), held, HOLD_NOW)
+    assert state.lte[LTE_MAC].period_bytes == 299_990_000  # type: ignore[index]
