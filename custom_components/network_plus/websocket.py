@@ -28,6 +28,9 @@ from homeassistant.util.hass_dict import HassKey
 
 from .const import (
     CONF_HISTORY_DAYS,
+    CONF_LTE_REMAINING_ENTITY,
+    CONF_LTE_TOTAL_ENTITY,
+    CONF_LTE_USAGE_ENTITY,
     DOMAIN,
     ENTITY_SETTINGS,
     EXPECTED_SPEED_OPTIONS,
@@ -349,6 +352,16 @@ def websocket_save_settings(
         else:
             connection.send_error(msg["id"], "invalid_format", f"{key}: {minimum} to {maximum}")
             return
+    # The usage comes from one entity: the usage, or the remaining data beside the size
+    if options.get(CONF_LTE_REMAINING_ENTITY) and (
+        options.get(CONF_LTE_USAGE_ENTITY) or not options.get(CONF_LTE_TOTAL_ENTITY)
+    ):
+        connection.send_error(
+            msg["id"],
+            "invalid_format",
+            f"{CONF_LTE_REMAINING_ENTITY}: with {CONF_LTE_TOTAL_ENTITY}, not with {CONF_LTE_USAGE_ENTITY}",
+        )
+        return
     if options != entry.options:
         reload = any(
             options.get(key) != entry.options.get(key) for key in (*speeds, *ENTITY_SETTINGS)

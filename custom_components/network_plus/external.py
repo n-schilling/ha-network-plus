@@ -22,6 +22,7 @@ from homeassistant.core import HomeAssistant, State
 from homeassistant.util.unit_conversion import InformationConverter
 
 from .model import (
+    EXTERNAL_NO_TOTAL,
     EXTERNAL_NOT_A_NUMBER,
     EXTERNAL_NOT_FOUND,
     EXTERNAL_OLD_PERIOD,
@@ -55,6 +56,30 @@ def read_external(
         reported_at=reported_at,
         problem=problem,
     )
+
+
+def read_remaining(
+    hass: HomeAssistant,
+    remaining_entity: str,
+    total_entity: str,
+    max_age: timedelta,
+    period_start: datetime,
+    now: datetime,
+) -> ExternalUsage:
+    """Return the usage as the plan's size minus the data remaining, both read from entities.
+
+    Both must be usable; the time is the remaining data's. Remaining data
+    above the size (a pass the size does not show yet) counts as nothing used.
+    """
+    remaining, reported_at, problem = _read(
+        hass.states.get(remaining_entity), max_age, period_start, now
+    )
+    if remaining is None:
+        return ExternalUsage(remaining_entity, None, None, reported_at, problem)
+    total, _, _ = _read(hass.states.get(total_entity), max_age, period_start, now)
+    if not total:
+        return ExternalUsage(remaining_entity, None, None, reported_at, EXTERNAL_NO_TOTAL)
+    return ExternalUsage(remaining_entity, max(total - remaining, 0), total, reported_at)
 
 
 def _read(

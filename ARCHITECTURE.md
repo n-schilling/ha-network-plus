@@ -432,8 +432,10 @@ do not share them, and `async_remove_entry` drops them with the entry.
   the switch refuses by the higher of the two shares. The share of the data plan is
   unknown while the limit is turned off in UniFi Network, even if the console
   keeps the old limit value.
-- **Usage from another entity** (`external.py`, settings `lte_usage_entity`,
-  `lte_total_entity`, `lte_external_max_hours`): read from Home Assistant's
+- **Usage from another entity** (`external.py`, settings `lte_usage_entity`
+  or `lte_remaining_entity`, `lte_total_entity`, `lte_external_max_hours`;
+  with the remaining data the usage is size minus remaining, and the save
+  refuses it without the size or beside the usage): read from Home Assistant's
   state machine on every build of the state, after the console's counters are
   held (the provider's value may step back on purpose), and rebuilt on each
   state change of the entities. Freshness goes by `last_reported`, so a

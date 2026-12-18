@@ -138,13 +138,14 @@ EXTERNAL_UNIT = "unit"
 EXTERNAL_STALE = "stale"
 EXTERNAL_OLD_PERIOD = "old_period"
 EXTERNAL_SEVERAL_DEVICES = "several_devices"
+EXTERNAL_NO_TOTAL = "no_total"  # beside the remaining data the plan's size is not usable
 
 
 @dataclass(frozen=True, slots=True)
 class ExternalUsage:
     """The data plan's usage as another entity reports it, for example read from the provider."""
 
-    entity_id: str
+    entity_id: str  # the entity with the usage, or with the data remaining
     used: int | None  # bytes this billing period; None while not usable
     total: int | None = None  # bytes; the plan's size, if an entity for it reports one
     reported_at: datetime | None = None  # when the entity last reported its value

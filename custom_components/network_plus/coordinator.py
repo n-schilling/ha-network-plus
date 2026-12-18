@@ -46,6 +46,7 @@ from .const import (
     CONF_LTE_BILLING_DAY,
     CONF_LTE_EXTERNAL_MAX_HOURS,
     CONF_LTE_LIMIT_PERCENT,
+    CONF_LTE_REMAINING_ENTITY,
     CONF_LTE_TOTAL_ENTITY,
     CONF_LTE_USAGE_ENTITY,
     CONF_SPEEDTEST_UPLINK,
@@ -73,7 +74,7 @@ from .const import (
     WAN_TYPE_DISABLED,
     setting,
 )
-from .external import read_external
+from .external import read_external, read_remaining
 from .model import (
     BACKUP_TEST_CANCELLED,
     BACKUP_TEST_ERROR,
@@ -427,21 +428,20 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
     @property
     def lte_external(self) -> bool:
         """Return whether another entity is set to report the LTE data plan's usage."""
-        return bool(self.config_entry.options.get(CONF_LTE_USAGE_ENTITY))
+        options = self.config_entry.options
+        return bool(options.get(CONF_LTE_USAGE_ENTITY) or options.get(CONF_LTE_REMAINING_ENTITY))
 
     def _external_usage(self, now: datetime) -> ExternalUsage | None:
         """Return the usage the other entity reports; None without one."""
         options = self.config_entry.options
-        if not (entity := options.get(CONF_LTE_USAGE_ENTITY)):
-            return None
-        return read_external(
-            self.hass,
-            str(entity),
-            options.get(CONF_LTE_TOTAL_ENTITY) or None,
-            timedelta(hours=setting(options, CONF_LTE_EXTERNAL_MAX_HOURS)),
-            self._period_start(now),
-            dt_util.utcnow(),
-        )
+        total = options.get(CONF_LTE_TOTAL_ENTITY) or None
+        max_age = timedelta(hours=setting(options, CONF_LTE_EXTERNAL_MAX_HOURS))
+        start, utcnow = self._period_start(now), dt_util.utcnow()
+        if entity := options.get(CONF_LTE_USAGE_ENTITY):
+            return read_external(self.hass, str(entity), total, max_age, start, utcnow)
+        if (entity := options.get(CONF_LTE_REMAINING_ENTITY)) and total:
+            return read_remaining(self.hass, str(entity), str(total), max_age, start, utcnow)
+        return None
 
     @callback
     def track_external(self) -> CALLBACK_TYPE:

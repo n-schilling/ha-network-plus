@@ -56,16 +56,19 @@ DEFAULT_LTE_BILLING_DAY: Final = 1
 LTE_REPORTS_MAX_AGE: Final = timedelta(hours=1)
 
 # Settings: another entity that reports the data plan's usage (for example
-# read from the provider), and optionally one with the plan's size. The
-# provider counts every device on the plan, the console only its own
-# traffic. The usage is taken while it is a number with a data size unit,
-# reported within the hours of the third setting and in the current billing
-# period; otherwise the console's counter stands in.
+# read from the provider), or one with the data remaining, and one with the
+# plan's size (optional beside the usage, needed beside the remaining data:
+# used = size - remaining). The provider counts every device on the plan,
+# the console only its own traffic. The usage is taken while the values are
+# numbers with a data size unit, reported within the hours of the last
+# setting and in the current billing period; otherwise the console's counter
+# stands in.
 CONF_LTE_USAGE_ENTITY: Final = "lte_usage_entity"
+CONF_LTE_REMAINING_ENTITY: Final = "lte_remaining_entity"
 CONF_LTE_TOTAL_ENTITY: Final = "lte_total_entity"
 CONF_LTE_EXTERNAL_MAX_HOURS: Final = "lte_external_max_hours"
 DEFAULT_LTE_EXTERNAL_MAX_HOURS: Final = 25
-ENTITY_SETTINGS: Final = (CONF_LTE_USAGE_ENTITY, CONF_LTE_TOTAL_ENTITY)
+ENTITY_SETTINGS: Final = (CONF_LTE_USAGE_ENTITY, CONF_LTE_REMAINING_ENTITY, CONF_LTE_TOTAL_ENTITY)
 
 # The WAN type the console uses for an uplink that is switched off
 WAN_TYPE_DISABLED: Final = "disabled"

@@ -1069,9 +1069,9 @@ async def check_page(
     )
 
     async def external_usage() -> None:
-        """The LTE usage from another entity: its rows in Settings, the source on Status."""
+        """The LTE usage from the remaining data and the size: rows in Settings, source on Status."""
         gb = {"unit_of_measurement": "GB", "device_class": "data_size"}
-        for entity_id, value in (("sensor.plan_used", "2"), ("sensor.plan_total", "20")):
+        for entity_id, value in (("sensor.plan_remaining", "18"), ("sensor.plan_total", "20")):
             await api.post(
                 instance.token, f"/api/states/{entity_id}", {"state": value, "attributes": gb}
             )
@@ -1084,12 +1084,18 @@ async def check_page(
             """rows => rows.map((r) => r.querySelector('[slot=heading]').innerText.trim())"""
         )
         expect(
-            names[-3:] == ["Usage from entity", "Plan size from entity", "Valid for"],
+            names[-4:]
+            == [
+                "Usage from entity",
+                "Or remaining data from entity",
+                "Plan size from entity",
+                "Valid for",
+            ],
             f"rows {names}",
         )
-        # The two entity rows hold Home Assistant's entity picker, limited to data sizes
+        # The three entity rows hold Home Assistant's entity picker, limited to data sizes
         pickers = await rows.evaluate_all(
-            """rows => rows.slice(-3, -1).map((r) => {
+            """rows => rows.slice(-4, -1).map((r) => {
                 const form = r.querySelector("ha-form");
                 return form ? JSON.stringify(form.schema[0].selector) : null;
             })"""
@@ -1097,14 +1103,14 @@ async def check_page(
         wanted = json.dumps(
             {"entity": {"filter": {"domain": "sensor", "device_class": "data_size"}}}
         )
-        expect(pickers == [wanted.replace(" ", "")] * 2, f"entity pickers {pickers}")
+        expect(pickers == [wanted.replace(" ", "")] * 3, f"entity pickers {pickers}")
         saved = await api.ws(
             instance.token,
             {
                 "type": "network_plus/save_settings",
                 "entry_id": gateway_id,
                 "settings": {
-                    "lte_usage_entity": "sensor.plan_used",
+                    "lte_remaining_entity": "sensor.plan_remaining",
                     "lte_total_entity": "sensor.plan_total",
                 },
             },
@@ -1114,29 +1120,31 @@ async def check_page(
         await _goto(page, instance, "settings/backup")
         await rows.first.wait_for()
         values = await rows.evaluate_all(
-            """rows => rows.slice(-3, -1).map((r) => {
+            """rows => rows.slice(-4, -1).map((r) => {
                 const form = r.querySelector("ha-form");
-                return form && Object.values(form.data)[0];
+                return form && (Object.values(form.data)[0] ?? null);
             })"""
         )
-        expect(values == ["sensor.plan_used", "sensor.plan_total"], f"pickers show {values}")
+        expect(
+            values == [None, "sensor.plan_remaining", "sensor.plan_total"], f"pickers show {values}"
+        )
 
         async def source(part: str) -> bool:
             await _goto(page, instance, "uplinks/status")
             await page.locator(f"{PANEL} .bar").first.wait_for()
             return part in await _text(page)
 
-        await _until(lambda: source("sensor.plan_used · as of"), "the provider as the source")
+        await _until(lambda: source("sensor.plan_remaining · as of"), "the provider as the source")
         text = await _text(page)
         for part in ("Source", "Console counts", "2.00 GB / 20.00 GB (10.0 %)"):
             expect(part in text, f"{part!r} missing with the provider as source")
         await api.post(
             instance.token,
-            "/api/states/sensor.plan_used",
+            "/api/states/sensor.plan_remaining",
             {"state": "unavailable", "attributes": gb},
         )
         await _until(
-            lambda: source("UniFi console · sensor.plan_used: unavailable"),
+            lambda: source("UniFi console · sensor.plan_remaining: unavailable"),
             "the console as the source while the provider is unavailable",
         )
         expect("Console counts" not in await _text(page), "the console's count shown twice")
@@ -1148,14 +1156,14 @@ async def check_page(
             {
                 "type": "network_plus/save_settings",
                 "entry_id": gateway_id,
-                "settings": {"lte_usage_entity": None, "lte_total_entity": None},
+                "settings": {"lte_remaining_entity": None, "lte_total_entity": None},
             },
         )
         expect(cleared.get("success") is True, f"entities not removed: {cleared}")
         await _until(all_loaded, "the console loaded again after the entities were removed")
 
     await checks.run(
-        "Settings, Backup & LTE: usage from an entity, its source on Status, the console when unusable",
+        "Settings, Backup & LTE: usage from entities (remaining data and size), its source on Status, the console when unusable",
         external_usage,
     )
 

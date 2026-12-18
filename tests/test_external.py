@@ -20,11 +20,13 @@ from homeassistant.exceptions import ServiceValidationError
 from custom_components.network_plus.const import (
     CONF_AUTO_OFF_MINUTES,
     CONF_LTE_EXTERNAL_MAX_HOURS,
+    CONF_LTE_REMAINING_ENTITY,
     CONF_LTE_TOTAL_ENTITY,
     CONF_LTE_USAGE_ENTITY,
 )
-from custom_components.network_plus.external import read_external
+from custom_components.network_plus.external import read_external, read_remaining
 from custom_components.network_plus.model import (
+    EXTERNAL_NO_TOTAL,
     EXTERNAL_NOT_A_NUMBER,
     EXTERNAL_NOT_FOUND,
     EXTERNAL_OLD_PERIOD,
@@ -42,6 +44,7 @@ from custom_components.network_plus.model import (
 from .conftest import LTE_MAC, FakeConsole, lte_device
 
 USED = "sensor.plan_used"
+REMAINING = "sensor.plan_remaining"
 TOTAL = "sensor.plan_total"
 LTE_PERCENT = "sensor.lte_backup_lte_data_used"
 LTE_USAGE = "sensor.lte_backup_lte_data_this_month"
@@ -286,6 +289,7 @@ async def test_settings_take_the_entities(
     )
     assert response["result"]["entities"] == {
         CONF_LTE_USAGE_ENTITY: None,
+        CONF_LTE_REMAINING_ENTITY: None,
         CONF_LTE_TOTAL_ENTITY: None,
     }
     assert response["result"]["settings"][CONF_LTE_EXTERNAL_MAX_HOURS]["value"] == 25
@@ -479,3 +483,90 @@ def test_plan_shares() -> None:
         2_000_000_000,
         None,
     )
+
+
+# ---- The remaining data beside the plan's size ----
+
+
+async def test_usage_from_remaining_and_size(
+    hass: HomeAssistant,
+    console: FakeConsole,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """With the remaining data the usage is the size minus it; both must be usable."""
+    hass.states.async_set(REMAINING, "7.5", GB)
+    await _setup(
+        hass,
+        config_entry,
+        freezer,
+        {CONF_LTE_REMAINING_ENTITY: REMAINING, CONF_LTE_TOTAL_ENTITY: TOTAL},
+    )
+    assert _state(hass, LTE_USAGE) == "2.5"
+    assert _state(hass, LTE_PERCENT) == "25.0"
+    assert _state(hass, LTE_LIMIT) == "10.0"
+    usage = _attributes(hass, LTE_USAGE)
+    assert (usage["source"], usage["state_class"]) == (SOURCE_EXTERNAL, "total")
+    hass.states.async_set(TOTAL, STATE_UNAVAILABLE)
+    await hass.async_block_till_done()
+    usage = _attributes(hass, LTE_USAGE)
+    assert (usage["source"], usage["external_problem"]) == (SOURCE_UNIFI, EXTERNAL_NO_TOTAL)
+
+
+async def test_remaining_without_size_is_not_read(
+    hass: HomeAssistant,
+    console: FakeConsole,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Remaining data without a size (set outside the page) leaves the console's count."""
+    await _setup(hass, config_entry, freezer, {CONF_LTE_REMAINING_ENTITY: REMAINING})
+    usage = _attributes(hass, LTE_USAGE)
+    assert usage["source"] == SOURCE_UNIFI
+    assert usage["external_problem"] is None
+
+
+async def test_read_remaining(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    """The size minus the remaining data, never below nothing; the remaining data's problems."""
+    freezer.move_to(NOW)
+
+    def read() -> ExternalUsage:
+        return read_remaining(hass, REMAINING, TOTAL, DAY, PERIOD, NOW)
+
+    assert read() == ExternalUsage(REMAINING, None, None, None, EXTERNAL_NOT_FOUND)
+    hass.states.async_set(REMAINING, "7.5", GB)
+    assert read() == ExternalUsage(REMAINING, None, None, NOW, EXTERNAL_NO_TOTAL)
+    hass.states.async_set(TOTAL, "10", GB)
+    assert read() == ExternalUsage(REMAINING, 2_500_000_000, 10_000_000_000, NOW)
+    hass.states.async_set(REMAINING, "12", GB)
+    assert read().used == 0
+    hass.states.async_set(TOTAL, "0", GB)
+    assert read().problem == EXTERNAL_NO_TOTAL
+
+
+async def test_settings_remaining_needs_size_and_no_usage(
+    hass: HomeAssistant,
+    setup_admin_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """The remaining data needs the size and excludes the usage; refused otherwise."""
+    entry = setup_admin_entry
+    save = {"type": "network_plus/save_settings", "entry_id": entry.entry_id}
+    for settings in (
+        {CONF_LTE_REMAINING_ENTITY: REMAINING},
+        {
+            CONF_LTE_REMAINING_ENTITY: REMAINING,
+            CONF_LTE_TOTAL_ENTITY: TOTAL,
+            CONF_LTE_USAGE_ENTITY: USED,
+        },
+    ):
+        response = await _send(hass, hass_ws_client, {**save, "settings": settings})
+        assert response["error"]["code"] == "invalid_format"
+    assert CONF_LTE_REMAINING_ENTITY not in entry.options
+    response = await _send(
+        hass,
+        hass_ws_client,
+        {**save, "settings": {CONF_LTE_REMAINING_ENTITY: REMAINING, CONF_LTE_TOTAL_ENTITY: TOTAL}},
+    )
+    assert response["success"]
+    assert entry.runtime_data.coordinator.lte_external
