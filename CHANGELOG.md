@@ -4,6 +4,8 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-18
+
 ### Added
 
 - **LTE usage from another source.** Under **Settings › Backup & LTE** a sensor can be picked that reports the data plan's usage, for example read from the provider, and optionally one with the plan's size; or, instead of the usage, one with the data remaining beside one with the size (usage = size − remaining). The provider counts every device on the plan and data passes, the console only its own traffic. Any data size unit is converted. The value counts while it is a number, was reported within the hours set (*Valid for*, default 25) and in the current billing period; otherwise the console's counter counts as before. "LTE data this month", "LTE data used" and "LTE data limit" follow it and carry the attribute `source` (`external` or `unifi`); "LTE data this month" also `console_bytes`, `external_reported_at` and `external_problem`, and then has state class `total` with the period's start as `last_reset`. The page shows the source below the data used.
