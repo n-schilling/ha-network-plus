@@ -59,7 +59,7 @@ if (!customElements.get("network-plus-panel")) {
   // The page with the version line at its bottom: the first of Settings
   const VERSION_PAGE = "lines";
   // The settings of each page of the area Settings, in cards: card title, its (i), the settings
-  // (name, unit); the expected link speeds per WAN port join the card "ports"
+  // (name, unit, "entity" for an entity picker); the expected link speeds per WAN port join the card "ports"
   const SETTING_PAGES = {
     lines: [
       ["cardUnstable", "cardUnstableHelp", [["unstable_outages", ""], ["unstable_window_minutes", "min"], ["stable_after_minutes", "min"]]],
@@ -70,6 +70,7 @@ if (!customElements.get("network-plus-panel")) {
     backup: [
       ["cardDrill", "", [["auto_off_minutes", "min"], ["lte_limit_percent", "%"]]],
       ["cardPlan", "", [["lte_billing_day", ""]]],
+      ["cardExternal", "cardExternalHelp", [["lte_usage_entity", "", "entity"], ["lte_total_entity", "", "entity"], ["lte_external_max_hours", "h"]]],
     ],
     keep: [["cardKeep", "", [["history_days", "d"]]]],
   };
@@ -140,6 +141,10 @@ if (!customElements.get("network-plus-panel")) {
       cardLost: "Internet lost", cardConsole: "Console", ports: "Expected link speed",
       cardPortsHelp: "What each WAN port should negotiate. With a value, a binary sensor turns on while the port negotiated less or half duplex. Empty or 0: not checked.",
       cardDrill: "Enforce backup uplink", cardPlan: "LTE data plan", cardKeep: "History",
+      cardExternal: "Usage from another source", cardExternalHelp: "The console counts only its own traffic. If other devices share the plan, a sensor with the provider's value is more accurate. The guard of \"Enforce backup uplink\" takes the higher share of the two; whether the console holds the backup offline goes by its own counter.",
+      source: "Source", sourceExternal: "{e} · as of {t}", sourceUnifi: "UniFi console · {e}: {why}", consoleCounts: "Console counts",
+      ep_not_found: "not found", ep_unavailable: "unavailable", ep_not_a_number: "not a number", ep_unit: "no data size unit",
+      ep_stale: "too old ({t})", ep_old_period: "from the last period ({t})", ep_several_devices: "more than one LTE device",
       field_unstable_outages: "Outages until unstable",
       help_unstable_outages: "How many outages within the period make an uplink unstable. 0 switches the detection off. Default 3.",
       field_unstable_window_minutes: "within", help_unstable_window_minutes: "The period in which the outages count. Default 30 minutes.",
@@ -154,9 +159,15 @@ if (!customElements.get("network-plus-panel")) {
       field_auto_off_minutes: "Switch back after",
       help_auto_off_minutes: "Minutes after which the preferred uplink is switched on again by itself. In a test, about 60 MB per minute ran over LTE. Default 15.",
       field_lte_limit_percent: "Refuse from an LTE usage of",
-      help_lte_limit_percent: "Percent of the LTE data plan from which the switch refuses to switch on. Default 80.",
+      help_lte_limit_percent: "Percent of the LTE data plan from which the switch refuses to switch on. With an entity for the usage, the higher of its share and the console's counts. Default 80.",
       field_lte_billing_day: "Billing day",
       help_lte_billing_day: "Day of the month on which the mobile plan starts a new data period. 1: the console's monthly counter. Another day: the integration adds up the console's daily reports from that day on. The console's own warning and data limits still reset on the 1st. Default 1.",
+      field_lte_usage_entity: "Usage from entity",
+      help_lte_usage_entity: "A sensor with the data used this period, for example read from the provider. Its unit is converted. Empty: the console's counter.",
+      field_lte_total_entity: "Plan size from entity",
+      help_lte_total_entity: "Optional: a sensor with the plan's size, which a data pass raises. Empty: the data limit set in UniFi Network.",
+      field_lte_external_max_hours: "Valid for",
+      help_lte_external_max_hours: "Hours after its last report in which the entity's value counts. Older, unknown, or from before the current period: the console's counter counts. Default 25.",
       field_history_days: "Keep history", help_history_days: "How long switches, outages and speed tests stay on this page. Drills stay for good. Default 365 days.",
       field_speed: "{u}", help_speed: "In Mbit/s, for example 2500 for a 2.5G port. Empty or 0: not checked.",
       subBackupTest: "Backup test", backupTitle: "Speed test over the backup uplink",
@@ -232,6 +243,10 @@ if (!customElements.get("network-plus-panel")) {
       cardLost: "Internet weg", cardConsole: "Konsole", ports: "Erwartete Link-Geschwindigkeit",
       cardPortsHelp: "Was jeder WAN-Port aushandeln soll. Mit einem Wert schaltet ein Binärsensor ein, solange der Port weniger oder Halbduplex ausgehandelt hat. Leer oder 0: nicht geprüft.",
       cardDrill: "Backup-Leitung erzwingen", cardPlan: "LTE-Datenplan", cardKeep: "Verlauf",
+      cardExternal: "Verbrauch aus anderer Quelle", cardExternalHelp: "Die Konsole zählt nur ihren eigenen Verkehr. Teilen sich weitere Geräte den Tarif, ist ein Sensor mit dem Wert des Anbieters genauer. Die Sperre von „Backup-Leitung erzwingen“ nimmt den höheren Anteil von beiden; ob die Konsole das Backup offline hält, richtet sich nach ihrem eigenen Zähler.",
+      source: "Quelle", sourceExternal: "{e} · Stand {t}", sourceUnifi: "UniFi-Konsole · {e}: {why}", consoleCounts: "Konsole zählt",
+      ep_not_found: "nicht gefunden", ep_unavailable: "nicht verfügbar", ep_not_a_number: "keine Zahl", ep_unit: "keine Datengrößen-Einheit",
+      ep_stale: "zu alt ({t})", ep_old_period: "aus dem vorigen Zeitraum ({t})", ep_several_devices: "mehr als ein LTE-Gerät",
       field_unstable_outages: "Ausfälle bis instabil",
       help_unstable_outages: "Wie viele Ausfälle im Zeitraum eine Leitung instabil machen. 0 schaltet die Erkennung aus. Standard 3.",
       field_unstable_window_minutes: "im Zeitraum von", help_unstable_window_minutes: "Der Zeitraum, in dem die Ausfälle zählen. Standard 30 Minuten.",
@@ -246,9 +261,15 @@ if (!customElements.get("network-plus-panel")) {
       field_auto_off_minutes: "Zurückschalten nach",
       help_auto_off_minutes: "Minuten, nach denen die bevorzugte Leitung von selbst wieder eingeschaltet wird. Im Test liefen etwa 60 MB pro Minute über LTE. Standard 15.",
       field_lte_limit_percent: "Ablehnen ab LTE-Verbrauch",
-      help_lte_limit_percent: "Prozent des LTE-Datenplans, ab denen der Schalter das Einschalten ablehnt. Standard 80.",
+      help_lte_limit_percent: "Prozent des LTE-Datenplans, ab denen der Schalter das Einschalten ablehnt. Mit einer Entität für den Verbrauch zählt der höhere Anteil von ihr und der Konsole. Standard 80.",
       field_lte_billing_day: "Abrechnungstag",
       help_lte_billing_day: "Tag im Monat, an dem der Mobilfunktarif einen neuen Zeitraum beginnt. 1: der Monatszähler der Konsole. Ein anderer Tag: Die Integration addiert ab diesem Tag die Tagesberichte der Konsole. Die eigenen Warn- und Datengrenzen der Konsole beginnen weiter am 1. Standard 1.",
+      field_lte_usage_entity: "Verbrauch aus Entität",
+      help_lte_usage_entity: "Ein Sensor mit dem Verbrauch dieses Zeitraums, zum Beispiel vom Anbieter abgelesen. Seine Einheit wird umgerechnet. Leer: der Zähler der Konsole.",
+      field_lte_total_entity: "Datenvolumen aus Entität",
+      help_lte_total_entity: "Optional: ein Sensor mit dem gesamten Datenvolumen, das ein Datenpass erhöht. Leer: das in UniFi Network gesetzte Datenlimit.",
+      field_lte_external_max_hours: "Gültig für",
+      help_lte_external_max_hours: "Stunden nach der letzten Meldung, in denen der Wert der Entität zählt. Älter, unbekannt oder aus dem vorigen Zeitraum: Es zählt der Zähler der Konsole. Standard 25.",
       field_history_days: "Verlauf aufbewahren", help_history_days: "Wie lange Umschaltungen, Ausfälle und Speedtests auf dieser Seite bleiben. Übungen bleiben dauerhaft. Standard 365 Tage.",
       field_speed: "{u}", help_speed: "In Mbit/s, zum Beispiel 2500 für einen 2,5G-Port. Leer oder 0: nicht geprüft.",
       subBackupTest: "Backup-Test", backupTitle: "Speedtest über die Backup-Leitung",
@@ -798,12 +819,27 @@ if (!customElements.get("network-plus-panel")) {
         html += this._card(`<span>${esc(l.name)}</span><span class="badges">${badges}</span>`, this._kv([
           [this._t("used"), `${this._bytes(l.used_bytes)}${Number.isFinite(l.limit_bytes) ? ` / ${this._bytes(l.limit_bytes)} (${this._num(share, 1)} %)` : ""}${bar}`],
           l.period_start && [this._t("since"), esc(this._when(l.period_start))],
+          ...this._lteSource(l),
           [this._t("signal"), `${Number.isFinite(l.rssi) ? `RSSI ${this._num(l.rssi)} dBm` : "–"}${Number.isFinite(l.rsrp) ? ` · RSRP ${this._num(l.rsrp)} dBm` : ""}`],
           l.state && [this._t("state"), esc(l.state)],
           [this._t("model"), esc(l.model)],
         ]));
       }
       return html + `</div>`;
+    }
+
+    // With an entity set for the usage: where it comes from, and what the console counts meanwhile
+    _lteSource(l) {
+      const ext = l.external;
+      if (!ext) return [];
+      const at = ext.reported_at ? this._when(ext.reported_at) : "–";
+      const source = l.source === "external"
+        ? this._t("sourceExternal", { e: ext.entity_id, t: at })
+        : this._t("sourceUnifi", { e: ext.entity_id, why: this._t(`ep_${ext.problem}`, { t: at }) });
+      return [
+        [this._t("source"), esc(source)],
+        l.source === "external" && [this._t("consoleCounts"), this._bytes(l.console_bytes)],
+      ];
     }
 
     // Outages per uplink in the last day and week, in one pass over the history:
@@ -861,7 +897,8 @@ if (!customElements.get("network-plus-panel")) {
       for (const [title, help, fields] of SETTING_PAGES[this._tab] || []) {
         const rows = title === "ports"
           ? st.speeds.map((f) => this._row(f.key, this._t("field_speed", { u: f.name }), f.value, "Mbit/s", this._t("help_speed")))
-          : fields.map(([name, unit]) => this._row(name, this._t(`field_${name}`), st.settings[name]?.value, unit, this._t(`help_${name}`)));
+          : fields.map(([name, unit, kind]) => this._row(name, this._t(`field_${name}`),
+            kind === "entity" ? st.entities?.[name] : st.settings[name]?.value, unit, this._t(`help_${name}`), kind));
         if (!rows.length) continue;
         html += this._card(esc(this._t(title)), rows.join(""), help ? this._t(help) : "", "settings");
       }
@@ -870,28 +907,34 @@ if (!customElements.get("network-plus-panel")) {
 
     // A setting: Home Assistant's row with its name and (i), the field at the end
     // The slot carries what its field needs: name, saved value, unit and label
-    _row(name, label, value, unit, help) {
+    _row(name, label, value, unit, help, kind = "") {
       return `<ha-settings-row${this._narrow ? " narrow" : ""} wrap-heading>` +
         `<span slot="heading" class="heading">${esc(label)}${this._help(help)}</span>` +
-        `<div class="haform" data-form="${esc(name)}" data-v="${esc(String(value ?? ""))}" data-unit="${esc(unit)}" data-label="${esc(label)}"></div></ha-settings-row>`;
+        `<div class="haform${kind ? ` ${esc(kind)}` : ""}" data-form="${esc(name)}" data-kind="${esc(kind)}" data-v="${esc(String(value ?? ""))}" data-unit="${esc(unit)}" data-label="${esc(label)}"></div></ha-settings-row>`;
     }
 
     // The fields, Home Assistant's form with a text field in the number format, made
     // once the HTML is in the page; a change is kept until saved
     _hydrate(root) {
       for (const slot of root.querySelectorAll("[data-form]")) {
-        const { form: name, unit, label, v } = slot.dataset;
-        const saved = v === "" ? null : Number(v);
+        const { form: name, kind, unit, label, v } = slot.dataset;
+        // An entity picker keeps the entity ID, every other field a number
+        const entity = kind === "entity";
+        const saved = v === "" ? null : entity ? v : Number(v);
         const form = document.createElement("ha-form");
         form.hass = this._hass;
-        form.schema = [{ name, label: "", selector: { text: unit ? { suffix: unit } : {} } }];
+        form.schema = [{
+          name, label: "",
+          selector: entity ? { entity: { filter: { domain: "sensor", device_class: "data_size" } } } : { text: unit ? { suffix: unit } : {} },
+        }];
         form.computeLabel = () => "";
-        form.data = { [name]: formatInput(this._hass, name in this._edits ? this._edits[name] : saved) };
+        const shown = name in this._edits ? this._edits[name] : saved;
+        form.data = { [name]: entity ? shown ?? undefined : formatInput(this._hass, shown) };
         this._ariaName(form, label);
         form.addEventListener("value-changed", (e) => {
           form.data = e.detail.value;
           const raw = e.detail.value[name];
-          const value = raw === "" || raw == null ? null : numOrNull(raw);
+          const value = raw === "" || raw == null ? null : entity ? String(raw) : numOrNull(raw);
           if (value === saved) delete this._edits[name];
           else this._edits[name] = value;
           this._saveNote = null;
@@ -1376,6 +1419,7 @@ if (!customElements.get("network-plus-panel")) {
     ha-settings-row + ha-settings-row:not([narrow]) { border-top: 1px solid var(--divider-color); }
     ha-settings-row .heading { display: inline-flex; align-items: center; gap: 2px; }
     ha-settings-row .haform { width: 180px; max-width: 100%; }
+    ha-settings-row .haform.entity { width: 320px; }
     ha-settings-row[narrow] .haform { width: 100%; }
     .head-note { font-size: var(--ha-font-size-m, 14px); }
     .badges { display: inline-flex; gap: 4px; flex-wrap: wrap; }

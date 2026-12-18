@@ -126,6 +126,31 @@ class Speedtest:
     running: bool | None = None  # a test is in progress; None if the console does not say
 
 
+# Where the billing period's LTE usage comes from
+SOURCE_EXTERNAL = "external"
+SOURCE_UNIFI = "unifi"
+
+# Why the other entity's usage is not taken
+EXTERNAL_NOT_FOUND = "not_found"
+EXTERNAL_UNAVAILABLE = "unavailable"
+EXTERNAL_NOT_A_NUMBER = "not_a_number"
+EXTERNAL_UNIT = "unit"
+EXTERNAL_STALE = "stale"
+EXTERNAL_OLD_PERIOD = "old_period"
+EXTERNAL_SEVERAL_DEVICES = "several_devices"
+
+
+@dataclass(frozen=True, slots=True)
+class ExternalUsage:
+    """The data plan's usage as another entity reports it, for example read from the provider."""
+
+    entity_id: str
+    used: int | None  # bytes this billing period; None while not usable
+    total: int | None = None  # bytes; the plan's size, if an entity for it reports one
+    reported_at: datetime | None = None  # when the entity last reported its value
+    problem: str | None = None  # why ``used`` is not usable, one of EXTERNAL_*
+
+
 @dataclass(frozen=True, slots=True)
 class LteBackup:
     """The LTE backup device and its data plan."""
@@ -152,15 +177,76 @@ class LteBackup:
     period_bytes: int | None = None  # since the start of the billing period
     period_start: datetime | None = None
 
+    # The data plan's usage as another entity reports it; None without one
+    external: ExternalUsage | None = None
+
+    @property
+    def console_plan_bytes(self) -> int | None:
+        """Return the bytes the console counts in this billing period."""
+        return self.usage_bytes if self.billing_day == 1 else self.period_bytes
+
+    @property
+    def external_bytes(self) -> int | None:
+        """Return the bytes the other entity reports, while they are usable."""
+        return self.external.used if self.external is not None else None
+
+    @property
+    def source(self) -> str:
+        """Return where the billing period's usage comes from: the other entity or the console."""
+        return SOURCE_EXTERNAL if self.external_bytes is not None else SOURCE_UNIFI
+
     @property
     def plan_bytes(self) -> int | None:
-        """Return the bytes the data plan counts: this billing period."""
-        return self.usage_bytes if self.billing_day == 1 else self.period_bytes
+        """Return the bytes the data plan counts: this billing period.
+
+        The other entity's value while it is usable (the provider sees every
+        device on the plan), else the console's.
+        """
+        external = self.external_bytes
+        return external if external is not None else self.console_plan_bytes
+
+    @property
+    def external_total(self) -> int | None:
+        """Return the plan's size the other entities report, while the usage is taken from them."""
+        if self.external is None or self.external.used is None:
+            return None
+        return self.external.total or None
+
+    @property
+    def plan_limit(self) -> int | None:
+        """Return the plan's size the usage counts against.
+
+        The size the other entity reports while its usage is taken, else the
+        data limit set in UniFi Network (while it is turned on).
+        """
+        total = self.external_total
+        if total is not None:
+            return total
+        return self.hard_limit if self.limit_enabled else None
+
+    @property
+    def plan_warning(self) -> int | None:
+        """Return the warning limit against the plan's size.
+
+        Against a size the other entity reports it is the console's warning
+        share of that size, so it warns at the same share.
+        """
+        if not self.limit_enabled or self.soft_limit is None:
+            return None
+        total = self.external_total
+        if total is None:
+            return self.soft_limit
+        if not self.hard_limit:
+            return None
+        return round(self.soft_limit / self.hard_limit * total)
 
     @property
     def usage_percent(self) -> float | None:
         """Return how much of the data plan is used this billing period, in percent."""
-        return self._percent(self.plan_bytes)
+        used, limit = self.plan_bytes, self.plan_limit
+        if used is None or not limit:
+            return None
+        return used / limit * 100
 
     @property
     def month_percent(self) -> float | None:
@@ -179,16 +265,23 @@ class LteBackup:
 
     @property
     def guard_percent(self) -> float | None:
-        """Return the higher share for the guard of "Enforce backup uplink".
+        """Return the highest share for the guard of "Enforce backup uplink".
 
-        Unlike the shares above, it counts also while the console's data limit
-        is turned off, as long as the console still reports the plan's size.
+        The other entity's usage against its plan size (or the console's data
+        limit), and the console's billing period and calendar month against
+        its data limit: the console counts at once, a provider only later,
+        and the console's own data limit goes by its month. Unlike the shares
+        above, it counts also while the console's data limit is turned off,
+        as long as the console still reports the plan's size.
         """
         values = [
             used / self.hard_limit * 100
-            for used in (self.plan_bytes, self.usage_bytes)
+            for used in (self.console_plan_bytes, self.usage_bytes)
             if used is not None and self.hard_limit
         ]
+        external, size = self.external_bytes, self.external_total or self.hard_limit
+        if external is not None and size:
+            values.append(external / size * 100)
         return max(values) if values else None
 
     def _percent(self, used: int | None) -> float | None:
@@ -505,6 +598,20 @@ def apply_billing(
         )
         for mac, device in state.lte.items()
     }
+    return replace(state, lte=lte)
+
+
+def apply_external(state: NetworkState, external: ExternalUsage | None) -> NetworkState:
+    """Return the state with the other entity's usage at the LTE device.
+
+    One value for the plan cannot be split over several LTE devices: with more
+    than one, none takes it, and each says why.
+    """
+    if external is None or not state.lte:
+        return state
+    if len(state.lte) > 1:
+        external = replace(external, used=None, total=None, problem=EXTERNAL_SEVERAL_DEVICES)
+    lte = {mac: replace(device, external=external) for mac, device in state.lte.items()}
     return replace(state, lte=lte)
 
 

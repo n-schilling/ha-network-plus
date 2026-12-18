@@ -22,7 +22,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .coordinator import NetworkConfigEntry
 from .entity import LteEntity, NetworkPlusEntity, add_dynamic_entities
-from .model import EVENT_FAILOVER, EVENT_RESTORED, LteBackup
+from .model import EVENT_FAILOVER, EVENT_RESTORED, SOURCE_EXTERNAL, SOURCE_UNIFI, LteBackup
 
 # Read-only entities of a coordinator: no limit needed
 PARALLEL_UPDATES = 0
@@ -216,12 +216,18 @@ class LteUsagePercentSensor(LteEntity, SensorEntity):
         return lte.usage_percent if lte else None
 
     @property
-    def extra_state_attributes(self) -> dict[str, float | None] | None:
-        """Return the console's share of the calendar month, with a billing day only."""
-        if self.coordinator.lte_billing_day == 1:
-            return None
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the console's share of the calendar month, with a billing day only.
+
+        With another entity set for the usage: where the share comes from.
+        """
         lte = self.lte
-        return {"month_percent": lte.month_percent if lte else None}
+        attributes: dict[str, Any] = {}
+        if self.coordinator.lte_billing_day != 1:
+            attributes["month_percent"] = lte.month_percent if lte else None
+        if self.coordinator.lte_external:
+            attributes["source"] = lte.source if lte else None
+        return attributes or None
 
 
 class LteUsageSensor(LteEntity, SensorEntity):
@@ -235,9 +241,13 @@ class LteUsageSensor(LteEntity, SensorEntity):
     console's reports and knows when it started: ``TOTAL`` with the period's
     start as ``last_reset``.
 
-    Either way a value that drops a little within the month or period (an
-    object the console sent a little behind the one before) keeps the last
-    value; see ``model.hold_lte_counters``.
+    Either way a console value that drops a little within the month or
+    period (an object the console sent a little behind the one before) keeps
+    the last value; see ``model.hold_lte_counters``.
+
+    With another entity set for the usage (the provider's count), its value
+    while usable, else the console's. Switching between the two may step
+    back, so then also ``TOTAL`` with the period's start as ``last_reset``.
     """
 
     _attr_device_class = SensorDeviceClass.DATA_SIZE
@@ -250,8 +260,10 @@ class LteUsageSensor(LteEntity, SensorEntity):
     def __init__(self, entry: NetworkConfigEntry, lte: LteBackup) -> None:
         """Initialize the sensor."""
         super().__init__(entry, lte, "usage")
-        self._billing_period = entry.runtime_data.coordinator.lte_billing_day != 1
-        if self._billing_period:
+        coordinator = entry.runtime_data.coordinator
+        self._billing_period = coordinator.lte_billing_day != 1
+        self._total = self._billing_period or coordinator.lte_external
+        if self._total:
             self._attr_state_class = SensorStateClass.TOTAL
 
     @property
@@ -262,21 +274,38 @@ class LteUsageSensor(LteEntity, SensorEntity):
 
     @property
     def last_reset(self) -> datetime | None:
-        """Return when the billing period started; with a billing day only."""
-        lte = self.lte
-        return lte.period_start if lte and self._billing_period else None
+        """Return when the billing period started; with a billing day or another entity only."""
+        return self.coordinator.lte_period_start if self._total else None
 
     @property
-    def extra_state_attributes(self) -> dict[str, int | None] | None:
-        """Return the console's monthly counter, with a billing day only."""
-        if not self._billing_period:
-            return None
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return the console's monthly counter, with a billing day only.
+
+        With another entity set for the usage: where the value comes from,
+        what the console counts, when the entity reported and why its value
+        is not taken.
+        """
         lte = self.lte
-        return {"month_bytes": lte.usage_bytes if lte else None}
+        attributes: dict[str, Any] = {}
+        if self._billing_period:
+            attributes["month_bytes"] = lte.usage_bytes if lte else None
+        if self.coordinator.lte_external:
+            external = lte.external if lte else None
+            attributes.update(
+                source=lte.source if lte else None,
+                console_bytes=lte.console_plan_bytes if lte else None,
+                external_reported_at=external.reported_at if external else None,
+                external_problem=external.problem if external else None,
+            )
+        return attributes or None
 
 
 class LteLimitSensor(LteEntity, SensorEntity):
-    """The LTE data plan set in UniFi Network."""
+    """The size of the LTE data plan.
+
+    The data limit set in UniFi Network, or the size another entity reports
+    while the usage is taken from it as well.
+    """
 
     _attr_device_class = SensorDeviceClass.DATA_SIZE
     _attr_entity_category = EntityCategory.DIAGNOSTIC
@@ -293,13 +322,20 @@ class LteLimitSensor(LteEntity, SensorEntity):
     def native_value(self) -> int | None:
         """Return the limit; None if none is set."""
         lte = self.lte
-        return lte.hard_limit if lte and lte.limit_enabled else None
+        return lte.plan_limit if lte else None
 
     @property
-    def extra_state_attributes(self) -> dict[str, int | None]:
-        """Return the warning limit."""
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the warning limit; with another entity set, where the size comes from."""
         lte = self.lte
-        return {"warning_bytes": lte.soft_limit if lte and lte.limit_enabled else None}
+        attributes: dict[str, Any] = {"warning_bytes": lte.plan_warning if lte else None}
+        if self.coordinator.lte_external:
+            attributes["source"] = (
+                (SOURCE_EXTERNAL if lte.external_total is not None else SOURCE_UNIFI)
+                if lte
+                else None
+            )
+        return attributes
 
 
 class LteSignalSensor(LteEntity, SensorEntity):

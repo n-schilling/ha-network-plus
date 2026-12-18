@@ -77,6 +77,7 @@ async def test_diagnostics_hold_nothing_personal(
             "sim_pin_tries_left": 3,
             "billing_day": 1,
             "period_bytes": None,
+            "source": "unifi",
         }
     ]
     assert result["vpn_clients"] == 1

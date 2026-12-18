@@ -432,6 +432,20 @@ do not share them, and `async_remove_entry` drops them with the entry.
   the switch refuses by the higher of the two shares. The share of the data plan is
   unknown while the limit is turned off in UniFi Network, even if the console
   keeps the old limit value.
+- **Usage from another entity** (`external.py`, settings `lte_usage_entity`,
+  `lte_total_entity`, `lte_external_max_hours`): read from Home Assistant's
+  state machine on every build of the state, after the console's counters are
+  held (the provider's value may step back on purpose), and rebuilt on each
+  state change of the entities. Freshness goes by `last_reported`, so a
+  source that writes the same value again stays valid; a value reported
+  before the current billing period's start is the last period's and does
+  not count. With more than one LTE device the value is not taken: one
+  figure for a plan cannot be split. The switch's guard takes the maximum of
+  the entity's share and the console's shares, since the provider lags; the
+  stuck-status evidence keeps the console's counter, which is what the
+  console's own data limit acts on. With an entity set the usage sensor is
+  `total` with `last_reset`, so a switch of source is a change of the value,
+  not a reset of the statistics.
 - **Diagnostics** hold no address, user, password, MAC, uplink or client name
   and no times; tests assert it. The LTE runtime object contains the SIM PIN,
   APN credentials, IMEI and ICCID, which is why only named fields are parsed.

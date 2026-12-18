@@ -55,6 +55,18 @@ DEFAULT_LTE_BILLING_DAY: Final = 1
 # but the console rolls up the last hours of a day a while after midnight
 LTE_REPORTS_MAX_AGE: Final = timedelta(hours=1)
 
+# Settings: another entity that reports the data plan's usage (for example
+# read from the provider), and optionally one with the plan's size. The
+# provider counts every device on the plan, the console only its own
+# traffic. The usage is taken while it is a number with a data size unit,
+# reported within the hours of the third setting and in the current billing
+# period; otherwise the console's counter stands in.
+CONF_LTE_USAGE_ENTITY: Final = "lte_usage_entity"
+CONF_LTE_TOTAL_ENTITY: Final = "lte_total_entity"
+CONF_LTE_EXTERNAL_MAX_HOURS: Final = "lte_external_max_hours"
+DEFAULT_LTE_EXTERNAL_MAX_HOURS: Final = 25
+ENTITY_SETTINGS: Final = (CONF_LTE_USAGE_ENTITY, CONF_LTE_TOTAL_ENTITY)
+
 # The WAN type the console uses for an uplink that is switched off
 WAN_TYPE_DISABLED: Final = "disabled"
 
@@ -160,6 +172,7 @@ SETTINGS: Final[dict[str, tuple[int, int, int]]] = {
     CONF_AUTO_OFF_MINUTES: (DEFAULT_AUTO_OFF_MINUTES, 1, 1440),
     CONF_LTE_LIMIT_PERCENT: (DEFAULT_LTE_LIMIT_PERCENT, 1, 100),
     CONF_LTE_BILLING_DAY: (DEFAULT_LTE_BILLING_DAY, 1, 28),
+    CONF_LTE_EXTERNAL_MAX_HOURS: (DEFAULT_LTE_EXTERNAL_MAX_HOURS, 1, 168),
     CONF_HISTORY_DAYS: (DEFAULT_HISTORY_DAYS, 1, 3650),
 }
 SETTINGS_ZERO_OFF: Final = frozenset({CONF_UNSTABLE_OUTAGES})

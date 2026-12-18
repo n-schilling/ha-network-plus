@@ -1068,6 +1068,97 @@ async def check_page(
         settings,
     )
 
+    async def external_usage() -> None:
+        """The LTE usage from another entity: its rows in Settings, the source on Status."""
+        gb = {"unit_of_measurement": "GB", "device_class": "data_size"}
+        for entity_id, value in (("sensor.plan_used", "2"), ("sensor.plan_total", "20")):
+            await api.post(
+                instance.token, f"/api/states/{entity_id}", {"state": value, "attributes": gb}
+            )
+        await _goto(page, instance, "settings/backup")
+        rows = page.locator(f"{PANEL} ha-settings-row")
+        await rows.first.wait_for()
+        text = await _text(page)
+        expect("Usage from another source" in text, "settings: the card for another source missing")
+        names = await rows.evaluate_all(
+            """rows => rows.map((r) => r.querySelector('[slot=heading]').innerText.trim())"""
+        )
+        expect(
+            names[-3:] == ["Usage from entity", "Plan size from entity", "Valid for"],
+            f"rows {names}",
+        )
+        # The two entity rows hold Home Assistant's entity picker, limited to data sizes
+        pickers = await rows.evaluate_all(
+            """rows => rows.slice(-3, -1).map((r) => {
+                const form = r.querySelector("ha-form");
+                return form ? JSON.stringify(form.schema[0].selector) : null;
+            })"""
+        )
+        wanted = json.dumps(
+            {"entity": {"filter": {"domain": "sensor", "device_class": "data_size"}}}
+        )
+        expect(pickers == [wanted.replace(" ", "")] * 2, f"entity pickers {pickers}")
+        saved = await api.ws(
+            instance.token,
+            {
+                "type": "network_plus/save_settings",
+                "entry_id": gateway_id,
+                "settings": {
+                    "lte_usage_entity": "sensor.plan_used",
+                    "lte_total_entity": "sensor.plan_total",
+                },
+            },
+        )
+        expect(saved.get("success") is True, f"entities not saved: {saved}")
+        await _until(all_loaded, "the console loaded again after the entities were set")
+        await _goto(page, instance, "settings/backup")
+        await rows.first.wait_for()
+        values = await rows.evaluate_all(
+            """rows => rows.slice(-3, -1).map((r) => {
+                const form = r.querySelector("ha-form");
+                return form && Object.values(form.data)[0];
+            })"""
+        )
+        expect(values == ["sensor.plan_used", "sensor.plan_total"], f"pickers show {values}")
+
+        async def source(part: str) -> bool:
+            await _goto(page, instance, "uplinks/status")
+            await page.locator(f"{PANEL} .bar").first.wait_for()
+            return part in await _text(page)
+
+        await _until(lambda: source("sensor.plan_used · as of"), "the provider as the source")
+        text = await _text(page)
+        for part in ("Source", "Console counts", "2.00 GB / 20.00 GB (10.0 %)"):
+            expect(part in text, f"{part!r} missing with the provider as source")
+        await api.post(
+            instance.token,
+            "/api/states/sensor.plan_used",
+            {"state": "unavailable", "attributes": gb},
+        )
+        await _until(
+            lambda: source("UniFi console · sensor.plan_used: unavailable"),
+            "the console as the source while the provider is unavailable",
+        )
+        expect("Console counts" not in await _text(page), "the console's count shown twice")
+        if shots is not None:
+            await page.screenshot(path=str(shots / "external.png"))
+        # Back without the entities for the other checks
+        cleared = await api.ws(
+            instance.token,
+            {
+                "type": "network_plus/save_settings",
+                "entry_id": gateway_id,
+                "settings": {"lte_usage_entity": None, "lte_total_entity": None},
+            },
+        )
+        expect(cleared.get("success") is True, f"entities not removed: {cleared}")
+        await _until(all_loaded, "the console loaded again after the entities were removed")
+
+    await checks.run(
+        "Settings, Backup & LTE: usage from an entity, its source on Status, the console when unusable",
+        external_usage,
+    )
+
     async def history() -> None:
         await _goto(page, instance, "uplinks/history")
         text = await _text(page)

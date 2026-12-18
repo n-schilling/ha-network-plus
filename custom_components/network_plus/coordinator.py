@@ -11,14 +11,14 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.exceptions import (
     ConfigEntryAuthFailed,
     HomeAssistantError,
     ServiceValidationError,
 )
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.event import async_call_later
+from homeassistant.helpers.event import async_call_later, async_track_state_change_event
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
@@ -44,13 +44,17 @@ from .const import (
     CONF_ENFORCED_AT,
     CONF_ENFORCED_WAN_TYPE,
     CONF_LTE_BILLING_DAY,
+    CONF_LTE_EXTERNAL_MAX_HOURS,
     CONF_LTE_LIMIT_PERCENT,
+    CONF_LTE_TOTAL_ENTITY,
+    CONF_LTE_USAGE_ENTITY,
     CONF_SPEEDTEST_UPLINK,
     CONF_STALE_STATUS_MINUTES,
     CONF_UNREACHABLE_MINUTES,
     DEFAULT_LTE_BILLING_DAY,
     DOMAIN,
     DRILL_RETURN_GRACE,
+    ENTITY_SETTINGS,
     EVENT_DRILL,
     EVENT_SPEEDTEST,
     FAILOVER_TIMEOUT,
@@ -69,6 +73,7 @@ from .const import (
     WAN_TYPE_DISABLED,
     setting,
 )
+from .external import read_external
 from .model import (
     BACKUP_TEST_CANCELLED,
     BACKUP_TEST_ERROR,
@@ -82,6 +87,7 @@ from .model import (
     SWITCH_TOLERANCE,
     BackupTest,
     Drill,
+    ExternalUsage,
     HeldCounters,
     LteReports,
     NetworkState,
@@ -89,6 +95,8 @@ from .model import (
     Uplink,
     UplinkEvent,
     apply_billing,
+    apply_external,
+    billing_period_start,
     brief_failover_candidate,
     detect_active_events,
     detect_address_events,
@@ -406,6 +414,60 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
     def lte_billing_day(self) -> int:
         """Return the day of the month on which the LTE data plan starts a new period."""
         return setting(self.config_entry.options, CONF_LTE_BILLING_DAY)
+
+    @property
+    def lte_period_start(self) -> datetime:
+        """Return when the LTE data plan's current period started, in the console's zone."""
+        return self._period_start(self._console_now())
+
+    def _period_start(self, now: datetime) -> datetime:
+        start = billing_period_start(now.date(), self.lte_billing_day)
+        return datetime.combine(start, time(), now.tzinfo)
+
+    @property
+    def lte_external(self) -> bool:
+        """Return whether another entity is set to report the LTE data plan's usage."""
+        return bool(self.config_entry.options.get(CONF_LTE_USAGE_ENTITY))
+
+    def _external_usage(self, now: datetime) -> ExternalUsage | None:
+        """Return the usage the other entity reports; None without one."""
+        options = self.config_entry.options
+        if not (entity := options.get(CONF_LTE_USAGE_ENTITY)):
+            return None
+        return read_external(
+            self.hass,
+            str(entity),
+            options.get(CONF_LTE_TOTAL_ENTITY) or None,
+            timedelta(hours=setting(options, CONF_LTE_EXTERNAL_MAX_HOURS)),
+            self._period_start(now),
+            dt_util.utcnow(),
+        )
+
+    @callback
+    def track_external(self) -> CALLBACK_TYPE:
+        """Rebuild the state whenever the other entities change; return the unsubscribe.
+
+        A value written again unchanged fires no change; the next poll then
+        tells whether it got too old.
+        """
+        options = self.config_entry.options
+        entities = [str(entity) for key in ENTITY_SETTINGS if (entity := options.get(key))]
+        return async_track_state_change_event(self.hass, entities, self._on_external)
+
+    @callback
+    def _on_external(self, _event: Event[EventStateChangedData]) -> None:
+        self.rebuild()
+
+    @callback
+    def rebuild(self) -> None:
+        """Build the state anew from what was read last, for a changed setting or entity.
+
+        Only a healthy state: a failing poll is not hidden behind it.
+        """
+        if not self.last_update_success:
+            return
+        self.data = self._build()
+        self.async_update_listeners()
 
     def _console_now(self) -> datetime:
         """Return the time in the console's time zone, which its reports' days are in."""
@@ -875,6 +937,8 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         now = self._console_now()
         state = apply_billing(state, self._lte_reports, now, self.lte_billing_day)
         state, self._lte_held = hold_lte_counters(state, self._lte_held, now)
+        # After holding: the other entity's value may step back on purpose
+        state = apply_external(state, self._external_usage(now))
         return self._place_speedtest(state)
 
     @callback

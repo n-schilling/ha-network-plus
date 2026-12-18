@@ -12,6 +12,7 @@ from typing import Any
 
 import probatio
 
+from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.components.websocket_api import (
     ActiveConnection,
     async_register_command,
@@ -20,7 +21,7 @@ from homeassistant.components.websocket_api import (
     websocket_command,
 )
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import HomeAssistant, callback, valid_entity_id
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.loader import async_get_integration
 from homeassistant.util.hass_dict import HassKey
@@ -28,6 +29,7 @@ from homeassistant.util.hass_dict import HassKey
 from .const import (
     CONF_HISTORY_DAYS,
     DOMAIN,
+    ENTITY_SETTINGS,
     EXPECTED_SPEED_OPTIONS,
     MAX_EXPECTED_SPEED,
     SETTINGS,
@@ -210,8 +212,20 @@ def _lte(lte: LteBackup) -> dict[str, Any]:
         "state": lte.state,
         "used_bytes": lte.plan_bytes,
         "used_percent": lte.usage_percent,
-        "limit_bytes": lte.hard_limit if lte.limit_enabled else None,
-        "warning_bytes": lte.soft_limit if lte.limit_enabled else None,
+        "limit_bytes": lte.plan_limit,
+        "warning_bytes": lte.plan_warning,
+        # Where the usage comes from, and with another entity set what the
+        # console counts and whether the entity's value is taken
+        "source": lte.source,
+        "console_bytes": lte.console_plan_bytes,
+        "external": {
+            "entity_id": external.entity_id,
+            "reported_at": iso_text(external.reported_at),
+            "problem": external.problem,
+            "total": lte.external_total is not None,
+        }
+        if (external := lte.external) is not None
+        else None,
         "period_start": iso_text(lte.period_start),
         "rssi": lte.rssi,
         "rsrp": lte.rsrp,
@@ -249,6 +263,7 @@ def settings_dict(entry: NetworkConfigEntry) -> dict[str, Any]:
             }
             for key, (default, minimum, maximum) in SETTINGS.items()
         },
+        "entities": {key: options.get(key) for key in ENTITY_SETTINGS},
         "speeds": [
             {**field, "value": options.get(field["key"]), "max": MAX_EXPECTED_SPEED}
             for field in _speed_fields(entry)
@@ -280,7 +295,7 @@ def websocket_settings(
     {
         probatio.Required("type"): "network_plus/save_settings",
         probatio.Required("entry_id"): str,
-        probatio.Required("settings"): {str: probatio.Any(int, float, None)},
+        probatio.Required("settings"): {str: probatio.Any(int, float, str, None)},
     }
 )
 @callback
@@ -291,9 +306,11 @@ def websocket_save_settings(
 
     A setting missing from the message keeps its value. An expected link speed
     of 0 or none removes it; one for a port the gateway does not report now
-    keeps its value. Only a change of the expected speeds loads the console
-    anew, since it adds or removes a sensor; every other setting is read where
-    it is used and applies at once.
+    keeps its value. An entity setting takes a sensor's entity ID; none or an
+    empty one removes it. Only a change of the expected speeds or of an entity
+    loads the console anew (a sensor is added or removed, the entities are
+    followed, the usage sensor's state class follows); every other setting is
+    read where it is used and applies at once.
     """
     entry = _loaded_entry(hass, msg["entry_id"])
     if entry is None:
@@ -306,6 +323,19 @@ def websocket_save_settings(
     limits.update(dict.fromkeys(speeds, (1, MAX_EXPECTED_SPEED)))
     options = dict(entry.options)
     for key, value in msg["settings"].items():
+        if key in ENTITY_SETTINGS:
+            if value in (None, ""):
+                options.pop(key, None)
+            elif (
+                isinstance(value, str)
+                and valid_entity_id(value)
+                and value.startswith(f"{SENSOR_DOMAIN}.")
+            ):
+                options[key] = value
+            else:
+                connection.send_error(msg["id"], "invalid_format", f"{key}: a sensor's entity ID")
+                return
+            continue
         if key not in limits:
             connection.send_error(msg["id"], "invalid_format", f"{key}: no such setting")
             return
@@ -320,7 +350,9 @@ def websocket_save_settings(
             connection.send_error(msg["id"], "invalid_format", f"{key}: {minimum} to {maximum}")
             return
     if options != entry.options:
-        reload = any(options.get(key) != entry.options.get(key) for key in speeds)
+        reload = any(
+            options.get(key) != entry.options.get(key) for key in (*speeds, *ENTITY_SETTINGS)
+        )
         hass.config_entries.async_update_entry(entry, options=options)
         if reload:
             hass.config_entries.async_schedule_reload(entry.entry_id)
@@ -328,7 +360,8 @@ def websocket_save_settings(
             runtime = entry.runtime_data
             runtime.history.set_days(setting(options, CONF_HISTORY_DAYS))
             runtime.stability.apply_settings()
-            runtime.coordinator.async_update_listeners()
+            # The billing day and the age of the other entity's value change the LTE usage
+            runtime.coordinator.rebuild()
     connection.send_result(msg["id"], settings_dict(entry))
 
 

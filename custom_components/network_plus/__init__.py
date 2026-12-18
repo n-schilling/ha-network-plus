@@ -106,6 +106,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: NetworkConfigEntry) -> b
     # The config flow sets the gateway's MAC as unique ID
     coordinator = NetworkCoordinator(hass, entry, client, str(entry.unique_id), admin_client)
     await coordinator.async_config_entry_first_refresh()
+    # The LTE usage another entity reports, if one is set, is taken as it changes
+    entry.async_on_unload(coordinator.track_external())
     # The gateway's device is created here so the LTE device can hang below it
     device = dr.async_get(hass).async_get_or_create_from_info(
         config_entry_id=entry.entry_id,

@@ -154,6 +154,14 @@ If the console has an LTE backup device, it gets a device of its own below the g
 - A day missing from the reports counts as used, so a warning comes early rather than late. If the reports cannot be read (the user needs read access to the statistics), the two sensors are unknown and the log says why.
 - The console keeps the daily reports for 90 days by default, enough for any billing period.
 
+**Usage from another source.** The console counts only the traffic of its own LTE device. If other devices share the plan (a phone with the same contract, a second SIM) or a data pass raises it, only the provider knows the plan's usage. If you have a sensor with that value, for example read from the provider's website, pick it under [Settings](#settings) › *Backup & LTE* (*Usage from entity*), and optionally one with the plan's size (*Plan size from entity*). Any sensor with a data size unit works (bit to GB, KiB to GiB and beyond); the integration converts it.
+
+- The entity's value counts while it is a number with a data size unit, was reported within the hours set (*Valid for*, by default 25, measured from the entity's last report, so a value written again unchanged stays valid) and in the current billing period (after the billing day). Otherwise, and when the console has more than one LTE device, the console's counter counts as before. The entity's value is taken as it changes; that it got too old shows with the next poll.
+- "LTE data this month" and "LTE data used" then hold the entity's value and its share of the plan's size (the entity's size, else the data limit set in UniFi Network); "LTE data limit" is that size, its `warning_bytes` the console's warning share of it. Their attribute `source` says `external` or `unifi`; "LTE data this month" also carries `console_bytes` (what the console counts), `external_reported_at` and `external_problem` (why the entity's value does not count: `not_found`, `unavailable`, `not_a_number`, `unit`, `stale`, `old_period`, `several_devices`). The sensor then has state class `total` with the period's start as `last_reset`, since switching between the two sources may step back.
+- "Enforce backup uplink" refuses by the highest share: the entity's, and the console's for the billing period and the calendar month. The console counts at once, a provider usually hours later.
+- Whether the console holds the LTE backup offline goes by its own counter and data limit, so the [stuck status](#repair-issues) and the LTE data of a drill still go by the console.
+- The page shows the source below the data used: the entity with the time of its last report, or the console and why the entity's value does not count.
+
 ### The page
 
 **Network Plus** in the sidebar, for administrators. It shows one console at a time (a choice above the cards when there are several; the chosen one is in the address, `?console=…`) and reads it again every 30 seconds while it is open. The page is Home Assistant's own frame with four areas as tabs, each with its pages below the header; at the end of the header the time the page last got its data ("As of 14:02:37", hidden on a phone), **Refresh** (reads the data again at once) and **Integration in Home Assistant** (Home Assistant's page of the integration):
@@ -505,7 +513,7 @@ With admin features, the switch and the buttons ask before they act:
 
 ### Settings
 
-On the page, area **Settings**; each setting is a row with its explanation behind the (i), and one save button shows while something differs from what is saved. Settings apply at once; only a changed expected link speed loads the console anew, since it adds or removes a sensor.
+On the page, area **Settings**; each setting is a row with its explanation behind the (i), and one save button shows while something differs from what is saved. Settings apply at once; only a changed expected link speed or entity loads the console anew, since it adds or removes a sensor or changes what the console follows.
 
 | Setting | Default | Meaning |
 |---|---|---|
@@ -519,6 +527,9 @@ On the page, area **Settings**; each setting is a row with its explanation behin
 | Switch back after | 15 min | of "Enforce backup uplink" (1 to 1440) |
 | Refuse from an LTE usage of | 80 % | of the data plan (1 to 100) |
 | Billing day | 1 | of the LTE data plan (1 to 28) |
+| Usage from entity | none | a sensor with the plan's usage this period, for example the provider's (see [LTE backup](#lte-backup)) |
+| Plan size from entity | none | a sensor with the plan's size; none: the data limit set in UniFi Network |
+| Valid for | 25 h | how long after its last report the entity's value counts (1 to 168) |
 | Keep history | 365 days | of the page (1 to 3650) |
 
 ## Known limitations
@@ -571,9 +582,9 @@ Of an LTE backup device:
 
 | Entity | What it shows |
 |---|---|
-| Sensor "LTE data used" | Share of the data plan used this month (or billing period, see below), in percent. Unknown while the limit is turned off |
-| Sensor "LTE data this month" | Bytes used this month, as the console counts them; the monthly drop is the reset. With a billing day: the bytes of the billing period |
-| Sensor "LTE data limit" (diagnostic) | The data plan set in UniFi Network; attribute `warning_bytes` is the warning limit. Unknown while the limit is turned off |
+| Sensor "LTE data used" | Share of the data plan used this month (or billing period, see below), in percent. Unknown while the limit is turned off and no entity reports the plan's size. With an entity for the usage: attribute `source` |
+| Sensor "LTE data this month" | Bytes used this month, as the console counts them; the monthly drop is the reset. With a billing day: the bytes of the billing period. With an entity for the usage: its value while it counts, attributes `source`, `console_bytes`, `external_reported_at`, `external_problem` (see [LTE backup](#lte-backup)) |
+| Sensor "LTE data limit" (diagnostic) | The data plan set in UniFi Network, or the size an entity reports; attribute `warning_bytes` is the warning limit. Unknown while the limit is turned off and no entity reports the size. With an entity for the usage: attribute `source` |
 | Sensor "LTE signal" (diagnostic, disabled) | RSSI in dBm; attribute `rsrp` |
 | Binary sensor "SIM problem" | On while the SIM keeps the device from connecting: a PIN the device could not verify, or no PIN tries left (the SIM wants its PUK). Attributes `state` and `pin_tries_left` |
 
@@ -587,7 +598,7 @@ Of an LTE backup device:
 
 ### WebSocket command
 
-`network_plus/overview` (administrators only), optional `entry_id`: the consoles, the chosen one's uplinks, LTE backup, remote clients and history. The page reads it every 30 seconds while it is open. `network_plus/about` (administrators only): the integration's `version`, for the line at the bottom of the page. `network_plus/settings` (administrators only), `entry_id`: every setting with `value`, `default`, `min`, `max`, and the expected link speed per WAN port. `network_plus/start_backup_speedtest` (administrators only), `entry_id`: starts the speed test over the backup uplink as its button does; a refusal comes back as error `refused` with the button's message. The overview carries the running or last test as `backup_test`: the attributes of its drill (below), `started_at`, `ended_at` (none while it runs), `error` (`no_failover`, `no_result`, `no_return`, `cancelled` or `error`) and `message`. `network_plus/save_settings` (administrators only), `entry_id`, `settings` (name → number; a speed of 0 or none removes it): checks every value against its limits and keeps them; a changed expected link speed loads the console anew.
+`network_plus/overview` (administrators only), optional `entry_id`: the consoles, the chosen one's uplinks, LTE backup, remote clients and history. The page reads it every 30 seconds while it is open. `network_plus/about` (administrators only): the integration's `version`, for the line at the bottom of the page. `network_plus/settings` (administrators only), `entry_id`: every setting with `value`, `default`, `min`, `max`, the expected link speed per WAN port, and `entities` (the entity settings, an entity ID or none). `network_plus/start_backup_speedtest` (administrators only), `entry_id`: starts the speed test over the backup uplink as its button does; a refusal comes back as error `refused` with the button's message. The overview carries the running or last test as `backup_test`: the attributes of its drill (below), `started_at`, `ended_at` (none while it runs), `error` (`no_failover`, `no_result`, `no_return`, `cancelled` or `error`) and `message`. `network_plus/save_settings` (administrators only), `entry_id`, `settings` (name → number, or a sensor's entity ID for an entity setting; a speed of 0 or none, or an empty entity, removes it): checks every value against its limits and keeps them; a changed expected link speed or entity loads the console anew. The overview's LTE backup carries `source`, `console_bytes` and `external` (`entity_id`, `reported_at`, `problem`, `total`; none without an entity set).
 
 ## Installation
 
