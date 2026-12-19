@@ -148,9 +148,9 @@ if (!customElements.get("network-plus-panel")) {
       cardPortsHelp: "What each WAN port should negotiate. With a value, a binary sensor turns on while the port negotiated less or half duplex. Empty or 0: not checked.",
       cardDrill: "Enforce backup uplink", cardPlan: "LTE data plan", cardKeep: "History",
       cardForecast: "Switch-over by forecast", cardForecastHelp: "Instead of a fixed share, a forecast can decide whether \"Enforce backup uplink\" and the speed test over the backup may switch over: whether the plan lasts at the current use.",
-      forecast: "Lasts until period end", forecastOk: "yes · {e}", forecastShort: "no · {e}", forecastUnknown: "– · {e}: {why}",
+      forecast: "Plan lasts", forecastOk: "Yes", forecastShort: "No", forecastUnknown: "Unknown",
       cardExternal: "Usage from another source", cardExternalHelp: "The console counts only its own traffic. If other devices share the plan, a sensor with the provider's value is more accurate. The guard of \"Enforce backup uplink\" takes the higher share of the two; whether the console holds the backup offline goes by its own counter.",
-      source: "Source", sourceExternal: "{e} · as of {t}", sourceUnifi: "UniFi console · {e}: {why}", consoleCounts: "Console counts",
+      source: "Source", sourceExternal: "External sensor", sourceAsOf: "as of {t}", sourceUnifi: "UniFi console", sourceWhy: "External sensor: {why}", consoleCounts: "Console counts",
       ep_not_found: "not found", ep_unavailable: "unavailable", ep_not_a_number: "not a number", ep_unit: "no data size unit",
       ep_stale: "too old ({t})", ep_old_period: "from the last period ({t})", ep_several_devices: "more than one LTE device", ep_no_total: "no plan size",
       field_unstable_outages: "Outages until unstable",
@@ -258,9 +258,9 @@ if (!customElements.get("network-plus-panel")) {
       cardPortsHelp: "Was jeder WAN-Port aushandeln soll. Mit einem Wert schaltet ein Binärsensor ein, solange der Port weniger oder Halbduplex ausgehandelt hat. Leer oder 0: nicht geprüft.",
       cardDrill: "Backup-Leitung erzwingen", cardPlan: "LTE-Datenplan", cardKeep: "Verlauf",
       cardForecast: "Umschalten nach Prognose", cardForecastHelp: "Statt eines festen Anteils kann eine Prognose entscheiden, ob „Backup-Leitung erzwingen“ und der Speedtest über das Backup umschalten dürfen: ob das Volumen beim jetzigen Verbrauch reicht.",
-      forecast: "Reicht bis Periodenende", forecastOk: "ja · {e}", forecastShort: "nein · {e}", forecastUnknown: "– · {e}: {why}",
+      forecast: "Volumen reicht", forecastOk: "Ja", forecastShort: "Nein", forecastUnknown: "Unbekannt",
       cardExternal: "Verbrauch aus anderer Quelle", cardExternalHelp: "Die Konsole zählt nur ihren eigenen Verkehr. Teilen sich weitere Geräte den Tarif, ist ein Sensor mit dem Wert des Anbieters genauer. Die Sperre von „Backup-Leitung erzwingen“ nimmt den höheren Anteil von beiden; ob die Konsole das Backup offline hält, richtet sich nach ihrem eigenen Zähler.",
-      source: "Quelle", sourceExternal: "{e} · Stand {t}", sourceUnifi: "UniFi-Konsole · {e}: {why}", consoleCounts: "Konsole zählt",
+      source: "Quelle", sourceExternal: "Externer Sensor", sourceAsOf: "Stand {t}", sourceUnifi: "UniFi-Konsole", sourceWhy: "Externer Sensor: {why}", consoleCounts: "Konsole zählt",
       ep_not_found: "nicht gefunden", ep_unavailable: "nicht verfügbar", ep_not_a_number: "keine Zahl", ep_unit: "keine Datengrößen-Einheit",
       ep_stale: "zu alt ({t})", ep_old_period: "aus dem vorigen Zeitraum ({t})", ep_several_devices: "mehr als ein LTE-Gerät", ep_no_total: "kein Datenvolumen",
       field_unstable_outages: "Ausfälle bis instabil",
@@ -744,6 +744,13 @@ if (!customElements.get("network-plus-panel")) {
       return new Date(ms).toLocaleString(this._lang, { dateStyle: "medium", timeStyle: "short" });
     }
 
+    // Day, month and time without the year, for a recent report
+    _whenShort(iso) {
+      const ms = time(iso);
+      if (!Number.isFinite(ms)) return "–";
+      return new Date(ms).toLocaleString(this._lang, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    }
+
     _clock(iso) {
       const ms = time(iso);
       return Number.isFinite(ms) ? new Date(ms).toLocaleTimeString(this._lang, { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "–";
@@ -851,14 +858,24 @@ if (!customElements.get("network-plus-panel")) {
     }
 
     // With a forecast entity set: whether the plan lasts, by that entity
+    // Which entity it is stays in the settings: the page names no entity IDs
     _lteForecast(l) {
       const f = l.forecast;
       if (!f) return [];
-      const at = f.reported_at ? this._when(f.reported_at) : "–";
-      const text = f.short == null
-        ? this._t("forecastUnknown", { e: f.entity_id, why: this._t(`ep_${f.problem}`, { t: at }) })
-        : this._t(f.short ? "forecastShort" : "forecastOk", { e: f.entity_id });
-      return [[this._t("forecast"), esc(text)]];
+      if (f.short == null) {
+        const at = f.reported_at ? this._when(f.reported_at) : "–";
+        return [[this._t("forecast"), this._twoLines(
+          `<span style="color:${STATE_COLOR.unknown}">${esc(this._t("forecastUnknown"))}</span>`,
+          this._t(`ep_${f.problem}`, { t: at }))]];
+      }
+      const color = f.short ? STATE_COLOR.err : STATE_COLOR.ok;
+      const word = this._t(f.short ? "forecastShort" : "forecastOk");
+      return [[this._t("forecast"), `<span style="color:${color};font-weight:500">${esc(word)}</span>`]];
+    }
+
+    // A value with a quieter second line below it
+    _twoLines(first, second) {
+      return `${first}<div class="muted">${esc(second)}</div>`;
     }
 
     // With an entity set for the usage: where it comes from, and what the console counts meanwhile
@@ -867,11 +884,12 @@ if (!customElements.get("network-plus-panel")) {
       if (!ext) return this._lteForecast(l);
       const at = ext.reported_at ? this._when(ext.reported_at) : "–";
       const source = l.source === "external"
-        ? this._t("sourceExternal", { e: ext.entity_id, t: at })
-        : this._t("sourceUnifi", { e: ext.entity_id, why: this._t(`ep_${ext.problem}`, { t: at }) });
+        ? this._twoLines(esc(this._t("sourceExternal")), this._t("sourceAsOf", { t: this._whenShort(ext.reported_at) }))
+        : this._twoLines(esc(this._t("sourceUnifi")),
+          this._t("sourceWhy", { why: this._t(`ep_${ext.problem}`, { t: at }) }));
       return [
         ...this._lteForecast(l),
-        [this._t("source"), esc(source)],
+        [this._t("source"), source],
         l.source === "external" && [this._t("consoleCounts"), this._bytes(l.console_bytes)],
       ];
     }

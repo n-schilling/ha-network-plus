@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Changed
+
+- The LTE card shows the forecast as "Plan lasts: Yes / No" and the source as "External sensor" with the time of its last report (or "UniFi console" and why the sensor does not count), each without entity IDs; which entities are set shows under Settings.
+
 ## [0.22.0] - 2026-12-19
 
 ### Added

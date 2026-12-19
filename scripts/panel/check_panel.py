@@ -1145,23 +1145,25 @@ async def check_page(
             await page.locator(f"{PANEL} .bar").first.wait_for()
             return part in await _text(page)
 
-        await _until(lambda: source("sensor.plan_remaining · as of"), "the provider as the source")
+        await _until(lambda: source("External sensor"), "the provider as the source")
         text = await _text(page)
         for part in (
             "Source",
             "Console counts",
             "2.00 GB / 20.00 GB (10.0 %)",
-            "Lasts until period end",
-            "yes · binary_sensor.plan_runs_short",
+            "as of",
+            "Plan lasts",
         ):
             expect(part in text, f"{part!r} missing with the provider as source")
+        expect("Yes" in text, "the forecast's answer missing")
+        expect("sensor.plan" not in text, "the page names an entity ID")
         await api.post(
             instance.token,
             "/api/states/sensor.plan_remaining",
             {"state": "unavailable", "attributes": gb},
         )
         await _until(
-            lambda: source("UniFi console · sensor.plan_remaining: unavailable"),
+            lambda: source("External sensor: unavailable"),
             "the console as the source while the provider is unavailable",
         )
         expect("Console counts" not in await _text(page), "the console's count shown twice")
