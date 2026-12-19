@@ -45,7 +45,9 @@ from .const import (
     CONF_ENFORCED_WAN_TYPE,
     CONF_LTE_BILLING_DAY,
     CONF_LTE_EXTERNAL_MAX_HOURS,
+    CONF_LTE_FORECAST_ENTITY,
     CONF_LTE_LIMIT_PERCENT,
+    CONF_LTE_MIN_REMAINING_MB,
     CONF_LTE_REMAINING_ENTITY,
     CONF_LTE_TOTAL_ENTITY,
     CONF_LTE_USAGE_ENTITY,
@@ -74,7 +76,7 @@ from .const import (
     WAN_TYPE_DISABLED,
     setting,
 )
-from .external import read_external, read_remaining
+from .external import read_external, read_forecast, read_remaining
 from .model import (
     BACKUP_TEST_CANCELLED,
     BACKUP_TEST_ERROR,
@@ -89,6 +91,7 @@ from .model import (
     BackupTest,
     Drill,
     ExternalUsage,
+    Forecast,
     HeldCounters,
     LteReports,
     NetworkState,
@@ -97,6 +100,7 @@ from .model import (
     UplinkEvent,
     apply_billing,
     apply_external,
+    apply_forecast,
     billing_period_start,
     brief_failover_candidate,
     detect_active_events,
@@ -443,6 +447,14 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
             return read_remaining(self.hass, str(entity), str(total), max_age, start, utcnow)
         return None
 
+    def _forecast(self) -> Forecast | None:
+        """Return whether the plan lasts as the forecast entity says; None without one."""
+        options = self.config_entry.options
+        if not (entity := options.get(CONF_LTE_FORECAST_ENTITY)):
+            return None
+        max_age = timedelta(hours=setting(options, CONF_LTE_EXTERNAL_MAX_HOURS))
+        return read_forecast(self.hass, str(entity), max_age, dt_util.utcnow())
+
     @callback
     def track_external(self) -> CALLBACK_TYPE:
         """Rebuild the state whenever the other entities change; return the unsubscribe.
@@ -696,21 +708,45 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="backup_already_active"
             )
-        limit = setting(self.config_entry.options, CONF_LTE_LIMIT_PERCENT)
+        options = self.config_entry.options
+        limit = setting(options, CONF_LTE_LIMIT_PERCENT)
+        forecast = self._forecast()
         for lte in (data.lte or {}).values():
-            # The billing period and the console's calendar month both count:
-            # the console's own data limit goes by the month
-            used = lte.guard_percent
-            if used is not None and used >= limit:
+            if forecast is None or forecast.short is None:
+                # The billing period, the other entity's usage and the
+                # console's calendar month all count: the console's own data
+                # limit goes by the month
+                self._refuse_share(lte.guard_percent, limit)
+                continue
+            # A usable forecast judges the plan; the console's own limit still
+            # counts by share, since the console cuts the backup off at it
+            self._refuse_share(lte.console_guard_percent, limit)
+            if forecast.short:
+                raise ServiceValidationError(
+                    translation_domain=DOMAIN, translation_key="lte_forecast_short"
+                )
+            minimum = setting(options, CONF_LTE_MIN_REMAINING_MB) * 1_000_000
+            remaining = lte.plan_remaining
+            if remaining is not None and remaining < minimum:
                 raise ServiceValidationError(
                     translation_domain=DOMAIN,
-                    translation_key="lte_data_plan_used",
+                    translation_key="lte_remaining_low",
                     translation_placeholders={
-                        "percent": f"{used:.0f}",
-                        "limit": str(limit),
+                        "remaining": str(remaining // 1_000_000),
+                        "minimum": str(minimum // 1_000_000),
                     },
                 )
         return primary
+
+    @staticmethod
+    def _refuse_share(used: float | None, limit: int) -> None:
+        """Refuse when ``used`` percent of the data plan reach the limit."""
+        if used is not None and used >= limit:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="lte_data_plan_used",
+                translation_placeholders={"percent": f"{used:.0f}", "limit": str(limit)},
+            )
 
     def _check_no_speedtest_running(self) -> None:
         if self.data.speedtest is not None and self.data.speedtest.running:
@@ -939,6 +975,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         state, self._lte_held = hold_lte_counters(state, self._lte_held, now)
         # After holding: the other entity's value may step back on purpose
         state = apply_external(state, self._external_usage(now))
+        state = apply_forecast(state, self._forecast())
         return self._place_speedtest(state)
 
     @callback

@@ -14,6 +14,8 @@ import math
 
 from homeassistant.const import (
     ATTR_UNIT_OF_MEASUREMENT,
+    STATE_OFF,
+    STATE_ON,
     STATE_UNAVAILABLE,
     STATE_UNKNOWN,
     UnitOfInformation,
@@ -30,6 +32,7 @@ from .model import (
     EXTERNAL_UNAVAILABLE,
     EXTERNAL_UNIT,
     ExternalUsage,
+    Forecast,
 )
 
 
@@ -80,6 +83,21 @@ def read_remaining(
     if not total:
         return ExternalUsage(remaining_entity, None, None, reported_at, EXTERNAL_NO_TOTAL)
     return ExternalUsage(remaining_entity, max(total - remaining, 0), total, reported_at)
+
+
+def read_forecast(
+    hass: HomeAssistant, entity_id: str, max_age: timedelta, now: datetime
+) -> Forecast:
+    """Return whether the binary sensor ``entity_id`` says the plan will not last (on)."""
+    state = hass.states.get(entity_id)
+    if state is None:
+        return Forecast(entity_id, None, None, EXTERNAL_NOT_FOUND)
+    reported_at = state.last_reported
+    if state.state not in (STATE_ON, STATE_OFF):
+        return Forecast(entity_id, None, reported_at, EXTERNAL_UNAVAILABLE)
+    if now - reported_at > max_age:
+        return Forecast(entity_id, None, reported_at, EXTERNAL_STALE)
+    return Forecast(entity_id, state.state == STATE_ON, reported_at)
 
 
 def _read(

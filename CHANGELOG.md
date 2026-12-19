@@ -4,6 +4,10 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+### Added
+
+- **Switch-over by forecast.** Under **Settings › Backup & LTE** a binary sensor can be picked that is on while the data plan will not last until the period's end, for example from the provider's integration. While it reports, "Enforce backup uplink" and the speed test over the backup go by it instead of the share of the plan, and need at least the data set in *At least left* (default 1000 MB); the console's own data limit still counts by share. Unknown, unavailable or older than *Valid for*: the share counts as before. The page shows the forecast below the data used.
+
 ## [0.21.0] - 2026-12-18
 
 ### Added

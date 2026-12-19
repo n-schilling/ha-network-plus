@@ -32,6 +32,7 @@ from .const import (
     CONF_LTE_TOTAL_ENTITY,
     CONF_LTE_USAGE_ENTITY,
     DOMAIN,
+    ENTITY_SETTING_DOMAINS,
     ENTITY_SETTINGS,
     EXPECTED_SPEED_OPTIONS,
     MAX_EXPECTED_SPEED,
@@ -229,6 +230,16 @@ def _lte(lte: LteBackup) -> dict[str, Any]:
         }
         if (external := lte.external) is not None
         else None,
+        # With a forecast entity set: whether the plan lasts, and the data left
+        "forecast": {
+            "entity_id": forecast.entity_id,
+            "short": forecast.short,
+            "reported_at": iso_text(forecast.reported_at),
+            "problem": forecast.problem,
+        }
+        if (forecast := lte.forecast) is not None
+        else None,
+        "remaining_bytes": lte.plan_remaining,
         "period_start": iso_text(lte.period_start),
         "rssi": lte.rssi,
         "rsrp": lte.rsrp,
@@ -332,11 +343,12 @@ def websocket_save_settings(
             elif (
                 isinstance(value, str)
                 and valid_entity_id(value)
-                and value.startswith(f"{SENSOR_DOMAIN}.")
+                and value.startswith(f"{ENTITY_SETTING_DOMAINS.get(key, SENSOR_DOMAIN)}.")
             ):
                 options[key] = value
             else:
-                connection.send_error(msg["id"], "invalid_format", f"{key}: a sensor's entity ID")
+                domain = ENTITY_SETTING_DOMAINS.get(key, SENSOR_DOMAIN)
+                connection.send_error(msg["id"], "invalid_format", f"{key}: a {domain}'s entity ID")
                 return
             continue
         if key not in limits:

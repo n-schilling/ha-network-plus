@@ -13,18 +13,20 @@ from pytest_homeassistant.typing import WebSocketGenerator
 
 from homeassistant.components.switch import DOMAIN as SWITCH_DOMAIN, SERVICE_TURN_ON
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.const import ATTR_ENTITY_ID, STATE_UNAVAILABLE
+from homeassistant.const import ATTR_ENTITY_ID, STATE_OFF, STATE_ON, STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 
 from custom_components.network_plus.const import (
     CONF_AUTO_OFF_MINUTES,
     CONF_LTE_EXTERNAL_MAX_HOURS,
+    CONF_LTE_FORECAST_ENTITY,
+    CONF_LTE_MIN_REMAINING_MB,
     CONF_LTE_REMAINING_ENTITY,
     CONF_LTE_TOTAL_ENTITY,
     CONF_LTE_USAGE_ENTITY,
 )
-from custom_components.network_plus.external import read_external, read_remaining
+from custom_components.network_plus.external import read_external, read_forecast, read_remaining
 from custom_components.network_plus.model import (
     EXTERNAL_NO_TOTAL,
     EXTERNAL_NOT_A_NUMBER,
@@ -46,6 +48,7 @@ from .conftest import LTE_MAC, FakeConsole, lte_device
 USED = "sensor.plan_used"
 REMAINING = "sensor.plan_remaining"
 TOTAL = "sensor.plan_total"
+FORECAST = "binary_sensor.plan_runs_short"
 LTE_PERCENT = "sensor.lte_backup_lte_data_used"
 LTE_USAGE = "sensor.lte_backup_lte_data_this_month"
 LTE_LIMIT = "sensor.lte_backup_lte_data_limit"
@@ -291,8 +294,10 @@ async def test_settings_take_the_entities(
         CONF_LTE_USAGE_ENTITY: None,
         CONF_LTE_REMAINING_ENTITY: None,
         CONF_LTE_TOTAL_ENTITY: None,
+        CONF_LTE_FORECAST_ENTITY: None,
     }
     assert response["result"]["settings"][CONF_LTE_EXTERNAL_MAX_HOURS]["value"] == 25
+    assert response["result"]["settings"][CONF_LTE_MIN_REMAINING_MB]["value"] == 1000
     hass.states.async_set(USED, "2", GB)
     response = await _send(
         hass, hass_ws_client, {**save, "settings": {CONF_LTE_USAGE_ENTITY: USED}}
@@ -570,3 +575,152 @@ async def test_settings_remaining_needs_size_and_no_usage(
     )
     assert response["success"]
     assert entry.runtime_data.coordinator.lte_external
+
+
+async def _turn_on(hass: HomeAssistant) -> None:
+    await hass.services.async_call(
+        SWITCH_DOMAIN, SERVICE_TURN_ON, {ATTR_ENTITY_ID: SWITCH}, blocking=True
+    )
+
+
+async def test_forecast_replaces_the_share(
+    hass: HomeAssistant,
+    console: FakeConsole,
+    admin_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A usable forecast judges the plan, with the data left; the console's limit counts by share."""
+    hass.states.async_set(FORECAST, STATE_ON)
+    await _setup(
+        hass,
+        admin_entry,
+        freezer,
+        {
+            CONF_LTE_USAGE_ENTITY: USED,
+            CONF_LTE_TOTAL_ENTITY: TOTAL,
+            CONF_LTE_FORECAST_ENTITY: FORECAST,
+            CONF_LTE_MIN_REMAINING_MB: 2000,
+            CONF_AUTO_OFF_MINUTES: 15,
+        },
+    )
+    hass.states.async_set(USED, "9", GB)
+    await hass.async_block_till_done()
+    with pytest.raises(ServiceValidationError, match="period's end"):
+        await _turn_on(hass)
+    # 90 % used: the forecast says it lasts, but 1000 MB are fewer than 2000
+    hass.states.async_set(FORECAST, STATE_OFF)
+    await hass.async_block_till_done()
+    with pytest.raises(ServiceValidationError, match="1000 MB"):
+        await _turn_on(hass)
+    # Without a usable forecast the share counts again
+    hass.states.async_set(FORECAST, STATE_UNAVAILABLE)
+    await hass.async_block_till_done()
+    with pytest.raises(ServiceValidationError, match="90 %"):
+        await _turn_on(hass)
+    # The console's own limit counts by share, whatever the forecast says
+    hass.states.async_set(FORECAST, STATE_OFF)
+    hass.states.async_set(USED, "1", GB)
+    console.devices[2] = lte_device(rx=6_500_000_000, tx=0)
+    await admin_entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    with pytest.raises(ServiceValidationError, match="81 %"):
+        await _turn_on(hass)
+    assert console.writes == []
+    console.devices[2] = lte_device()
+    await admin_entry.runtime_data.coordinator.async_refresh()
+    await hass.async_block_till_done()
+    await _turn_on(hass)
+    assert console.writes == [("net-wan", "disabled")]
+
+
+async def test_forecast_without_usage_entities(
+    hass: HomeAssistant,
+    console: FakeConsole,
+    admin_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Without the plan's usage the console's count and limit give the data left."""
+    hass.states.async_set(FORECAST, STATE_OFF)
+    await _setup(
+        hass,
+        admin_entry,
+        freezer,
+        {CONF_LTE_FORECAST_ENTITY: FORECAST, CONF_AUTO_OFF_MINUTES: 15},
+    )
+    lte = admin_entry.runtime_data.coordinator.data.lte[LTE_MAC]
+    assert lte.plan_remaining == 8_000_000_000 - 1_500_000
+    assert lte.forecast.short is False
+    await _turn_on(hass)
+    assert console.writes == [("net-wan", "disabled")]
+
+
+async def test_page_shows_the_forecast(
+    hass: HomeAssistant,
+    console: FakeConsole,
+    admin_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """The overview carries the forecast and the data left."""
+    hass.states.async_set(FORECAST, STATE_ON)
+    await _setup(
+        hass,
+        admin_entry,
+        None,
+        {
+            CONF_LTE_USAGE_ENTITY: USED,
+            CONF_LTE_TOTAL_ENTITY: TOTAL,
+            CONF_LTE_FORECAST_ENTITY: FORECAST,
+        },
+    )
+    reported = hass.states.get(FORECAST).last_reported  # type: ignore[union-attr]
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "network_plus/overview"})
+    lte = (await client.receive_json())["result"]["console"]["lte"][0]
+    assert lte["forecast"] == {
+        "entity_id": FORECAST,
+        "short": True,
+        "reported_at": reported.isoformat(),
+        "problem": None,
+    }
+    assert lte["remaining_bytes"] == 8_000_000_000
+
+
+async def test_settings_take_the_forecast(
+    hass: HomeAssistant,
+    setup_admin_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """The forecast takes a binary sensor, nothing else."""
+    entry = setup_admin_entry
+    save = {"type": "network_plus/save_settings", "entry_id": entry.entry_id}
+    response = await _send(
+        hass, hass_ws_client, {**save, "settings": {CONF_LTE_FORECAST_ENTITY: USED}}
+    )
+    assert response["error"]["code"] == "invalid_format"
+    assert "binary_sensor" in response["error"]["message"]
+    response = await _send(
+        hass, hass_ws_client, {**save, "settings": {CONF_LTE_FORECAST_ENTITY: FORECAST}}
+    )
+    assert response["result"]["entities"][CONF_LTE_FORECAST_ENTITY] == FORECAST
+    assert entry.options[CONF_LTE_FORECAST_ENTITY] == FORECAST
+    response = await _send(
+        hass, hass_ws_client, {**save, "settings": {CONF_LTE_TOTAL_ENTITY: FORECAST}}
+    )
+    assert response["error"]["code"] == "invalid_format"
+
+
+async def test_read_forecast(hass: HomeAssistant, freezer: FrozenDateTimeFactory) -> None:
+    """On or off counts while recent; anything else, missing or old does not."""
+    freezer.move_to(NOW)
+    assert read_forecast(hass, FORECAST, DAY, NOW).problem == EXTERNAL_NOT_FOUND
+    hass.states.async_set(FORECAST, STATE_ON)
+    forecast = read_forecast(hass, FORECAST, DAY, NOW)
+    assert (forecast.short, forecast.reported_at, forecast.problem) == (True, NOW, None)
+    hass.states.async_set(FORECAST, STATE_OFF)
+    assert read_forecast(hass, FORECAST, DAY, NOW).short is False
+    hass.states.async_set(FORECAST, "unknown")
+    forecast = read_forecast(hass, FORECAST, DAY, NOW)
+    assert (forecast.short, forecast.problem) == (None, EXTERNAL_UNAVAILABLE)
+    hass.states.async_set(FORECAST, STATE_ON)
+    forecast = read_forecast(hass, FORECAST, DAY, NOW + timedelta(hours=26))
+    assert (forecast.short, forecast.problem) == (None, EXTERNAL_STALE)

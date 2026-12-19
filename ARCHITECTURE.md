@@ -448,6 +448,14 @@ do not share them, and `async_remove_entry` drops them with the entry.
   console's own data limit acts on. With an entity set the usage sensor is
   `total` with `last_reset`, so a switch of source is a change of the value,
   not a reset of the statistics.
+- **Forecast** (`read_forecast`, settings `lte_forecast_entity`,
+  `lte_min_remaining_mb`): a binary sensor, on while the plan will not last.
+  Read at the guard and into the state like the usage (same freshness by
+  `last_reported`, no billing-period check: a forecast is about now). While
+  usable it replaces the plan's share in the guard; the console's own shares
+  (`console_guard_percent`) still count, since the console cuts the backup
+  off at its own limit, and the data left (`plan_remaining`) must reach the
+  minimum, since the forecast does not know the test's own cost.
 - **Diagnostics** hold no address, user, password, MAC, uplink or client name
   and no times; tests assert it. The LTE runtime object contains the SIM PIN,
   APN credentials, IMEI and ICCID, which is why only named fields are parsed.

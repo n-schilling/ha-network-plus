@@ -68,7 +68,23 @@ CONF_LTE_REMAINING_ENTITY: Final = "lte_remaining_entity"
 CONF_LTE_TOTAL_ENTITY: Final = "lte_total_entity"
 CONF_LTE_EXTERNAL_MAX_HOURS: Final = "lte_external_max_hours"
 DEFAULT_LTE_EXTERNAL_MAX_HOURS: Final = 25
-ENTITY_SETTINGS: Final = (CONF_LTE_USAGE_ENTITY, CONF_LTE_REMAINING_ENTITY, CONF_LTE_TOTAL_ENTITY)
+# Settings: a binary sensor that is on while the data plan will not last
+# until the period's end (a forecast, for example from the provider's data).
+# While it is set and usable, it replaces the share of the plan in the guard
+# of "Enforce backup uplink"; a switch-over then also needs this much data
+# left (MB, 0: no minimum). The console's own data limit still counts by
+# share: the console cuts the backup off at it, whatever the plan says.
+CONF_LTE_FORECAST_ENTITY: Final = "lte_forecast_entity"
+CONF_LTE_MIN_REMAINING_MB: Final = "lte_min_remaining_mb"
+DEFAULT_LTE_MIN_REMAINING_MB: Final = 1000
+ENTITY_SETTINGS: Final = (
+    CONF_LTE_USAGE_ENTITY,
+    CONF_LTE_REMAINING_ENTITY,
+    CONF_LTE_TOTAL_ENTITY,
+    CONF_LTE_FORECAST_ENTITY,
+)
+# The domain each entity setting takes; the others take a sensor
+ENTITY_SETTING_DOMAINS: Final = {CONF_LTE_FORECAST_ENTITY: "binary_sensor"}
 
 # The WAN type the console uses for an uplink that is switched off
 WAN_TYPE_DISABLED: Final = "disabled"
@@ -176,6 +192,7 @@ SETTINGS: Final[dict[str, tuple[int, int, int]]] = {
     CONF_LTE_LIMIT_PERCENT: (DEFAULT_LTE_LIMIT_PERCENT, 1, 100),
     CONF_LTE_BILLING_DAY: (DEFAULT_LTE_BILLING_DAY, 1, 28),
     CONF_LTE_EXTERNAL_MAX_HOURS: (DEFAULT_LTE_EXTERNAL_MAX_HOURS, 1, 168),
+    CONF_LTE_MIN_REMAINING_MB: (DEFAULT_LTE_MIN_REMAINING_MB, 0, 100_000),
     CONF_HISTORY_DAYS: (DEFAULT_HISTORY_DAYS, 1, 3650),
 }
 SETTINGS_ZERO_OFF: Final = frozenset({CONF_UNSTABLE_OUTAGES})

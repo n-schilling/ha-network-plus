@@ -71,9 +71,15 @@ if (!customElements.get("network-plus-panel")) {
       ["cardDrill", "", [["auto_off_minutes", "min"], ["lte_limit_percent", "%"]]],
       ["cardPlan", "", [["lte_billing_day", ""]]],
       ["cardExternal", "cardExternalHelp", [["lte_usage_entity", "", "entity"], ["lte_remaining_entity", "", "entity"], ["lte_total_entity", "", "entity"], ["lte_external_max_hours", "h"]]],
+      ["cardForecast", "cardForecastHelp", [["lte_forecast_entity", "", "entity"], ["lte_min_remaining_mb", "MB"]]],
     ],
     keep: [["cardKeep", "", [["history_days", "d"]]]],
   };
+  // What each entity picker offers: data sizes, or a binary sensor for the forecast
+  const ENTITY_FILTERS = {
+    lte_forecast_entity: { domain: "binary_sensor" },
+  };
+  const DATA_SIZE = { domain: "sensor", device_class: "data_size" };
   // Numbers go into the fields as text in the number format, and come back as numbers
   const numOrNull = (v) => {
     const n = parseFloat(String(v).replace(",", "."));
@@ -141,6 +147,8 @@ if (!customElements.get("network-plus-panel")) {
       cardLost: "Internet lost", cardConsole: "Console", ports: "Expected link speed",
       cardPortsHelp: "What each WAN port should negotiate. With a value, a binary sensor turns on while the port negotiated less or half duplex. Empty or 0: not checked.",
       cardDrill: "Enforce backup uplink", cardPlan: "LTE data plan", cardKeep: "History",
+      cardForecast: "Switch-over by forecast", cardForecastHelp: "Instead of a fixed share, a forecast can decide whether \"Enforce backup uplink\" and the speed test over the backup may switch over: whether the plan lasts at the current use.",
+      forecast: "Lasts until period end", forecastOk: "yes · {e}", forecastShort: "no · {e}", forecastUnknown: "– · {e}: {why}",
       cardExternal: "Usage from another source", cardExternalHelp: "The console counts only its own traffic. If other devices share the plan, a sensor with the provider's value is more accurate. The guard of \"Enforce backup uplink\" takes the higher share of the two; whether the console holds the backup offline goes by its own counter.",
       source: "Source", sourceExternal: "{e} · as of {t}", sourceUnifi: "UniFi console · {e}: {why}", consoleCounts: "Console counts",
       ep_not_found: "not found", ep_unavailable: "unavailable", ep_not_a_number: "not a number", ep_unit: "no data size unit",
@@ -170,6 +178,10 @@ if (!customElements.get("network-plus-panel")) {
       help_lte_total_entity: "A sensor with the plan's size, which a data pass raises. Needed with the remaining data; beside the usage optional (empty: the data limit set in UniFi Network).",
       field_lte_external_max_hours: "Valid for",
       help_lte_external_max_hours: "Hours after its last report in which the entity's value counts. Older, unknown, or from before the current period: the console's counter counts. Default 25.",
+      field_lte_forecast_entity: "Forecast from entity",
+      help_lte_forecast_entity: "A binary sensor that is on while the data plan will not last until the period's end. While it reports, the switch goes by it instead of the share of the plan; the console's own data limit still counts by share. Empty, unknown or older than the hours above: the share counts.",
+      field_lte_min_remaining_mb: "At least left",
+      help_lte_min_remaining_mb: "With a forecast: the data the plan must still have for a switch-over, since a forecast does not know what the test itself costs (a backup test about 100 MB, a forced backup up to some 60 MB a minute). 0: no minimum. Default 1000 MB.",
       field_history_days: "Keep history", help_history_days: "How long switches, outages and speed tests stay on this page. Drills stay for good. Default 365 days.",
       field_speed: "{u}", help_speed: "In Mbit/s, for example 2500 for a 2.5G port. Empty or 0: not checked.",
       subBackupTest: "Backup test", backupTitle: "Speed test over the backup uplink",
@@ -245,6 +257,8 @@ if (!customElements.get("network-plus-panel")) {
       cardLost: "Internet weg", cardConsole: "Konsole", ports: "Erwartete Link-Geschwindigkeit",
       cardPortsHelp: "Was jeder WAN-Port aushandeln soll. Mit einem Wert schaltet ein Binärsensor ein, solange der Port weniger oder Halbduplex ausgehandelt hat. Leer oder 0: nicht geprüft.",
       cardDrill: "Backup-Leitung erzwingen", cardPlan: "LTE-Datenplan", cardKeep: "Verlauf",
+      cardForecast: "Umschalten nach Prognose", cardForecastHelp: "Statt eines festen Anteils kann eine Prognose entscheiden, ob „Backup-Leitung erzwingen“ und der Speedtest über das Backup umschalten dürfen: ob das Volumen beim jetzigen Verbrauch reicht.",
+      forecast: "Reicht bis Periodenende", forecastOk: "ja · {e}", forecastShort: "nein · {e}", forecastUnknown: "– · {e}: {why}",
       cardExternal: "Verbrauch aus anderer Quelle", cardExternalHelp: "Die Konsole zählt nur ihren eigenen Verkehr. Teilen sich weitere Geräte den Tarif, ist ein Sensor mit dem Wert des Anbieters genauer. Die Sperre von „Backup-Leitung erzwingen“ nimmt den höheren Anteil von beiden; ob die Konsole das Backup offline hält, richtet sich nach ihrem eigenen Zähler.",
       source: "Quelle", sourceExternal: "{e} · Stand {t}", sourceUnifi: "UniFi-Konsole · {e}: {why}", consoleCounts: "Konsole zählt",
       ep_not_found: "nicht gefunden", ep_unavailable: "nicht verfügbar", ep_not_a_number: "keine Zahl", ep_unit: "keine Datengrößen-Einheit",
@@ -274,6 +288,10 @@ if (!customElements.get("network-plus-panel")) {
       help_lte_total_entity: "Ein Sensor mit dem gesamten Datenvolumen, das ein Datenpass erhöht. Mit dem Restvolumen nötig, neben dem Verbrauch optional (leer: das in UniFi Network gesetzte Datenlimit).",
       field_lte_external_max_hours: "Gültig für",
       help_lte_external_max_hours: "Stunden nach der letzten Meldung, in denen der Wert der Entität zählt. Älter, unbekannt oder aus dem vorigen Zeitraum: Es zählt der Zähler der Konsole. Standard 25.",
+      field_lte_forecast_entity: "Prognose aus Entität",
+      help_lte_forecast_entity: "Ein Binärsensor, der an ist, solange das Datenvolumen nicht bis zum Periodenende reicht. Solange er meldet, richtet sich der Schalter nach ihm statt nach dem Anteil am Datenvolumen; das eigene Datenlimit der Konsole zählt weiter nach Anteil. Leer, unbekannt oder älter als die Stunden oben: Es zählt der Anteil.",
+      field_lte_min_remaining_mb: "Mindestens übrig",
+      help_lte_min_remaining_mb: "Mit Prognose: so viel Volumen muss für ein Umschalten noch übrig sein, denn die Prognose kennt die Kosten des Tests selbst nicht (ein Backup-Test etwa 100 MB, ein erzwungenes Backup bis etwa 60 MB pro Minute). 0: kein Minimum. Standard 1000 MB.",
       field_history_days: "Verlauf aufbewahren", help_history_days: "Wie lange Umschaltungen, Ausfälle und Speedtests auf dieser Seite bleiben. Übungen bleiben dauerhaft. Standard 365 Tage.",
       field_speed: "{u}", help_speed: "In Mbit/s, zum Beispiel 2500 für einen 2,5G-Port. Leer oder 0: nicht geprüft.",
       subBackupTest: "Backup-Test", backupTitle: "Speedtest über die Backup-Leitung",
@@ -832,15 +850,27 @@ if (!customElements.get("network-plus-panel")) {
       return html + `</div>`;
     }
 
+    // With a forecast entity set: whether the plan lasts, by that entity
+    _lteForecast(l) {
+      const f = l.forecast;
+      if (!f) return [];
+      const at = f.reported_at ? this._when(f.reported_at) : "–";
+      const text = f.short == null
+        ? this._t("forecastUnknown", { e: f.entity_id, why: this._t(`ep_${f.problem}`, { t: at }) })
+        : this._t(f.short ? "forecastShort" : "forecastOk", { e: f.entity_id });
+      return [[this._t("forecast"), esc(text)]];
+    }
+
     // With an entity set for the usage: where it comes from, and what the console counts meanwhile
     _lteSource(l) {
       const ext = l.external;
-      if (!ext) return [];
+      if (!ext) return this._lteForecast(l);
       const at = ext.reported_at ? this._when(ext.reported_at) : "–";
       const source = l.source === "external"
         ? this._t("sourceExternal", { e: ext.entity_id, t: at })
         : this._t("sourceUnifi", { e: ext.entity_id, why: this._t(`ep_${ext.problem}`, { t: at }) });
       return [
+        ...this._lteForecast(l),
         [this._t("source"), esc(source)],
         l.source === "external" && [this._t("consoleCounts"), this._bytes(l.console_bytes)],
       ];
@@ -929,7 +959,7 @@ if (!customElements.get("network-plus-panel")) {
         form.hass = this._hass;
         form.schema = [{
           name, label: "",
-          selector: entity ? { entity: { filter: { domain: "sensor", device_class: "data_size" } } } : { text: unit ? { suffix: unit } : {} },
+          selector: entity ? { entity: { filter: ENTITY_FILTERS[name] || DATA_SIZE } } : { text: unit ? { suffix: unit } : {} },
         }];
         form.computeLabel = () => "";
         const shown = name in this._edits ? this._edits[name] : saved;

@@ -213,6 +213,12 @@
     "backup_already_active": {
       "message": "Die Backup-Leitung trägt den Verkehr schon; die bevorzugte Leitung wird nicht abgeschaltet."
     },
+    "lte_forecast_short": {
+      "message": "Das LTE-Datenvolumen reicht laut Prognose nicht bis zum Periodenende; die bevorzugte Leitung wird nicht abgeschaltet."
+    },
+    "lte_remaining_low": {
+      "message": "Vom LTE-Datenvolumen sind nur noch {remaining} MB übrig (Minimum {minimum} MB); die bevorzugte Leitung wird nicht abgeschaltet."
+    },
     "lte_data_plan_used": {
       "message": "Der LTE-Datenplan ist zu {percent} % verbraucht (Grenze {limit} %); die bevorzugte Leitung wird nicht abgeschaltet."
     },

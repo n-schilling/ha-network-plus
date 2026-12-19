@@ -213,6 +213,12 @@
     "backup_already_active": {
       "message": "The backup uplink already carries the traffic; the preferred uplink is not switched off."
     },
+    "lte_forecast_short": {
+      "message": "The LTE data plan will not last until the period's end, as the forecast says; the preferred uplink is not switched off."
+    },
+    "lte_remaining_low": {
+      "message": "Only {remaining} MB of the LTE data plan are left (minimum {minimum} MB); the preferred uplink is not switched off."
+    },
     "lte_data_plan_used": {
       "message": "The LTE data plan is {percent} % used (limit {limit} %); the preferred uplink is not switched off."
     },

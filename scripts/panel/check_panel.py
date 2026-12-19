@@ -1075,27 +1075,33 @@ async def check_page(
             await api.post(
                 instance.token, f"/api/states/{entity_id}", {"state": value, "attributes": gb}
             )
+        await api.post(
+            instance.token, "/api/states/binary_sensor.plan_runs_short", {"state": "off"}
+        )
         await _goto(page, instance, "settings/backup")
         rows = page.locator(f"{PANEL} ha-settings-row")
         await rows.first.wait_for()
         text = await _text(page)
         expect("Usage from another source" in text, "settings: the card for another source missing")
+        expect("Switch-over by forecast" in text, "settings: the card for the forecast missing")
         names = await rows.evaluate_all(
             """rows => rows.map((r) => r.querySelector('[slot=heading]').innerText.trim())"""
         )
         expect(
-            names[-4:]
+            names[-6:]
             == [
                 "Usage from entity",
                 "Or remaining data from entity",
                 "Plan size from entity",
                 "Valid for",
+                "Forecast from entity",
+                "At least left",
             ],
             f"rows {names}",
         )
         # The three entity rows hold Home Assistant's entity picker, limited to data sizes
         pickers = await rows.evaluate_all(
-            """rows => rows.slice(-4, -1).map((r) => {
+            """rows => rows.slice(-6, -3).concat(rows.slice(-2, -1)).map((r) => {
                 const form = r.querySelector("ha-form");
                 return form ? JSON.stringify(form.schema[0].selector) : null;
             })"""
@@ -1103,7 +1109,11 @@ async def check_page(
         wanted = json.dumps(
             {"entity": {"filter": {"domain": "sensor", "device_class": "data_size"}}}
         )
-        expect(pickers == [wanted.replace(" ", "")] * 3, f"entity pickers {pickers}")
+        forecast = json.dumps({"entity": {"filter": {"domain": "binary_sensor"}}})
+        expect(
+            pickers == [wanted.replace(" ", "")] * 3 + [forecast.replace(" ", "")],
+            f"entity pickers {pickers}",
+        )
         saved = await api.ws(
             instance.token,
             {
@@ -1112,6 +1122,7 @@ async def check_page(
                 "settings": {
                     "lte_remaining_entity": "sensor.plan_remaining",
                     "lte_total_entity": "sensor.plan_total",
+                    "lte_forecast_entity": "binary_sensor.plan_runs_short",
                 },
             },
         )
@@ -1120,7 +1131,7 @@ async def check_page(
         await _goto(page, instance, "settings/backup")
         await rows.first.wait_for()
         values = await rows.evaluate_all(
-            """rows => rows.slice(-4, -1).map((r) => {
+            """rows => rows.slice(-6, -3).map((r) => {
                 const form = r.querySelector("ha-form");
                 return form && (Object.values(form.data)[0] ?? null);
             })"""
@@ -1136,7 +1147,13 @@ async def check_page(
 
         await _until(lambda: source("sensor.plan_remaining · as of"), "the provider as the source")
         text = await _text(page)
-        for part in ("Source", "Console counts", "2.00 GB / 20.00 GB (10.0 %)"):
+        for part in (
+            "Source",
+            "Console counts",
+            "2.00 GB / 20.00 GB (10.0 %)",
+            "Lasts until period end",
+            "yes · binary_sensor.plan_runs_short",
+        ):
             expect(part in text, f"{part!r} missing with the provider as source")
         await api.post(
             instance.token,
@@ -1156,14 +1173,18 @@ async def check_page(
             {
                 "type": "network_plus/save_settings",
                 "entry_id": gateway_id,
-                "settings": {"lte_remaining_entity": None, "lte_total_entity": None},
+                "settings": {
+                    "lte_remaining_entity": None,
+                    "lte_total_entity": None,
+                    "lte_forecast_entity": None,
+                },
             },
         )
         expect(cleared.get("success") is True, f"entities not removed: {cleared}")
         await _until(all_loaded, "the console loaded again after the entities were removed")
 
     await checks.run(
-        "Settings, Backup & LTE: usage from entities (remaining data and size), its source on Status, the console when unusable",
+        "Settings, Backup & LTE: usage from entities (remaining data and size) and a forecast, both on Status, the console when unusable",
         external_usage,
     )
 

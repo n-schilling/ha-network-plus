@@ -153,6 +153,16 @@ class ExternalUsage:
 
 
 @dataclass(frozen=True, slots=True)
+class Forecast:
+    """Whether the data plan lasts until the period's end, as a binary sensor says (on: it does not)."""
+
+    entity_id: str
+    short: bool | None  # True: it will not last; None while not usable
+    reported_at: datetime | None = None
+    problem: str | None = None  # why ``short`` is not usable, one of EXTERNAL_*
+
+
+@dataclass(frozen=True, slots=True)
 class LteBackup:
     """The LTE backup device and its data plan."""
 
@@ -180,6 +190,8 @@ class LteBackup:
 
     # The data plan's usage as another entity reports it; None without one
     external: ExternalUsage | None = None
+    # Whether the plan lasts, as another entity forecasts it; None without one
+    forecast: Forecast | None = None
 
     @property
     def console_plan_bytes(self) -> int | None:
@@ -275,15 +287,33 @@ class LteBackup:
         above, it counts also while the console's data limit is turned off,
         as long as the console still reports the plan's size.
         """
+        values = [] if (console := self.console_guard_percent) is None else [console]
+        external, size = self.external_bytes, self.external_total or self.hard_limit
+        if external is not None and size:
+            values.append(external / size * 100)
+        return max(values) if values else None
+
+    @property
+    def console_guard_percent(self) -> float | None:
+        """Return the console's highest share of its own data limit: billing period or calendar month.
+
+        The console cuts the backup off at that limit, whatever the plan
+        says, and then keeps it offline until it restarts.
+        """
         values = [
             used / self.hard_limit * 100
             for used in (self.console_plan_bytes, self.usage_bytes)
             if used is not None and self.hard_limit
         ]
-        external, size = self.external_bytes, self.external_total or self.hard_limit
-        if external is not None and size:
-            values.append(external / size * 100)
         return max(values) if values else None
+
+    @property
+    def plan_remaining(self) -> int | None:
+        """Return the bytes left of the plan this period; None without a size."""
+        used, limit = self.plan_bytes, self.plan_limit
+        if used is None or not limit:
+            return None
+        return max(limit - used, 0)
 
     def _percent(self, used: int | None) -> float | None:
         if used is None or not self.hard_limit or not self.limit_enabled:
@@ -599,6 +629,14 @@ def apply_billing(
         )
         for mac, device in state.lte.items()
     }
+    return replace(state, lte=lte)
+
+
+def apply_forecast(state: NetworkState, forecast: Forecast | None) -> NetworkState:
+    """Return the state with the forecast at every LTE device (the plan is one per console)."""
+    if forecast is None or not state.lte:
+        return state
+    lte = {mac: replace(device, forecast=forecast) for mac, device in state.lte.items()}
     return replace(state, lte=lte)
 
 
