@@ -6,16 +6,16 @@ rules:
   action-setup:
     status: exempt
     comment: >-
-      No service actions of its own. The switch and the button are entity
-      services; what they do is documented in the README.
+      No service actions of its own. The switch and the two buttons use Home
+      Assistant's own actions; what they do is documented in the README.
   appropriate-polling:
     status: done
     comment: >-
-      Push over the console's websocket; polling every 60 s only while nothing
-      changes, to fill gaps after reconnects.
+      States come by push over the console's websocket; numbers (latency,
+      data usage, remote clients) and the configuration are polled every 60 s.
   brands:
     status: done
-    comment: Brand images ship in brand/ (served locally since Home Assistant 2026.x).
+    comment: Brand images ship in brand/, which Home Assistant serves for custom integrations.
   common-modules: done
   config-flow: done
   config-flow-test-coverage: done
@@ -24,7 +24,7 @@ rules:
     comment: No requirement of its own; the client (api.py) uses aiohttp.
   docs-actions:
     status: exempt
-    comment: No service actions; the switch and the button are described in the README.
+    comment: No service actions; the switch and the two buttons are described in the README.
   docs-conditions:
     status: exempt
     comment: No conditions of its own.
@@ -48,12 +48,14 @@ rules:
   action-exceptions:
     status: exempt
     comment: >-
-      No service actions. The switch and the button raise translated
+      No service actions. The switch and the buttons raise translated
       HomeAssistantError and ServiceValidationError like actions would.
   config-entry-unloading: done
   docs-configuration-parameters:
     status: done
-    comment: The options (auto switch-back, LTE limit, expected link speeds) are in the README.
+    comment: >-
+      The settings of the page (switch-back, LTE limit, billing day, entities,
+      expected link speeds and more) are in the README, section Settings.
   docs-installation-parameters: done
   entity-unavailable: done
   integration-owner: done
@@ -104,7 +106,10 @@ rules:
   repair-issues: done
   stale-devices:
     status: exempt
-    comment: One config entry is one gateway; removing the entry removes the device.
+    comment: >-
+      One config entry is one gateway; removing the entry removes its devices.
+      An LTE device the console no longer reports keeps its device until the
+      entry is removed (no removal of single devices yet).
 
   # Platinum
   async-dependency:

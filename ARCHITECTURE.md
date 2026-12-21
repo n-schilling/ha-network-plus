@@ -75,7 +75,9 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
 - `device:sync` carries whole objects and replaces what is known;
   `device:update` carries only the changed fields (seen live: a single key)
   and is merged into the known object.
-- The poll's three requests run in parallel. A device pushed while the poll
+- The poll's five requests (devices, uplink configuration, active clients,
+  networks, traffic routes) run in parallel; the first two must succeed,
+  the others keep their last answer or are unknown. A device pushed while the poll
   is in flight keeps its pushed object, which is newer than the poll's
   snapshot; otherwise a snapshot from before a failover would turn it back
   and fire a false `restored`. Devices not pushed meanwhile take the poll's
@@ -129,7 +131,7 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   fails at once. Kept polls do not count toward the repair issue. Pushes are ignored while the last poll
   failed: the poll decides whether the console is healthy, so a failing poll
   is not hidden behind push data. A rejected login starts the reauth flow. A
-  missing clients endpoint only makes the VPN sensor unknown.
+  missing clients endpoint only makes the remote clients unknown.
 - The websocket is reconnected with a delay that doubles per failed attempt
   (5 s to 5 min) and resets as soon as a connection stood, however it ended.
 
@@ -144,7 +146,7 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
 - Uplink entities exist for every uplink the gateway monitors
   (`last_wan_status`), not for every configured WAN port. Uplinks and the LTE
   device that appear later get their entities without a reload
-  (`add_uplink_entities`, `add_lte_entities`).
+  (`add_dynamic_entities` in `entity.py`).
 - An uplink entity is unavailable while the gateway stops reporting that
   uplink; "offline" is reported only when the gateway says so.
 - Entities are what automations and dashboards need. Details (latency and
@@ -154,13 +156,13 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   signal stays a sensor, disabled by default, because its statistics are
   what a "signal got worse" helper needs.
 - **Link speed:** what a port (`wan1`, `wan2`, …; the LTE backup has none)
-  negotiated is on the page. The expected speed is an option per network group (`expected_speed_wan`,
-  … `_wan4`: static keys, so they have translations; the options flow shows
-  only the ports the gateway reports, and keeps the stored ones it cannot
-  show while the console is unreachable). The problem sensor "link slower than
-  expected" exists only for ports with an expectation and goes with it: the
-  options flow reloads the entry, and setup removes sensors without one. A
-  link that is down is unknown there, not slow. Speed and duplex are part of
+  negotiated is on the page. The expected speed is a setting of the page per
+  network group (`expected_speed_wan`, … `_wan4`); the page shows only the
+  ports the gateway reports, and a value stored for another port stays. The
+  problem sensor "link slower than expected" exists only for ports with an
+  expectation and goes with it: saving a changed speed reloads the entry,
+  and setup removes sensors without one. A link that is down is unknown
+  there, not slow. Speed and duplex are part of
   `essentials()`, so a renegotiated link shows through the websocket.
 - **SIM problem:** PIN required but not verified, or no PIN tries left. The
   console's `lte_state` is an attribute, not interpreted: only the healthy
@@ -197,22 +199,26 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
 
 - `frontend.py` serves `frontend/` under `/network_plus` once per run and
   registers the panel `network-plus` (`panel_custom`, `require_admin`,
-  module URL with the version so a release is fetched anew). It stays through
-  a reload, so an open page is not thrown out while an option changes, and
-  goes in `async_remove_entry` with the last console.
-- Two WebSocket commands, admin only (addresses and remote client names):
-  `network_plus/overview`, the consoles, and for the one asked for (else the
-  first) the state now and the history; `network_plus/about`, the
-  integration's version from `manifest.json` for the line at the bottom of
-  the page, apart from the overview so the line stays when the overview
-  fails. The page asks every
+  module URL with a hash of the file, so every changed page is fetched anew).
+  It stays through a reload, so an open page is not thrown out while the
+  entry reloads, and goes in `async_remove_entry` with the last console.
+- Five WebSocket commands, admin only (addresses, remote client names and
+  writes): `network_plus/overview`, the consoles, and for the one asked for
+  (else the first) the state now and the history; `network_plus/about`, the
+  integration's version from `manifest.json` for the version line, apart
+  from the overview so the line stays when the overview fails;
+  `network_plus/settings` and `network_plus/save_settings`, the settings of
+  the area Settings with their defaults and limits; and
+  `network_plus/start_backup_speedtest`, the speed test over the backup as
+  its button starts it. The page asks every
   30 s while it is open and visible; a push channel would add code for a page
   that shows minutes-old history. Only the answer to the latest request
   counts, so a console chosen while a request runs is not switched back.
 - `history.py` keeps one `Store` per console
   (`network_plus.history.<entry_id>`): the coordinator's events (failover,
-  restored, brief failover, uplink down/up, public IP changed without the
-  addresses), speed tests and drills from their bus events (deduplicated by
+  restored, brief failover, uplink down/up, public IP changed with the old
+  and the new address, status stuck, uplink unstable/stable, internet
+  lost/restored), speed tests and drills from their bus events (deduplicated by
   run or start time), and remote sessions from the client list on every
   coordinator update (a client that appears opens a session, one that leaves
   closes it; an unknown list changes nothing). Sessions are told apart by a
@@ -220,16 +226,18 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   the session but not handed to the page. The store has a version (1.2);
   a store of before keys were kept (1.1) is migrated when it is loaded:
   ended sessions stay, open ones without a key go. Saved 10 s after a change and
-  on unload; entries older than the option *Keep history* (365 days) go,
+  on unload; entries older than the setting *Keep history* (365 days) go,
   drills and open sessions stay.
 - The page is plain JavaScript without a build step, one file, built as
   STANDARD.md §7 of the repository template describes it, from Home
   Assistant's own elements, which the frontend has loaded already; colours
-  come from the theme. The frame is `hass-tabs-subpage` with three areas as
+  come from the theme. The frame is `hass-tabs-subpage` with four areas as
   its tabs (in the header on a wide screen, at the bottom on a narrow one):
-  Uplinks (`/network-plus/uplinks/status`, `/uplinks/history`), Tests
-  (`/tests/speedtests`, `/tests/drills`) and Remote (`/remote/now`,
-  `/remote/sessions`); the pages of an area are an `ha-tab-group` below the
+  Uplinks (`/network-plus/uplinks/status`, `/uplinks/history`,
+  `/uplinks/addresses`), Tests (`/tests/speedtests`, `/tests/drills`,
+  `/tests/backuptest`), Remote (`/remote/now`, `/remote/sessions`,
+  `/remote/devices`) and Settings (`/settings/lines`, `/settings/backup`,
+  `/settings/keep`); the pages of an area are an `ha-tab-group` below the
   header. The addresses of before go to their new place by
   `history.replaceState` (`/events`, `/speedtests`, `/drills`; `/uplinks`
   and `/remote` are areas and open their first page). The chosen console is
@@ -243,10 +251,10 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   (in-app navigation). Explanations sit behind an (i) (`ha-icon-button` with
   `ha-tooltip`), states and errors are one line (`ha-alert`), numbers follow
   the number format of the user's profile, states shown by colour also have
-  a word (badges, the kinds in the history, the LTE bar, the chart). The page
-  has no settings, so no setup area: the version line is at the bottom of
-  every page. Its URL carries a hash of the file, so a browser fetches every
-  changed page. It holds no version of its own.
+  a word (badges, the kinds in the history, the LTE bar, the chart). The
+  version line sits at the bottom of the first page of Settings
+  (`/settings/lines`), also when the overview could not be read. The page
+  holds no version of its own.
 
 ## The admin opt-in, the switch "Enforce backup uplink" and the speed test buttons
 
@@ -330,35 +338,60 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   state machine. A timeout or a refused command is a warning in the log; the
   drill protocol and the speed test event report what did happen. The
   policy, when to measure and whom to tell, stays in automations. On an
-  unload (reload, options, stop) `async_unload_entry` cancels the task and
+  unload (reload, a changed setting, stop) `async_unload_entry` cancels the task and
   waits for it before Home Assistant detaches the sessions, so its `finally`
   switches the uplink on over the admin session that still stands. If that
   fails, the auto-off timer, re-armed from the entry's data at the next
   setup, does it. The task starts eagerly; a refusal before the first request
   ends it before it is stored, so it is kept only while it runs.
 
+## Discovery
+
+- The manifest's `ssdp` matchers are the ones Home Assistant's own
+  `unifi_discovery` uses for the Dream Machines (manufacturer "Ubiquiti
+  Networks", model description "UniFi Dream Machine", "… Pro", "… SE",
+  "… Pro Max"). `unifi_discovery` itself hands its finds only to the core
+  integrations it names, so a custom integration cannot join it. DHCP is not
+  used: Ubiquiti's MAC prefixes would offer every access point and switch.
+- A Dream Machine announces its MAC as UPnP serial number; `format_mac` of it
+  is the unique ID the config flow sets from the gateway's MAC, so an entry
+  or an ignored find is not offered again. The flow then shows the usual
+  form with the announced address filled in.
+- Anyone in the network can announce a console's MAC. An entry set up at an
+  IP address therefore takes a new announced address only if it checks the
+  certificate (trusted chain or pinned) and a login at the new address,
+  with that check, finds the same gateway (`_async_moved_to`). The check
+  runs in the TLS handshake, before any password is sent; without a
+  certificate check nothing is sent and nothing changes. A host name stays.
+
 ## Repair issues
 
-Three conditions need a person and get an issue in Settings → Repairs, none
+Four conditions need a person and get an issue in Settings → Repairs, none
 fixable from Home Assistant. Issue IDs end with the entry ID, so two consoles
 do not share them, and `async_remove_entry` drops them with the entry.
 
-- **Console not reachable:** after `UNREACHABLE_POLLS` (15) consecutive
-  failed polls, deleted with the next successful one. Fewer failures are
+- **Console not reachable:** after failed polls for the minutes of the
+  setting *Console unreachable after* (default 15, one poll a minute),
+  deleted with the next successful one. Fewer failures are
   normal (a reboot of the console) and only make the entities unavailable.
 - **LTE data limit turned off:** per LTE device, from the poll; the console
   keeps the old limit value, so the sensors do not use it; only the guard of
   "Enforce backup uplink" still goes by it, rather than by nothing.
 - **Admin user cannot write:** checked once per setup with
   `can_manage_network()` (lacking role, or login rejected), and raised at
-  once when a write of the switch comes back with 403. A console that does
-  not answer the check leaves the issue as it is.
+  once when a write of the switch or a button comes back with 403. A console
+  that does not answer the check leaves the issue as it is.
+- **Status of an uplink stuck:** the console reports its cellular backup
+  offline although it works: the gateway routed over it for
+  `STALE_CARRIED_DELAY` (2 min), or its device looked working for the
+  setting *Status stuck after* (default 30 min). Deleted once the console
+  reports the uplink online again or the evidence is gone.
 
 ## Decisions taken on purpose
 
 - **Own client, not `aiounifi`.** The built-in UniFi integration pins
   `aiounifi`; a second requirement on it could conflict, and this integration
-  needs only a login, two GETs and the websocket.
+  needs only a login, a handful of requests and the websocket.
 - **Own aiohttp session** via `async_create_clientsession` with
   `DummyCookieJar()`: the client sends the session token itself (see
   above), so the session keeps no cookies; that also works for consoles
@@ -396,11 +429,12 @@ do not share them, and `async_remove_entry` drops them with the entry.
   offered yet.
 - **Addresses** are the uplink port's addresses: what the provider assigned,
   or a private address behind another router (double NAT); only link-local,
-  unspecified, loopback and multicast are left out. They live in disabled
+  unspecified, loopback and multicast are left out. They live in the
   `public_ip_changed` event of the entity "Internet", whose `address` and
-  `previous` are unrecorded attributes: automations get them, the recorder,
-  logbook and backups do not. The page's history keeps only uplink and
-  family. An address that appears or vanishes is no change event.
+  `previous` are unrecorded attributes: automations get them, the recorder
+  and logbook do not. The page's history keeps the old and the new address
+  in its own store, for administrators (troubleshooting); diagnostics never
+  show them. An address that appears or vanishes is no change event.
 - **Brief failover tolerance:** a transition timestamp within 30 s of a seen
   switch belongs to that switch. This compares the console's clock with Home
   Assistant's; both are expected to run on NTP.
@@ -415,7 +449,8 @@ do not share them, and `async_remove_entry` drops them with the entry.
   month (billing period for the period's value) a drop of at most 1 % of the
   value, at least 1 MiB, therefore keeps the last value (`model.hold_lte_counters`);
   a larger drop or a new month is taken as the console reports it.
-- **Billing day** (option, 2 to 28): the period's usage is the console's
+- **Billing day** (setting, 1 to 28; 1 is the calendar month the console
+  counts itself): the period's usage is the console's
   counter minus the reported days of the month before the billing day, or,
   before the billing day, the counter plus the previous month's total minus
   its days before the billing day (`model.period_usage`). Only closed days
@@ -501,6 +536,10 @@ while the websocket was recorded. Observed:
   2.5G WAN port reported `speed` 2500, `full_duplex` true, `max_speed` 10000.
 - Clients of VPN servers (WireGuard, OpenVPN, L2TP): only Teleport was
   available for a live check; types other than `WIRED`/`WIRELESS` are counted.
+- Discovery against a real console: from the development machine no SSDP
+  answer came, so the announcement fields (serial number as MAC, model
+  description) are taken from Home Assistant's own matchers and its earlier
+  UniFi discovery, not seen live.
 
 ## Tests
 
@@ -509,9 +548,12 @@ runtime objects (`gateway()`, `lte_device()`, `teleport_client()`). The tests
 cover the client against a fake aiohttp session, the model, the config flow,
 the entities with websocket pushes and polls, the switch, the button, the
 repair issues and the diagnostics; `tests/test_certificate.py` checks the
-pinning against a real TLS server on 127.0.0.1. The page checks
+pinning against a real TLS server on 127.0.0.1, `tests/test_discovery.py` the
+SSDP discovery, `tests/test_images.py` the pictures and brand icons and
+`tests/test_quality_scale.py` `quality_scale.yaml`. The page checks
 (`scripts/panel/check_panel.py`) run Home Assistant with two made-up consoles
 (`scripts/panel/fake_console.py`, HTTPS with their own certificates) and a
-browser. CI runs ruff, mypy in strict mode, hassfest, the HACS check, pytest
-with a coverage floor of 99 % and the page checks; `scripts/check.sh` runs the
-same locally.
+browser; they are run by hand, not in CI. CI runs ruff, the changelog,
+translation and link checks, mypy in strict mode, hassfest, the HACS check
+and pytest with a coverage floor of 100 %; `scripts/check.sh` runs the same
+locally, plus the page checks when their environment exists.

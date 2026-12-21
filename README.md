@@ -102,7 +102,7 @@ Network Plus reads the console with a local read-only user and pushes what chang
 
 Which internet uplink of the gateway is online, which one carries the traffic, and an event whenever the gateway fails over to its backup (for example LTE) or returns.
 
-The built-in UniFi integration reports latency, but not whether an uplink is down or which one is active. A failover that lasts a few seconds is easy to miss by polling, so this integration listens to the console's websocket, which sends the gateway's state about once a second. Numbers (latency, speed test, data usage, remote clients) are sampled every 60 seconds instead, so the recorder is not flooded.
+The built-in UniFi integration reports latency, but not whether an uplink is down or which one is active. A failover that lasts a few seconds is easy to miss by polling, so this integration listens to the console's websocket, which sends the gateway's state about once a second. Numbers (latency, data usage, remote clients) are sampled every 60 seconds instead, so the recorder is not flooded; a speed test that starts or finishes shows at once.
 
 Entities are kept to what automations and dashboards need. The details (link speed, addresses, the gateway's own latency and availability per uplink) and the history (switches, speed tests, drills, remote sessions) are on [the page](#the-page).
 
@@ -174,8 +174,8 @@ If the console has an LTE backup device, it gets a device of its own below the g
 - **Tests › Drills** (`/tests/drills`): every backup drill with failover time, return time and LTE data, and the averages. A tap on a drill opens its steps (`/tests/drills/<start>`): the switch to the backup, the speed test if it was one, the switch back and the return, with their times, and the result; a drill from before 0.20.0 shows its durations only.
 - **Tests › Backup test** (`/tests/backuptest`, with the admin opt-in): starts the speed test over the backup uplink after a question, and shows its steps while it runs (switch to the backup, the speed test, switch back, back on the preferred uplink) with their times, then the result: download, upload, ping, LTE data and duration. If a step does not happen in time, the line says which. The last test stays on this page until the next one or a restart of Home Assistant; its steps are kept with its drill under **Tests › Drills**.
 - **Remote › Connected now** and **Remote › Sessions** (`/remote/now`, `/remote/sessions`): the Teleport and VPN clients connected now with the network they land in and their download and upload, and the finished sessions with their volume (the last values read before the session ended, so up to a minute may be missing).
-- **Settings › Uplinks**, **Settings › Backup & LTE**, **Settings › History** (`/settings/lines`, `/settings/backup`, `/settings/keep`): the [settings](#settings).
 - **Remote › Known devices** (`/remote/devices`): every remote client the console knows, connected now or before, with its network and when it was last connected, from the console's client history (read every 15 minutes). The console does not report a remote client's public address, so the page cannot show where it connects from.
+- **Settings › Uplinks**, **Settings › Backup & LTE**, **Settings › History** (`/settings/lines`, `/settings/backup`, `/settings/keep`): the [settings](#settings).
 
 The addresses of before (`/network-plus/events`, `/speedtests`, `/drills`, `/uplinks`, `/remote`) lead to the page that took their place. Explanations, such as how long something is kept, sit behind an (i) in a card's title.
 
@@ -543,6 +543,7 @@ On the page, area **Settings**; each setting is a row with its explanation behin
 - The page's history starts with the installation and is kept per console in Home Assistant's storage, not in the recorder; a backup of Home Assistant contains it.
 - The only writes are the switch "Enforce backup uplink" and the two speed test buttons, and only with the admin opt-in. A speed test runs over the active uplink; the console offers no way to pick one, which is why the backup is measured by switching the preferred uplink off.
 - Remote clients are those the console lists as connected; of VPN servers only Teleport was tested.
+- Discovery covers the Dream Machines only (SSDP, in Home Assistant's network segment) and has not been tried against a real console yet; other consoles are added by their address.
 - Events are derived from state changes, not from the console's event log; packet loss and "failed multiple times" are not reported.
 - "<network> Internet" follows the console's configuration, it does not test the network. Tested against a console with one wired uplink and an LTE backup; two wired uplinks, a 5G backup and traffic routes with kill switch follow the configuration as UniFi Network documents it, not a test.
 
@@ -569,10 +570,10 @@ Of the gateway:
 | Binary sensor "Backup uplink active" | On while another uplink than the preferred one carries the traffic. The attribute `drill` is true while that is on purpose: from "Enforce backup uplink" switching the preferred uplink off until the gateway routes over it again, also while the uplink is on its way back (at most five minutes after the switch-back) |
 | Sensor "Active uplink" | `wan`, `wan2`, `wan_lte_failover`, …; the attribute `uplink_name` holds the name set in UniFi Network. The attributes `uplinks` (`key`, `name`, `entity_id` of the uplink's binary sensor, `preferred`, `cellular`) and `networks` (`name`, `entity_id` of the network's binary sensor) list what a dashboard would show; an `entity_id` is empty while that sensor is disabled or removed. Both are not recorded. The attribute `internet_lost` is true while the [internet is lost](#uplinks-and-failover) |
 | Sensor "Active uplink since" | When the active uplink took over: the last failover or return in the history, or a later switch to or from a cellular backup as the gateway reports it. Unknown while neither knows one. Unlike "last changed", it survives a restart of Home Assistant |
-| Sensor "Internet latency" | Latency on the uplink that carries the traffic, one series across failovers |
+| Sensor "Internet latency" | Latency on the uplink that carries the traffic, one series across failovers; attribute `uplink` (the key of that uplink) |
 | Event "Internet" | `failover`, `restored`, `brief_failover`, `uplink_down`, `uplink_up`, `public_ip_changed`, `drill_completed`, `status_stale`, `uplink_unstable`, `uplink_stable`, `internet_lost`, `internet_restored` |
 | Binary sensor "<network> Internet", per local network | On while the network reaches the internet over the uplink that carries it now, see [Internet per network](#internet-per-network); attribute `uplinks` |
-| Binary sensor "<uplink> link slower than expected" | Only with an expected link speed in the settings: on while the port negotiated less than that, or half duplex. A link that is down is not slow; the sensor is unknown then |
+| Binary sensor "<uplink> link slower than expected" | Only with an expected link speed in the settings: on while the port negotiated less than that, or half duplex. A link that is down is not slow; the sensor is unknown then. Attributes `link_speed`, `expected_speed` (Mbit/s) and `full_duplex` |
 
 With the admin opt-in, for administrators and automations only:
 
@@ -586,8 +587,8 @@ Of an LTE backup device:
 
 | Entity | What it shows |
 |---|---|
-| Sensor "LTE data used" | Share of the data plan used this month (or billing period, see below), in percent. Unknown while the limit is turned off and no entity reports the plan's size. With an entity for the usage: attribute `source` |
-| Sensor "LTE data this month" | Bytes used this month, as the console counts them; the monthly drop is the reset. With a billing day: the bytes of the billing period. With an entity for the usage: its value while it counts, attributes `source`, `console_bytes`, `external_reported_at`, `external_problem` (see [LTE backup](#lte-backup)) |
+| Sensor "LTE data used" | Share of the data plan used this month (or billing period, see below), in percent. Unknown while the limit is turned off and no entity reports the plan's size. With a billing day: attribute `month_percent` (the console's share of the calendar month). With an entity for the usage: attribute `source` |
+| Sensor "LTE data this month" | Bytes used this month, as the console counts them; the monthly drop is the reset. With a billing day: the bytes of the billing period, attribute `month_bytes` (the console's monthly counter). With an entity for the usage: its value while it counts, attributes `source`, `console_bytes`, `external_reported_at`, `external_problem` (see [LTE backup](#lte-backup)) |
 | Sensor "LTE data limit" (diagnostic) | The data plan set in UniFi Network, or the size an entity reports; attribute `warning_bytes` is the warning limit. Unknown while the limit is turned off and no entity reports the size. With an entity for the usage: attribute `source` |
 | Sensor "LTE signal" (diagnostic, disabled) | RSSI in dBm; attribute `rsrp` |
 | Binary sensor "SIM problem" | On while the SIM keeps the device from connecting: a PIN the device could not verify, or no PIN tries left (the SIM wants its PUK). Attributes `state` and `pin_tries_left` |
@@ -608,7 +609,7 @@ Of an LTE backup device:
 
 Network Plus is part of the official catalog of the [Home Assistant Marketplace](https://www.home-assistant.io/integrations/marketplace/): you find it there by its name, with nothing to add first. There are three ways to install it, and each one is complete in itself. All need Home Assistant 2026.12 or later.
 
-You need a UniFi OS console with a gateway (Dream Machine, Cloud Gateway, UXG) and UniFi Network 10, and a local user of the console; the read-only role is enough. Accounts of UI.com do not work. Developed against a Dream Machine with UniFi Network 10.
+You need a UniFi OS console with a gateway (Dream Machine, Cloud Gateway, UXG) and UniFi Network 10, and a local user of the console; the read-only role is enough. Accounts of UI.com do not work. Developed against a Dream Machine SE with UniFi Network 10.
 
 ### Easy installation
 
@@ -638,7 +639,7 @@ Without the Marketplace, by copying the files yourself. Home Assistant then does
 
 ### Discovery
 
-A Dream Machine (Dream Machine, Pro, SE, Pro Max) announces itself in the network, and Home Assistant offers it under **Settings → Devices & services** as *Discovered* once Network Plus is installed. **Add** opens the same form as above with the address filled in. A console already set up is not offered again. If it was set up at an IP address and announces another one, the entry takes the new address by itself, but only when the entry checks the certificate (*Verify the certificate* with a trusted certificate, or *Pin the certificate*) and the console at the new address passes that check and has the same gateway: any device in the network could announce itself as the console, and the passwords never go to an address that was not checked. Without a certificate check, and for a host name (the certificate is for it), the entry stays as it is; change the address with Reconfigure. Other consoles (Cloud Gateway, UXG) and consoles in another network segment than Home Assistant are added by their address as above.
+A Dream Machine (Dream Machine, Pro, SE, Pro Max) announces itself in the network, and Home Assistant offers it under **Settings → Devices & services** as *Discovered* once Network Plus is installed. **Add** opens the same form as above with the address filled in. A console already set up is not offered again. If it was set up at an IP address and announces another one, the entry takes the new address by itself, but only when the entry checks the certificate (*Verify the certificate* with a trusted certificate, or *Pin the certificate*) and the console at the new address passes that check and has the same gateway: any device in the network could announce itself as the console, and the passwords never go to an address that was not checked. Without a certificate check, and for a host name (the certificate is for it), the entry stays as it is; change the address with Reconfigure. Other consoles (Cloud Gateway, UXG) and consoles in another network segment than Home Assistant are added by their address as above. The discovery follows the announcements Home Assistant's own UniFi discovery matches for these models; it has not been tried against a real console yet.
 
 ### Installation parameters
 
@@ -665,7 +666,7 @@ uv venv --python 3.14 && uv pip install -r requirements_test.txt \
 scripts/check.sh
 ```
 
-`scripts/check.sh` runs what CI runs: ruff, the changelog and translation checks, mypy, the tests with their coverage threshold, the page checks and hassfest in Docker. The page check is not part of CI: run `scripts/check.sh` before a release that changes the page.
+`scripts/check.sh` runs what CI runs: ruff, the changelog check, the translation checks (English as `strings.json`, every language with every text), the link check of the documents, mypy, the tests with their coverage threshold (100 %), the page checks and hassfest in Docker. CI also runs the HACS check. The page check is not part of CI: run `scripts/check.sh` before a release that changes the page.
 
 The page checks start two made-up consoles (HTTPS on 127.0.0.1 with their own certificates) and a throwaway Home Assistant, reachable from this machine only, add the consoles through the config flow (one pinned, one with the check off), and drive the page in a headless browser (every page in Home Assistant's frame with its four areas, the page's own tab, stamp, refresh and the integration button; old addresses, the console in the address and a change of the query alone; every (i); an unknown console as one error line; a console not loaded; numbers with a decimal comma and in German; refresh; the version line on the first page of the settings; the settings saved, kept and refused out of their limits; phone width, dark mode; no page and no admin writes for non-administrators), then stop Home Assistant again. They need their own environment:
 
