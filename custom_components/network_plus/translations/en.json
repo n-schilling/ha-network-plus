@@ -1,5 +1,6 @@
 {
   "config": {
+    "flow_title": "{name} ({host})",
     "step": {
       "user": {
         "description": "Add a UniFi OS console with a gateway (for example a Dream Machine or a Cloud Gateway). Use a local user of the console; the read-only role is enough.",
@@ -85,7 +86,8 @@
       "already_configured": "This gateway is already set up.",
       "reauth_successful": "The console was updated.",
       "reconfigure_successful": "The console was updated.",
-      "wrong_gateway": "This console has a different gateway than the one set up."
+      "wrong_gateway": "This console has a different gateway than the one set up.",
+      "incomplete_discovery": "The console announced itself without its address or serial number. Add it by its address instead."
     }
   },
   "entity": {

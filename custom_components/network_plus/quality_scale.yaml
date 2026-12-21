@@ -1,4 +1,4 @@
-# Integration quality scale, checked against the rules of Home Assistant 2026.10.
+# Integration quality scale, checked against the rules of Home Assistant 2026.11.
 # hassfest only validates this file for core integrations; it documents the
 # state of this custom integration rule by rule.
 rules:
@@ -25,9 +25,15 @@ rules:
   docs-actions:
     status: exempt
     comment: No service actions; the switch and the button are described in the README.
+  docs-conditions:
+    status: exempt
+    comment: No conditions of its own.
   docs-high-level-description: done
   docs-installation-instructions: done
   docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: No triggers of its own.
   entity-event-setup: done
   entity-unique-id: done
   has-entity-name: done
@@ -36,7 +42,7 @@ rules:
   test-before-setup: done
   unique-config-entry:
     status: done
-    comment: A gateway can be added once (unique ID: its MAC).
+    comment: "A gateway can be added once (unique ID: its MAC)."
 
   # Silver
   action-exceptions:
@@ -56,7 +62,7 @@ rules:
   reauthentication-flow: done
   test-coverage:
     status: done
-    comment: CI fails below 99 %.
+    comment: CI fails below 100 %.
 
   # Gold
   devices: done
@@ -64,9 +70,16 @@ rules:
     status: done
     comment: Without address, user, password, MAC, uplink names or failover times.
   discovery:
-    status: todo
-    comment: The console could be found by DHCP or SSDP; not done yet.
-  discovery-update-info: todo
+    status: done
+    comment: >-
+      SSDP, with the matchers Home Assistant's UniFi discovery uses for the
+      Dream Machines; the form comes with the address filled in. Not DHCP:
+      Ubiquiti's MAC prefixes would offer every access point and switch.
+  discovery-update-info:
+    status: done
+    comment: >-
+      A console set up at an IP address gets the announced one; a host name
+      stays, the certificate is for it.
   docs-data-update: done
   docs-examples: done
   docs-known-limitations: done

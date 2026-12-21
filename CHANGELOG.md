@@ -4,6 +4,16 @@ All notable changes are listed here. The format follows [Keep a Changelog](https
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-21
+
+### Added
+
+- **Discovery.** Home Assistant finds a Dream Machine (Dream Machine, Pro, SE, Pro Max) in the network by itself and offers it under **Settings › Devices & services** as *Discovered*; adding it opens the usual form with the address filled in. A console already set up is not offered again; if it was set up at an IP address and announces a new one, the entry takes the new address. A host name stays as it is.
+
+### Fixed
+
+- `quality_scale.yaml` is valid YAML again and names every rule up to Platinum; a test checks it.
+
 ## [0.22.1] - 2026-12-19
 
 ### Changed

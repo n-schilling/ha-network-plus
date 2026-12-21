@@ -636,6 +636,10 @@ Without the Marketplace, by copying the files yourself. Home Assistant then does
 4. Restart Home Assistant.
 5. **Settings → Devices & services → Add integration → Network Plus.**
 
+### Discovery
+
+A Dream Machine (Dream Machine, Pro, SE, Pro Max) announces itself in the network, and Home Assistant offers it under **Settings → Devices & services** as *Discovered* once Network Plus is installed. **Add** opens the same form as above with the address filled in. A console already set up is not offered again; if it was set up at an IP address and announces another one, the entry takes the new address by itself. A host name is kept, because the certificate is for it. Other consoles (Cloud Gateway, UXG) and consoles in another network segment than Home Assistant are added by their address as above.
+
 ### Installation parameters
 
 | Parameter | Description |

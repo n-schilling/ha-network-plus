@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from ipaddress import ip_address
 from typing import Any
+from urllib.parse import urlparse
 
 import probatio
 
@@ -15,7 +17,14 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, CONF_VERIFY_SSL
 from homeassistant.core import callback
+from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from homeassistant.helpers.service_info.ssdp import (
+    ATTR_UPNP_FRIENDLY_NAME,
+    ATTR_UPNP_MODEL_DESCRIPTION,
+    ATTR_UPNP_SERIAL,
+    SsdpServiceInfo,
+)
 
 from . import create_client
 from .api import (
@@ -39,6 +48,14 @@ from .model import Gateway, parse_state
 
 PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 ADMIN_KEYS = (CONF_USE_ADMIN, CONF_ADMIN_USERNAME, CONF_ADMIN_PASSWORD)
+
+
+def _is_ip_address(host: str) -> bool:
+    try:
+        ip_address(host)
+    except ValueError:
+        return False
+    return True
 
 
 class CannotConnect(Exception):
@@ -102,6 +119,8 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
     _presented: str = ""
     # A fingerprint confirmed in this flow, by host
     _confirmed: tuple[str, str] | None = None
+    # The address a console announced itself at, filled into the form
+    _discovered_host: str | None = None
 
     async def _async_validate(self, data: dict[str, Any]) -> Gateway:
         """Log in and find the gateway."""
@@ -280,10 +299,44 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         if not allowed:
             raise NotAdmin
 
+    async def async_step_ssdp(self, discovery_info: SsdpServiceInfo) -> ConfigFlowResult:
+        """A console announced itself in the network: offer it, with its address filled in.
+
+        A Dream Machine announces its MAC as serial number, the unique ID of
+        its entry. A console already set up at an IP address gets the
+        announced one when it changed; a host name stays, it is the one the
+        certificate is for.
+        """
+        host = urlparse(discovery_info.ssdp_location or "").hostname
+        serial = discovery_info.upnp.get(ATTR_UPNP_SERIAL)
+        if not host or not serial:
+            return self.async_abort(reason="incomplete_discovery")
+        mac = format_mac(str(serial))
+        await self.async_set_unique_id(mac)
+        entry = self.hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, mac)
+        updates = (
+            {CONF_HOST: host}
+            if entry is not None and _is_ip_address(str(entry.data.get(CONF_HOST, "")))
+            else None
+        )
+        self._abort_if_unique_id_configured(updates=updates)
+        self._discovered_host = host
+        self.context["title_placeholders"] = {
+            "name": str(
+                discovery_info.upnp.get(ATTR_UPNP_FRIENDLY_NAME)
+                or discovery_info.upnp.get(ATTR_UPNP_MODEL_DESCRIPTION)
+                or "UniFi OS"
+            ),
+            "host": host,
+        }
+        self.context["configuration_url"] = f"https://{host}"
+        return await self.async_step_user()
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the console's address and a local user; admin features are an opt-in."""
         if user_input is None:
-            return self._async_show_step("user", {}, {})
+            suggested = {CONF_HOST: self._discovered_host} if self._discovered_host else {}
+            return self._async_show_step("user", {}, suggested)
         data = {**user_input, CONF_HOST: user_input[CONF_HOST].strip()}
         result, errors = await self._async_connect("user", data)
         return result or self._async_show_step("user", errors, data)
