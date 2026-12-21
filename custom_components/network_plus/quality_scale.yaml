@@ -78,8 +78,10 @@ rules:
   discovery-update-info:
     status: done
     comment: >-
-      A console set up at an IP address gets the announced one; a host name
-      stays, the certificate is for it.
+      A console set up at an IP address gets the announced one once it was
+      checked there with the entry's certificate check (trusted chain or
+      pinned) and has the same gateway; without a certificate check, or with
+      a host name, the entry stays as it is.
   docs-data-update: done
   docs-examples: done
   docs-known-limitations: done

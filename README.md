@@ -638,7 +638,7 @@ Without the Marketplace, by copying the files yourself. Home Assistant then does
 
 ### Discovery
 
-A Dream Machine (Dream Machine, Pro, SE, Pro Max) announces itself in the network, and Home Assistant offers it under **Settings → Devices & services** as *Discovered* once Network Plus is installed. **Add** opens the same form as above with the address filled in. A console already set up is not offered again; if it was set up at an IP address and announces another one, the entry takes the new address by itself. A host name is kept, because the certificate is for it. Other consoles (Cloud Gateway, UXG) and consoles in another network segment than Home Assistant are added by their address as above.
+A Dream Machine (Dream Machine, Pro, SE, Pro Max) announces itself in the network, and Home Assistant offers it under **Settings → Devices & services** as *Discovered* once Network Plus is installed. **Add** opens the same form as above with the address filled in. A console already set up is not offered again. If it was set up at an IP address and announces another one, the entry takes the new address by itself, but only when the entry checks the certificate (*Verify the certificate* with a trusted certificate, or *Pin the certificate*) and the console at the new address passes that check and has the same gateway: any device in the network could announce itself as the console, and the passwords never go to an address that was not checked. Without a certificate check, and for a host name (the certificate is for it), the entry stays as it is; change the address with Reconfigure. Other consoles (Cloud Gateway, UXG) and consoles in another network segment than Home Assistant are added by their address as above.
 
 ### Installation parameters
 

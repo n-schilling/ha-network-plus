@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant import config_entries
-from homeassistant.const import CONF_HOST
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.ssdp import (
@@ -19,9 +20,14 @@ from homeassistant.helpers.service_info.ssdp import (
     SsdpServiceInfo,
 )
 
-from custom_components.network_plus.const import CONF_USE_ADMIN, DOMAIN
+from custom_components.network_plus.api import (
+    NetworkAuthError,
+    NetworkCertificateError,
+    NetworkError,
+)
+from custom_components.network_plus.const import CONF_CERT_FINGERPRINT, CONF_USE_ADMIN, DOMAIN
 
-from .conftest import ENTRY_DATA, HOST, MAC, FakeConsole
+from .conftest import ENTRY_DATA, FINGERPRINT, HOST, MAC, FakeConsole, gateway
 
 NEW_HOST = "192.0.2.9"
 MANIFEST = Path(__file__).parents[1] / "custom_components" / DOMAIN / "manifest.json"
@@ -92,28 +98,89 @@ async def test_discovered_console_without_name(hass: HomeAssistant, console: Fak
 
 
 async def test_discovered_console_already_set_up(
-    hass: HomeAssistant, config_entry: MockConfigEntry
+    hass: HomeAssistant, console: FakeConsole, config_entry: MockConfigEntry
 ) -> None:
-    """A console set up at the announced address is not offered again."""
+    """A console set up at the announced address is not offered again, nor contacted."""
     config_entry.add_to_hass(hass)
     result = await _discover(hass, _ssdp())
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     assert config_entry.data[CONF_HOST] == HOST
+    assert console.created_with == []
 
 
 async def test_changed_address_updates_the_entry(
-    hass: HomeAssistant, config_entry: MockConfigEntry
+    hass: HomeAssistant, console: FakeConsole, config_entry: MockConfigEntry
 ) -> None:
-    """A console set up at an IP address gets the new one instead of a second offer."""
+    """A checked console at a new IP address updates the entry instead of a second offer."""
     config_entry.add_to_hass(hass)
     result = await _discover(hass, _ssdp(host=NEW_HOST))
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
     assert config_entry.data == {**ENTRY_DATA, CONF_HOST: NEW_HOST}
+    # Checked at the new address, with the certificate check of the entry
+    assert console.created_with == [
+        (NEW_HOST, ENTRY_DATA[CONF_USERNAME], ENTRY_DATA[CONF_PASSWORD])
+    ]
+    assert console.pinned == [None]
 
 
-async def test_host_name_is_kept(hass: HomeAssistant) -> None:
+async def test_changed_address_with_a_pinned_certificate(
+    hass: HomeAssistant, console: FakeConsole
+) -> None:
+    """A pinned certificate is the check: only that certificate is taken at the new address."""
+    data = {**ENTRY_DATA, CONF_VERIFY_SSL: False, CONF_CERT_FINGERPRINT: FINGERPRINT}
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=MAC, data=data)
+    entry.add_to_hass(hass)
+    await _discover(hass, _ssdp(host=NEW_HOST))
+    assert entry.data == {**data, CONF_HOST: NEW_HOST}
+    assert console.pinned == [FINGERPRINT]
+
+
+async def test_no_address_change_without_a_certificate_check(
+    hass: HomeAssistant, console: FakeConsole
+) -> None:
+    """Without a certificate check the passwords never go to an announced address."""
+    data = {**ENTRY_DATA, CONF_VERIFY_SSL: False}
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=MAC, data=data)
+    entry.add_to_hass(hass)
+    result = await _discover(hass, _ssdp(host=NEW_HOST))
+    assert result["reason"] == "already_configured"
+    assert entry.data == data
+    assert console.created_with == []
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        NetworkError("down"),
+        NetworkAuthError("no"),
+        NetworkCertificateError("not trusted"),
+    ],
+)
+async def test_no_address_change_when_the_check_fails(
+    hass: HomeAssistant, console: FakeConsole, config_entry: MockConfigEntry, error: Exception
+) -> None:
+    """Another device at the announced address (unreachable, other login, other certificate)."""
+    config_entry.add_to_hass(hass)
+    console.error = error
+    result = await _discover(hass, _ssdp(host=NEW_HOST))
+    assert result["reason"] == "already_configured"
+    assert config_entry.data[CONF_HOST] == HOST
+
+
+@pytest.mark.parametrize("devices", [[], [gateway(mac="02:00:00:00:00:01")]])
+async def test_no_address_change_for_another_gateway(
+    hass: HomeAssistant, console: FakeConsole, config_entry: MockConfigEntry, devices: list
+) -> None:
+    """A console at the announced address without the entry's gateway changes nothing."""
+    config_entry.add_to_hass(hass)
+    console.devices = devices
+    await _discover(hass, _ssdp(host=NEW_HOST))
+    assert config_entry.data[CONF_HOST] == HOST
+
+
+async def test_host_name_is_kept(hass: HomeAssistant, console: FakeConsole) -> None:
     """A host name stays: the certificate is for it."""
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -124,6 +191,7 @@ async def test_host_name_is_kept(hass: HomeAssistant) -> None:
     result = await _discover(hass, _ssdp(host=NEW_HOST))
     assert result["reason"] == "already_configured"
     assert entry.data[CONF_HOST] == "console.example.org"
+    assert console.created_with == []
 
 
 async def test_ignored_console_stays_ignored(hass: HomeAssistant) -> None:

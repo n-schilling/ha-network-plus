@@ -303,9 +303,12 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         """A console announced itself in the network: offer it, with its address filled in.
 
         A Dream Machine announces its MAC as serial number, the unique ID of
-        its entry. A console already set up at an IP address gets the
-        announced one when it changed; a host name stays, it is the one the
-        certificate is for.
+        its entry. Anyone in the network can announce that MAC, so an entry
+        set up at an IP address takes a new announced address only if it
+        checks the certificate (trusted chain or pinned) and the console at
+        the new address, checked that way, has the same gateway; the
+        passwords never go to an address that was not checked. A host name
+        stays, it is the one the certificate is for.
         """
         host = urlparse(discovery_info.ssdp_location or "").hostname
         serial = discovery_info.upnp.get(ATTR_UPNP_SERIAL)
@@ -314,11 +317,9 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         mac = format_mac(str(serial))
         await self.async_set_unique_id(mac)
         entry = self.hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, mac)
-        updates = (
-            {CONF_HOST: host}
-            if entry is not None and _is_ip_address(str(entry.data.get(CONF_HOST, "")))
-            else None
-        )
+        updates = None
+        if entry is not None and await self._async_moved_to(entry.data, host, mac):
+            updates = {CONF_HOST: host}
         self._abort_if_unique_id_configured(updates=updates)
         self._discovered_host = host
         self.context["title_placeholders"] = {
@@ -331,6 +332,20 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         }
         self.context["configuration_url"] = f"https://{host}"
         return await self.async_step_user()
+
+    async def _async_moved_to(self, data: Mapping[str, Any], host: str, mac: str) -> bool:
+        """Whether the console of an entry with ``data`` answers at ``host`` now, checked."""
+        current = str(data.get(CONF_HOST, ""))
+        if current == host or not _is_ip_address(current):
+            return False
+        if not data.get(CONF_CERT_FINGERPRINT) and not data.get(CONF_VERIFY_SSL, True):
+            # Without a certificate check any device could take the passwords
+            return False
+        try:
+            gateway = await self._async_validate({**data, CONF_HOST: host})
+        except CannotConnect, InvalidAuth, NoGateway, CertificateNotTrusted:
+            return False
+        return gateway.mac == mac
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         """Ask for the console's address and a local user; admin features are an opt-in."""
