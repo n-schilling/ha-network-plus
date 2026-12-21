@@ -105,11 +105,12 @@ rules:
   reconfiguration-flow: done
   repair-issues: done
   stale-devices:
-    status: exempt
+    status: done
     comment: >-
-      One config entry is one gateway; removing the entry removes its devices.
-      An LTE device the console no longer reports keeps its device until the
-      entry is removed (no removal of single devices yet).
+      An LTE device the console no longer reports can be deleted on its device
+      page (async_remove_config_entry_device); the gateway and every reported
+      device cannot, nor anything after a failed poll. A device that comes back
+      is added anew.
 
   # Platinum
   async-dependency:

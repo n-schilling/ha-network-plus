@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, time, timedelta, tzinfo
 import logging
 from typing import TYPE_CHECKING, Any
@@ -139,6 +139,9 @@ class RuntimeData:
     history: History
     stability: Stability
     admin_client: NetworkClient | None = None  # only with the admin opt-in
+    # Called with the MAC of a removed LTE device, so its entities are added
+    # anew when the console reports it again (add_dynamic_entities)
+    forget_device: list[Callable[[str], None]] = field(default_factory=list)
 
 
 type NetworkConfigEntry = ConfigEntry[RuntimeData]
@@ -1112,6 +1115,14 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
             self.config_entry, data={**self.config_entry.data, CONF_DRILL: drill.as_dict()}
         )
         self.async_update_listeners()
+
+    @callback
+    def forget_lte(self, mac: str) -> None:
+        """Drop what is kept for an LTE device that was removed: its repair issue, its counters."""
+        if mac in self._lte_limit_issues:
+            self._lte_limit_issues.discard(mac)
+            self._delete_issue(f"{ISSUE_LTE_LIMIT}_{mac}")
+        self._lte_held.pop(mac, None)
 
     @callback
     def _check_lte_limits(self, state: NetworkState) -> None:

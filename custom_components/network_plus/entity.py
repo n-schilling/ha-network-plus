@@ -177,3 +177,5 @@ def add_dynamic_entities[T](
 
     _add_new()
     entry.async_on_unload(coordinator.async_add_listener(_add_new))
+    # A removed device's key is forgotten, so it is added anew when it comes back
+    entry.runtime_data.forget_device.append(known.discard)

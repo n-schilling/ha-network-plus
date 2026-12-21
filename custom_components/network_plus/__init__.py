@@ -10,6 +10,7 @@ import logging
 
 from aiohttp import DummyCookieJar
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, CONF_VERIFY_SSL, Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import (
@@ -152,6 +153,29 @@ async def _async_check_admin(coordinator: NetworkCoordinator, admin_client: Netw
         _LOGGER.debug("Admin rights not checked: %s", err)
     else:
         coordinator.note_admin_permission(allowed, "the user lacks the admin role")
+
+
+async def async_remove_config_entry_device(
+    hass: HomeAssistant, entry: NetworkConfigEntry, device: dr.DeviceEntry
+) -> bool:
+    """Allow removing an LTE device the console no longer reports; nothing else.
+
+    The gateway and every device the console reports stay. Without a
+    successful last poll "not reported" does not mean gone, so nothing may
+    be removed then. A device that comes back is added anew.
+    """
+    if entry.state is not ConfigEntryState.LOADED:
+        return False
+    coordinator = entry.runtime_data.coordinator
+    macs = {identifier for domain, identifier in device.identifiers if domain == DOMAIN}
+    lte = coordinator.data.lte if coordinator.last_update_success else None
+    if not macs or lte is None or coordinator.data.gateway.mac in macs or macs & lte.keys():
+        return False
+    for mac in macs:
+        coordinator.forget_lte(mac)
+        for forget in entry.runtime_data.forget_device:
+            forget(mac)
+    return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: NetworkConfigEntry) -> bool:

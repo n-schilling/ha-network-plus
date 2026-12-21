@@ -144,7 +144,7 @@ The event `public_ip_changed` fires when an address of an uplink's port changes,
 
 ### LTE backup
 
-If the console has an LTE backup device, it gets a device of its own below the gateway, with sensors for the data plan, the signal and the SIM (see [Interface](#interface)).
+If the console has an LTE backup device, it gets a device of its own below the gateway, with sensors for the data plan, the signal and the SIM (see [Interface](#interface)). An LTE device the console no longer reports (replaced or removed in UniFi Network) stays with its entities unavailable until you delete it: **Settings → Devices & services → Network Plus → the device → ⋮ → Delete**. That works only while the last read of the console succeeded and it does not report the device; the gateway and every device it reports cannot be deleted. The device's repair issue goes with it. If the console reports it again, it comes back by itself with new entities.
 
 **Billing day.** The console counts LTE data per calendar month and resets on the 1st. If your mobile plan starts a new period on another day, set that day under [Settings](#settings) (*Billing day*, 1 to 28). The integration then adds up the console's daily reports: the console's counter for the month, minus the days of the month before the billing day, or, before the billing day, plus the previous month's days since it. Closed days come from the reports, today from the counter, so the value stays current. The reports are read once an hour.
 

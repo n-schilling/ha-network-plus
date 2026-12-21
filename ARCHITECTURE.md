@@ -147,6 +147,13 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   (`last_wan_status`), not for every configured WAN port. Uplinks and the LTE
   device that appear later get their entities without a reload
   (`add_dynamic_entities` in `entity.py`).
+- A device can be deleted by hand only if it is an LTE device the console no
+  longer reports (`async_remove_config_entry_device`): the gateway, a device
+  the console reports and anything while the last poll failed or the device
+  list is unknown are refused, since "not reported" then does not mean
+  gone. Deleting drops its data-limit repair issue and its held counters,
+  and every `add_dynamic_entities` forgets its MAC (`forget_device`), so a
+  device that comes back gets new entities without a reload.
 - An uplink entity is unavailable while the gateway stops reporting that
   uplink; "offline" is reported only when the gateway says so.
 - Entities are what automations and dashboards need. Details (latency and
