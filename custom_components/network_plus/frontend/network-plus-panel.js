@@ -5,8 +5,9 @@
 //
 // The page is built as STANDARD.md §7 describes it (reference: BLE Floorplan):
 // Home Assistant's frame for pages with tabs (hass-tabs-subpage), with the
-// page's three areas as tabs in the header, at the bottom on a narrow screen;
-// the pages of an area as Home Assistant's tabs (ha-tab-group) below it. At the
+// page's four areas (Uplinks, Tests, Remote, Settings) as tabs in the header,
+// at the bottom on a narrow screen; the pages of an area as Home Assistant's
+// tabs (ha-tab-group) below it. At the
 // end of the header: the stamp, refresh and the button to Home Assistant's page
 // of the integration. Explanations sit behind an (i) (ha-icon-button with
 // ha-tooltip), errors read one line by their kind, numbers follow the number

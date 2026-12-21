@@ -162,9 +162,9 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
     The websocket pushes the runtime objects of the gateway and the LTE
     devices about once a second. A push updates the state only when something
     essential changed (an uplink, the active uplink, an address, the LTE
-    state), so a failover shows at once. Everything else — latency, speed
-    test, data usage, remote clients, uplink names — is sampled by polling
-    every minute.
+    state, a speed test that started or finished), so a failover or a speed
+    test result shows at once. Everything else — latency, data usage, remote
+    clients, uplink names — is sampled by polling every minute.
     """
 
     config_entry: NetworkConfigEntry

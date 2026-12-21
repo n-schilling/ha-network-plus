@@ -893,7 +893,8 @@ def essentials(state: NetworkState) -> tuple[Any, ...]:
 
     The websocket sends the gateway about once a second, with latency values
     that differ nearly every time. Those are sampled by polling; a push counts
-    only when an uplink, the active uplink, an address or the LTE state changes.
+    only when an uplink (online, address, link speed, duplex), the active
+    uplink, the LTE state or a speed test (started or finished) changes.
     """
     speedtest = state.speedtest
     return (
