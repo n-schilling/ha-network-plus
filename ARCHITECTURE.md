@@ -205,7 +205,7 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   first) the state now and the history; `network_plus/about`, the
   integration's version from `manifest.json` for the line at the bottom of
   the page, apart from the overview so the line stays when the overview
-  fails (no commit: there is no `scripts/deploy.sh` writing `BUILD`). The page asks every
+  fails. The page asks every
   30 s while it is open and visible; a push channel would add code for a page
   that shows minutes-old history. Only the answer to the latest request
   counts, so a console chosen while a request runs is not switched back.

@@ -62,11 +62,7 @@ async def async_register_websocket(hass: HomeAssistant) -> None:
 @websocket_command({probatio.Required("type"): "network_plus/about"})
 @callback
 def websocket_about(hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]) -> None:
-    """Return the version of the integration as manifest.json has it.
-
-    No commit: only a test installation would know it (scripts/deploy.sh writes
-    BUILD), and this repository has no such script.
-    """
+    """Return the version of the integration as manifest.json has it."""
     connection.send_result(msg["id"], {"version": hass.data.get(DATA_VERSION)})
 
 
