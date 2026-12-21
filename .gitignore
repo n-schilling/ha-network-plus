@@ -3,5 +3,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .venv/
-.coverage
 .venv-panel/
+.coverage
+custom_components/network_plus/BUILD
