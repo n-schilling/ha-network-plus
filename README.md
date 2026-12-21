@@ -666,7 +666,8 @@ scripts/check.sh
 The page checks start two made-up consoles (HTTPS on 127.0.0.1 with their own certificates) and a throwaway Home Assistant, reachable from this machine only, add the consoles through the config flow (one pinned, one with the check off), and drive the page in a headless browser (every page in Home Assistant's frame with its four areas, the page's own tab, stamp, refresh and the integration button; old addresses, the console in the address and a change of the query alone; every (i); an unknown console as one error line; a console not loaded; numbers with a decimal comma and in German; refresh; the version line on the first page of the settings; the settings saved, kept and refused out of their limits; phone width, dark mode; no page and no admin writes for non-administrators), then stop Home Assistant again. They need their own environment:
 
 ```bash
-uv venv --python 3.14 .venv-panel && uv pip install --python .venv-panel/bin/python -r requirements_panel.txt
+uv venv --python 3.14 .venv-panel && uv pip install --python .venv-panel/bin/python -r requirements_panel.txt \
+  -c "https://raw.githubusercontent.com/home-assistant/core/$(sed -n 's/^homeassistant==//p' requirements_panel.txt)/homeassistant/package_constraints.txt"
 ```
 
 They use an installed Google Chrome, otherwise Playwright's Chromium (`.venv-panel/bin/python -m playwright install chromium`). The same run opens a dashboard with the card as a user without administrator rights. The pictures in this README come from it:
