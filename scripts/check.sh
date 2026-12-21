@@ -72,7 +72,7 @@ run "Translations match strings.json" \
     diff custom_components/network_plus/strings.json custom_components/network_plus/translations/en.json
 run "Strict typing" "$MYPY" custom_components
 run "Tests" "$PYTEST" -q \
-    --cov=custom_components.network_plus --cov-report=term-missing:skip-covered --cov-fail-under=99
+    --cov=custom_components.network_plus --cov-report=term-missing:skip-covered --cov-fail-under=100
 
 no_hassfest=false
 no_page=false
