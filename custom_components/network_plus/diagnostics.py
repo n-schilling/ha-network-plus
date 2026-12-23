@@ -62,7 +62,6 @@ ALARM_GATEWAY_FIELDS = (
     "power_source",
     "signal",
     "rsrp",
-    "lte_internet",
 )
 GLASS_BREAK_FIELDS = ("model", "version", "online", "enabled")
 

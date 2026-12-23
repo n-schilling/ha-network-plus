@@ -216,7 +216,6 @@ class FakeConsole:
                     "powerSource": {"activeSource": "poe"},
                 },
                 "cellular": {"signalPercent": 60, "signalRsrp": -95},
-                "failover": {"backup": {"checks": {"hasInternet": True}}},
             }
         ]
 

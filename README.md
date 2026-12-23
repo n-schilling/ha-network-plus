@@ -64,7 +64,7 @@ The settings, with their explanations behind the (i):
 
 The alarm's SuperLink gateway and its sensors in UniFi Protect:
 
-<img src="docs/screenshots/protect.png" alt="Protect: the SuperLink gateway with battery, power source, LTE signal and internet over LTE, below it the glass-break sensors with connection, state and last glass break" width="700">
+<img src="docs/screenshots/protect.png" alt="Protect: the SuperLink gateway with battery, power source and LTE signal, below it the glass-break sensors with connection, state and last glass break" width="700">
 
 The air quality sensors, with UniFi Protect's rating and the safe zones:
 
@@ -636,7 +636,7 @@ Of a SuperLink gateway in UniFi Protect:
 | Entity | What it shows |
 |---|---|
 | Sensor "Battery" (diagnostic) | Charge in percent; attributes `charging` and `power_source` (as Protect names it, for example `poe`) |
-| Sensor "LTE signal" (diagnostic) | RSRP in dBm, closer to zero is better; attributes `percent` and `internet` (Protect's internet check over the modem) |
+| Sensor "LTE signal" (diagnostic) | RSRP in dBm, closer to zero is better; attribute `percent` |
 
 Of a SuperLink glass-break sensor in UniFi Protect:
 

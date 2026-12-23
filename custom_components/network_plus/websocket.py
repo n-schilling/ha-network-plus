@@ -194,7 +194,6 @@ def _alarm_gateway(gateway: AlarmGateway) -> dict[str, Any]:
         "power_source": gateway.power_source,
         "signal": gateway.signal,
         "rsrp": gateway.rsrp,
-        "lte_internet": gateway.lte_internet,
     }
 
 

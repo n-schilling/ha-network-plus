@@ -82,7 +82,7 @@ async def test_entities(hass: HomeAssistant, alarm_entry: MockConfigEntry) -> No
     assert signal is not None
     assert signal.state == "-95"
     assert signal.attributes["percent"] == 60
-    assert signal.attributes["internet"] is True
+    assert "internet" not in signal.attributes
     glass = hass.states.get(GLASS)
     assert glass is not None
     assert glass.state == STATE_OFF
@@ -329,7 +329,6 @@ async def test_diagnostics(
                 "power_source": "poe",
                 "signal": 60,
                 "rsrp": -95,
-                "lte_internet": True,
             }
         ],
         "glass_break": [
@@ -389,4 +388,3 @@ async def test_parts_a_gateway_lacks_get_no_entity(
     second = hass.states.get("sensor.second_lte_signal")
     assert second is not None
     assert second.state == STATE_UNKNOWN
-    assert second.attributes["internet"] is None

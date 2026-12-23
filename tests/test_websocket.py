@@ -154,7 +154,6 @@ async def test_overview_protect(
                 "power_source": "poe",
                 "signal": 60,
                 "rsrp": -95,
-                "lte_internet": True,
             }
         ],
         "sensors": [

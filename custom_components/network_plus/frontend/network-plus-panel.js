@@ -210,7 +210,7 @@ if (!customElements.get("network-plus-panel")) {
       noAlarmGateway: "UniFi Protect knows no SuperLink gateway.",
       alarmGatewayHelp: "The gateway of the alarm's sensors as UniFi Protect reports it. LTE signal: RSRP, closer to zero is better. The alarm itself is armed and set up in UniFi Protect.",
       battery: "Battery", charging: "charging", powerSource: "Power source", power_poe: "PoE", power_battery: "Battery",
-      lteSignal: "LTE signal", lteInternet: "Internet over LTE", notReached: "UniFi Protect does not reach this gateway, so its values are unknown.",
+      lteSignal: "LTE signal", notReached: "UniFi Protect does not reach this gateway, so its values are unknown.",
       sensors: "Sensors", sensorsHelp: "The glass-break sensors of the alarm. UniFi Protect keeps the time of the last glass break only; the state shows it for five minutes after it came in here.",
       noSensors: "UniFi Protect knows no glass-break sensor.", connection: "Connection", lastGlassBreak: "Last glass break",
       glassBreak: "Glass break", noGlassBreak: "No glass break", noBreakYet: "none yet", detectionOff: "Detection off",
@@ -364,7 +364,7 @@ if (!customElements.get("network-plus-panel")) {
       noAlarmGateway: "UniFi Protect kennt kein SuperLink-Gateway.",
       alarmGatewayHelp: "Das Gateway der Alarmsensoren, wie UniFi Protect es meldet. LTE-Empfang: RSRP, näher an null ist besser. Scharfgeschaltet und eingerichtet wird der Alarm in UniFi Protect.",
       battery: "Akku", charging: "lädt", powerSource: "Stromquelle", power_poe: "PoE", power_battery: "Akku",
-      lteSignal: "LTE-Empfang", lteInternet: "Internet über LTE", notReached: "UniFi Protect erreicht dieses Gateway nicht, seine Werte sind deshalb unbekannt.",
+      lteSignal: "LTE-Empfang", notReached: "UniFi Protect erreicht dieses Gateway nicht, seine Werte sind deshalb unbekannt.",
       sensors: "Sensoren", sensorsHelp: "Die Glasbruchsensoren des Alarms. UniFi Protect merkt sich nur die Zeit des letzten Glasbruchs; der Zustand zeigt ihn fünf Minuten lang, nachdem er hier angekommen ist.",
       noSensors: "UniFi Protect kennt keinen Glasbruchsensor.", connection: "Verbindung", lastGlassBreak: "Letzter Glasbruch",
       glassBreak: "Glasbruch", noGlassBreak: "Kein Glasbruch", noBreakYet: "noch keiner", detectionOff: "Erkennung aus",
@@ -1540,7 +1540,6 @@ if (!customElements.get("network-plus-panel")) {
         ? esc(this._texts[`power_${g.power_source}`] || g.power_source) : "–";
       const signal = g.online
         ? [this._unit(g.rsrp, "dBm"), Number.isFinite(g.signal) && `${this._num(g.signal)} %`].filter(Boolean).join(" · ") : "–";
-      const internet = g.online && g.lte_internet != null ? esc(this._t(g.lte_internet ? "yes" : "no")) : "–";
       const model = [g.model, g.version].filter(Boolean).join(" · ");
       return this._card(
         `<span>${esc(g.name)}</span> <span class="muted head-note">${esc(model)}</span><span class="badges">${this._online(g.online)}</span>`,
@@ -1548,7 +1547,6 @@ if (!customElements.get("network-plus-panel")) {
           g.has_battery && [this._t("battery"), battery],
           [this._t("powerSource"), source],
           g.has_lte && [this._t("lteSignal"), signal],
-          g.has_lte && [this._t("lteInternet"), internet],
         ]), this._t("alarmGatewayHelp"));
     }
 

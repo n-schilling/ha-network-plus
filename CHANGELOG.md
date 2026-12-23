@@ -2,6 +2,18 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.0b2] - 2026-12-23
+
+Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.
+
+### Changed
+
+- The units of the air quality sensors come from Home Assistant's current constants; the old ones logged a deprecation warning.
+
+### Removed
+
+- "Internet over LTE" of the SuperLink gateway, on the page, in the diagnostics and as attribute `internet` of "LTE signal". What Protect's value stands for is not known, so a "no" could be wrong.
+
 ## [1.0.0b1] - 2026-12-23
 
 Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.

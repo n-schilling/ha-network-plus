@@ -9,13 +9,13 @@ from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import (
-    CONCENTRATION_MICROGRAMS_PER_CUBIC_METER,
-    CONCENTRATION_PARTS_PER_MILLION,
     PERCENTAGE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     EntityCategory,
     Platform,
+    UnitOfDensity,
     UnitOfInformation,
+    UnitOfRatio,
     UnitOfTemperature,
     UnitOfTime,
 )
@@ -45,11 +45,11 @@ PARALLEL_UPDATES = 0
 # The air quality readings with their device class and unit
 AIR_READINGS: dict[str, tuple[SensorDeviceClass | None, str | None]] = {
     "aqi": (SensorDeviceClass.AQI, None),
-    "co2": (SensorDeviceClass.CO2, CONCENTRATION_PARTS_PER_MILLION),
-    "pm1p0": (SensorDeviceClass.PM1, CONCENTRATION_MICROGRAMS_PER_CUBIC_METER),
-    "pm2p5": (SensorDeviceClass.PM25, CONCENTRATION_MICROGRAMS_PER_CUBIC_METER),
-    "pm4p0": (SensorDeviceClass.PM4, CONCENTRATION_MICROGRAMS_PER_CUBIC_METER),
-    "pm10p0": (SensorDeviceClass.PM10, CONCENTRATION_MICROGRAMS_PER_CUBIC_METER),
+    "co2": (SensorDeviceClass.CO2, UnitOfRatio.PARTS_PER_MILLION),
+    "pm1p0": (SensorDeviceClass.PM1, UnitOfDensity.MICROGRAMS_PER_CUBIC_METER),
+    "pm2p5": (SensorDeviceClass.PM25, UnitOfDensity.MICROGRAMS_PER_CUBIC_METER),
+    "pm4p0": (SensorDeviceClass.PM4, UnitOfDensity.MICROGRAMS_PER_CUBIC_METER),
+    "pm10p0": (SensorDeviceClass.PM10, UnitOfDensity.MICROGRAMS_PER_CUBIC_METER),
     "tvoc": (None, "idx"),
     "voc": (None, "idx"),
     "nox": (None, None),
@@ -460,12 +460,9 @@ class AlarmGatewaySignalSensor(ProtectEntity[AlarmGateway], SensorEntity):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        """Return the signal in percent and the internet check over the modem, as Protect has them."""
+        """Return the signal in percent, as Protect has it."""
         gateway = self.device
-        return {
-            "percent": gateway.signal if gateway else None,
-            "internet": gateway.lte_internet if gateway else None,
-        }
+        return {"percent": gateway.signal if gateway else None}
 
 
 class AirReadingSensor(AirEntity, SensorEntity):

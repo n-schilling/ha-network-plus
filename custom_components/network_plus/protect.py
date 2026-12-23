@@ -16,7 +16,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from .air import AirSensor, parse_air_sensors
-from .model import _dict, _int, _timestamp_ms, _yes_no
+from .model import _dict, _int, _timestamp_ms
 from .protect_device import ProtectDevice, device_fields
 
 # The entry of ``featureFlags.alarmTypes`` that makes a sensor a glass-break sensor
@@ -37,7 +37,6 @@ class AlarmGateway(ProtectDevice):
     power_source: str | None  # as Protect names it, for example "poe" or "battery"
     signal: int | None  # percent
     rsrp: int | None  # dBm
-    lte_internet: bool | None  # the internet check over the modem
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,7 +130,6 @@ def _gateway(raw: dict[str, Any]) -> AlarmGateway:
     battery = _dict(power.get("battery"))
     source = _dict(power.get("powerSource")).get("activeSource")
     cellular = _dict(raw.get("cellular"))
-    checks = _dict(_dict(_dict(raw.get("failover")).get("backup")).get("checks"))
     charging = battery.get("charging")
     return AlarmGateway(
         **device_fields(raw, "SuperLink gateway"),
@@ -142,7 +140,6 @@ def _gateway(raw: dict[str, Any]) -> AlarmGateway:
         power_source=source if isinstance(source, str) else None,
         signal=_percent(cellular.get("signalPercent")),
         rsrp=_dbm(cellular.get("signalRsrp")),
-        lte_internet=_yes_no(checks.get("hasInternet")),
     )
 
 

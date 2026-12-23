@@ -30,7 +30,7 @@ published API. Every request goes through `NetworkClient._request` in
 | `GET …/rest/networkconf` | The local networks (`purpose` `corporate` or `guest`, `enabled`): name, `internet_access_enabled` and `lte_lan_enabled` (may use the cellular backup). Only these fields are taken over; the objects of uplinks and VPNs hold secrets (PPPoE passwords, VPN keys). Active clients carry `network_id` for the count per network | Every 60 s |
 | `GET …/v2/api/site/<site>/trafficroutes` | Routes with `enabled`, `kill_switch_enabled`, `matching_target` `INTERNET` and `target_devices` of type `NETWORK` or `ALL_CLIENTS` bind those networks to `network_id`, an uplink or a VPN client. 404 on a console without routes: none | Every 60 s |
 | `wss://…/wss/s/<site>/events?clients=v2` | `device:sync` messages with the same runtime objects, about once a second | Continuous |
-| `GET /proxy/protect/api/linkstations`, `GET /proxy/protect/api/sensors` | UniFi Protect: the SuperLink gateway's `power.battery`, `power.powerSource.activeSource`, `cellular.signalPercent` and `signalRsrp`, `failover.backup.checks.hasInternet`; of sensors whose `featureFlags.alarmTypes` holds `glassBreak`: `glassBreakTriggeredAt` (ms) and `glassBreakSettings.isEnabled`. A gateway's object holds the modem's IMEI and SIM card numbers; only these fields are taken over | Every 60 s; every 5 min until it was readable once |
+| `GET /proxy/protect/api/linkstations`, `GET /proxy/protect/api/sensors` | UniFi Protect: the SuperLink gateway's `power.battery`, `power.powerSource.activeSource`, `cellular.signalPercent` and `signalRsrp`; of sensors whose `featureFlags.alarmTypes` holds `glassBreak`: `glassBreakTriggeredAt` (ms) and `glassBreakSettings.isEnabled`. A gateway's object holds the modem's IMEI and SIM card numbers; only these fields are taken over | Every 60 s; every 5 min until it was readable once |
 | `sensors` of `type` `UP-AirQuality` in the same list | `airQuality.<reading>.{value,status}`, `airQualitySettings` (`<reading>Settings.{isEnabled,lowThreshold,highThreshold}`, `vapeSensitivitySettings`, `ringLed*`, `nightMode*`), `ledSettings.isEnabled`, `isConnected`, `latestFirmwareVersion`, `fwUpdateState` | Every 60 s |
 | `GET /proxy/protect/api/bootstrap` | Only `lastUpdateId`, the start for the updates; the object also holds secrets of the console | Per websocket connection |
 | `wss://…/proxy/protect/ws/updates?lastUpdateId=…` | Binary packets of two frames (header `>BBBxI`: type, format, deflated, size): the action (`action`, `modelKey`, `id`) and the changed fields | Continuous, once Protect has a sensor |
@@ -590,8 +590,8 @@ while the websocket was recorded. Observed:
   and verified, three tries left). What the console reports with a wrong PIN
   or a missing SIM, and which `lte_state` values exist, is unknown.
 - A real glass break: live, `glassBreakTriggeredAt` was only seen empty.
-- Whether `failover.backup.checks.hasInternet` is checked all the time or only
-  while the modem is in use; hence an attribute and not an entity.
+- What `failover.backup.checks.hasInternet` of a SuperLink gateway stands for,
+  and whether it is checked while the modem is idle; hence it is not read.
 - What Protect answers a user without access to it, or an admin user without
   write access to its sensors (403 is expected).
 - The integration's own connection to Protect's updates; the format is the one

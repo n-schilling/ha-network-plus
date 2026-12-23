@@ -299,7 +299,6 @@ def linkstation(*, online: bool = True, battery: Any = 80, rsrp: Any = -95) -> d
             "imei": "123456789012345",
             "sims": [{"slot": 1, "iccid": "8900000000000000001", "operatorName": "Carrier"}],
         },
-        "failover": {"backup": {"status": "up", "checks": {"hasInternet": True}}},
     }
 
 
