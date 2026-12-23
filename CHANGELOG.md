@@ -2,6 +2,17 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.0b1] - 2026-12-23
+
+Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.
+
+### Added
+
+- **Alarm gateway and glass-break sensors.** On a console with UniFi Protect, a SuperLink gateway gets the sensors "Battery" (with charging and power source) and "LTE signal", and a SuperLink glass-break sensor the binary sensor "Glass break", on for five minutes after a glass break came in. The user needs read access to UniFi Protect; without it, or without Protect, nothing changes.
+- **The page has an area "Protect".** It shows the SuperLink gateway (reachable, battery, power source, LTE signal, internet over LTE, firmware) and below it the glass-break sensors with their connection, state and last glass break.
+- **Air quality sensors.** The UP-AirQuality sensors of UniFi Protect get a sensor per reading with Protect's rating, "Vape detected", a binary sensor per safe zone, and their firmware. Changes are pushed; a reading takes a new value at most once a minute (*Settings › Air quality*). With the admin features their LEDs, night mode, vape sensitivity, events and thresholds can be controlled, switched on in the same place. This covers what the app UP-AirQuality MQTT Bridge does; the README tells how to move without losing the history.
+- **"Protect connection"** on the gateway tells whether UniFi Protect answers.
+
 ## [0.23.0] - 2026-12-21
 
 ### Added

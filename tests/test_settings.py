@@ -10,7 +10,7 @@ from pytest_homeassistant.typing import WebSocketGenerator
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
-from custom_components.network_plus.const import SETTINGS
+from custom_components.network_plus.const import CONF_AIR_CONTROLS, SETTINGS
 
 from .conftest import FakeConsole
 
@@ -54,6 +54,7 @@ async def test_settings(
         "zero_off": True,
     }
     assert result["settings"]["internet_lost_minutes"]["value"] == 3
+    assert result["switches"] == {CONF_AIR_CONTROLS: False}
     # WAN2 is configured, but the gateway does not monitor it; the LTE backup has no port
     assert result["speeds"] == [
         {

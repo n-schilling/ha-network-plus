@@ -3,17 +3,26 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterable, Mapping
+from typing import Any
 
+from homeassistant.const import EntityCategory, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import Unauthorized
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.device_registry import CONNECTION_NETWORK_MAC, DeviceInfo, format_mac
 from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
-from .const import DOMAIN, EXPECTED_SPEED_OPTIONS
+from .air import AirSensor
+from .const import CONF_AIR_CONTROLS, DOMAIN, EXPECTED_SPEED_OPTIONS, PROTECT_PREFIX
 from .coordinator import NetworkConfigEntry, NetworkCoordinator
 from .model import Gateway, LanNetwork, LteBackup, NetworkState, Uplink
+from .protect import ProtectState
+from .protect_coordinator import ProtectCoordinator
+from .protect_device import ProtectDevice
+
+# The key of the entity every air quality sensor has
+FIRMWARE_UPDATE = "firmware_update"
 
 
 def gateway_device_info(gateway: Gateway, name: str) -> DeviceInfo:
@@ -26,6 +35,36 @@ def gateway_device_info(gateway: Gateway, name: str) -> DeviceInfo:
         model=gateway.model,
         sw_version=gateway.version,
     )
+
+
+def child_device_info(
+    entry: NetworkConfigEntry, device: LteBackup | ProtectDevice, prefix: str = ""
+) -> DeviceInfo:
+    """Return a device of its own that hangs below the gateway; ``prefix`` marks its identifier."""
+    return DeviceInfo(
+        connections={(CONNECTION_NETWORK_MAC, format_mac(device.mac))},
+        identifiers={(DOMAIN, f"{prefix}{device.mac}")},
+        name=device.name,
+        manufacturer="Ubiquiti",
+        model=device.model,
+        sw_version=device.version,
+        via_device_id=entry.runtime_data.gateway_device_id,
+    )
+
+
+async def async_require_admin(entity: Entity) -> None:
+    """Refuse an action of a user without administrator rights.
+
+    What writes to the console does so with the admin credentials; like the
+    page, it is for administrators. Automations and scripts act without a
+    user and pass.
+    """
+    context = entity._context
+    if context is None or context.user_id is None:
+        return
+    user = await entity.hass.auth.async_get_user(context.user_id)
+    if user is None or not user.is_admin:
+        raise Unauthorized(context=context)
 
 
 class NetworkPlusEntity(CoordinatorEntity[NetworkCoordinator]):
@@ -47,18 +86,8 @@ class NetworkPlusEntity(CoordinatorEntity[NetworkCoordinator]):
         self._attr_device_info = gateway_device_info(gateway, entry.title)
 
     async def async_require_admin(self) -> None:
-        """Refuse an action of a user without administrator rights.
-
-        The switch and the buttons write to the console with the admin
-        credentials; like the page, they are for administrators. Automations
-        and scripts act without a user and pass.
-        """
-        user_id = self._context.user_id if self._context is not None else None
-        if user_id is None:
-            return
-        user = await self.hass.auth.async_get_user(user_id)
-        if user is None or not user.is_admin:
-            raise Unauthorized(context=self._context)
+        """Refuse an action of a user without administrator rights."""
+        await async_require_admin(self)
 
 
 class UplinkEntity(NetworkPlusEntity):
@@ -112,15 +141,7 @@ class LteEntity(CoordinatorEntity[NetworkCoordinator]):
         super().__init__(coordinator)
         self.lte_mac = lte.mac
         self._attr_unique_id = f"{lte.mac}_{key}"
-        self._attr_device_info = DeviceInfo(
-            connections={(CONNECTION_NETWORK_MAC, format_mac(lte.mac))},
-            identifiers={(DOMAIN, lte.mac)},
-            name=lte.name,
-            manufacturer="Ubiquiti",
-            model=lte.model,
-            sw_version=lte.version,
-            via_device_id=entry.runtime_data.gateway_device_id,
-        )
+        self._attr_device_info = child_device_info(entry, lte)
 
     @property
     def lte(self) -> LteBackup | None:
@@ -131,6 +152,181 @@ class LteEntity(CoordinatorEntity[NetworkCoordinator]):
     def available(self) -> bool:
         """Return whether the console reports the LTE device."""
         return super().available and self.lte is not None
+
+
+class ProtectEntity[T: ProtectDevice](CoordinatorEntity[ProtectCoordinator]):
+    """An entity of a device in UniFi Protect; the device hangs below the gateway.
+
+    Unavailable while Protect does not report the device or does not reach
+    it: the values it had before say nothing about now.
+    """
+
+    _attr_has_entity_name = True
+
+    def __init__(self, entry: NetworkConfigEntry, device: T, key: str) -> None:
+        """Initialize the entity of ``device``."""
+        super().__init__(entry.runtime_data.protect)
+        self.device_mac = device.mac
+        self._kind = type(device)
+        self._attr_unique_id = f"{device.mac}_{key}"
+        self._attr_device_info = child_device_info(entry, device, PROTECT_PREFIX)
+
+    @property
+    def device(self) -> T | None:
+        """Return the device's current state."""
+        state = self.coordinator.data
+        device = state.devices.get(self.device_mac) if state else None
+        return device if isinstance(device, self._kind) else None
+
+    @property
+    def available(self) -> bool:
+        """Return whether Protect reports and reaches the device."""
+        device = self.device
+        return super().available and device is not None and device.online
+
+    async def async_require_admin(self) -> None:
+        """Refuse a write of a user without administrator rights."""
+        await async_require_admin(self)
+
+
+class AirEntity(ProtectEntity[AirSensor]):
+    """An entity of an UP-AirQuality sensor."""
+
+    def __init__(self, entry: NetworkConfigEntry, sensor: AirSensor, key: str) -> None:
+        """Initialize the entity; ``key`` also names its texts."""
+        super().__init__(entry, sensor, key)
+        self._attr_translation_key = key
+        self._written: AirSensor | None = None
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Write the state only when this sensor changed: updates come every few seconds."""
+        if (device := self.device) != self._written or device is None:
+            self._written = device
+            super()._handle_coordinator_update()
+
+
+class AirControl(AirEntity):
+    """A setting of an UP-AirQuality sensor, written with the admin credentials."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    async def async_change(self, changes: dict[str, Any]) -> None:
+        """Write the changed settings to Protect."""
+        await self.async_require_admin()
+        if (device := self.device) is not None:
+            await self.coordinator.async_change_sensor(
+                device.ident, str(self._attr_translation_key), changes
+            )
+
+
+def air_controls(entry: NetworkConfigEntry) -> bool:
+    """Return whether the air quality sensors get controls: admin features and the setting."""
+    return entry.runtime_data.admin_client is not None and bool(
+        entry.options.get(CONF_AIR_CONTROLS)
+    )
+
+
+@callback
+def add_protect_entities(
+    hass: HomeAssistant,
+    entry: NetworkConfigEntry,
+    platform: Platform,
+    add_entities: Callable[[Iterable[Entity]], None],
+    wanted: Callable[[ProtectState], Mapping[str, Callable[[], Entity]]],
+) -> None:
+    """Add the entities ``wanted(state)`` names by unique ID, also those called for later.
+
+    An entity of an air quality sensor that is no longer called for (its safe
+    zone was removed, the controls were switched off) leaves the registry.
+    """
+    coordinator = entry.runtime_data.protect
+    known: set[str] | None = None
+
+    @callback
+    def _sync() -> None:
+        nonlocal known
+        if (state := coordinator.data) is None:
+            return
+        entities = wanted(state)
+        if known == set(entities):
+            return
+        registry = er.async_get(hass)
+        for item in er.async_entries_for_config_entry(registry, entry.entry_id):
+            if (
+                item.domain == platform
+                and item.unique_id not in entities
+                and item.unique_id.partition("_")[0] in state.air
+            ):
+                registry.async_remove(item.entity_id)
+        new = [create() for key, create in entities.items() if key not in (known or ())]
+        # A device missing from one answer keeps its entities, so it is not added twice
+        present = {key for key in known or () if key.partition("_")[0] not in state.devices}
+        known = {*entities, *present}
+        if new:
+            add_entities(new)
+
+    @callback
+    def _forget(mac: str) -> None:
+        nonlocal known
+        known = {key for key in known or () if key.partition("_")[0] != mac}
+
+    _sync()
+    entry.async_on_unload(coordinator.async_add_listener(_sync))
+    entry.runtime_data.forget_device.append(_forget)
+
+
+@callback
+def follow_protect_devices(hass: HomeAssistant, entry: NetworkConfigEntry) -> None:
+    """Keep names and versions of Protect's devices current, and drop removed air sensors.
+
+    An UP-AirQuality sensor is gone once two reads in a row lack it. A device
+    of the alarm stays until somebody removes it: one that vanishes should
+    be noticed.
+    """
+    coordinator = entry.runtime_data.protect
+    registry = dr.async_get(hass)
+    shown: dict[str, tuple[str, str | None]] = {}
+    missing: dict[str, int] = {}
+    checked = 0
+
+    def _find(mac: str) -> dr.DeviceEntry | None:
+        return registry.async_get_device_by_identifier(
+            (DOMAIN, f"{PROTECT_PREFIX}{mac}"), entry.entry_id
+        )
+
+    @callback
+    def _follow() -> None:
+        nonlocal checked
+        if (state := coordinator.data) is None:
+            return
+        for mac, item in state.devices.items():
+            if shown.get(mac) != (item.name, item.version) and (device := _find(mac)):
+                registry.async_update_device(device.id, name=item.name, sw_version=item.version)
+                shown[mac] = (item.name, item.version)
+        if checked == coordinator.reads:
+            return
+        checked = coordinator.reads
+        # Every air quality sensor has this entity, whatever it measures
+        macs = {
+            item.unique_id.removesuffix(f"_{FIRMWARE_UPDATE}")
+            for item in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
+            if item.unique_id.endswith(f"_{FIRMWARE_UPDATE}")
+        }
+        for mac in [mac for mac in missing if mac in state.devices]:
+            del missing[mac]
+        for mac in macs - state.devices.keys():
+            if missing.setdefault(mac, checked) == checked:
+                continue
+            del missing[mac]
+            shown.pop(mac, None)
+            for forget in entry.runtime_data.forget_device:
+                forget(mac)
+            if device := _find(mac):
+                registry.async_remove_device(device.id)
+
+    _follow()
+    entry.async_on_unload(coordinator.async_add_listener(_follow))
 
 
 @callback

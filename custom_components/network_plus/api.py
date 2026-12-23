@@ -12,6 +12,7 @@ from collections.abc import Callable
 from datetime import datetime
 import json
 from typing import Any
+from urllib.parse import quote
 
 from aiohttp import (
     ClientConnectorCertificateError,
@@ -129,6 +130,8 @@ class NetworkClient:
         # Counts successful logins, so concurrent callers log in only once
         self._login_generation = 0
         self._csrf = ""
+        # The login UniFi Protect last accepted (-1: none)
+        self._protect_generation = -1
         # Kept here, not in a cookie jar: a request still in flight with the old
         # token comes back with a 401 that deletes the cookie, also a fresh one
         self._token = ""
@@ -189,8 +192,18 @@ class NetworkClient:
         if token := resp.headers.get(CSRF_HEADER):
             self._csrf = token
 
-    async def _request(self, method: str, path: str, body: Any = None) -> Any:
-        """Send a request for a JSON document; log in first and once more when the session expired."""
+    async def _request(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        *,
+        renew: bool = True,
+    ) -> Any:
+        """Send a request for a JSON document; log in first and once more when the session expired.
+
+        Without ``renew`` a 401 only fails this request and leaves the session as it is.
+        """
         for attempt in range(2):
             if not self._logged_in:
                 await self.login(self._login_generation)
@@ -207,6 +220,8 @@ class NetworkClient:
                     timeout=TIMEOUT,
                     ssl=self._ssl,
                 ) as resp:
+                    if resp.status == 401 and not renew:
+                        raise NetworkAuthError(f"{path}: not accepted (HTTP 401)")
                     if resp.status == 401:
                         self._session_rejected(generation)
                         if attempt == 0:
@@ -286,6 +301,42 @@ class NetworkClient:
         if not isinstance(body, list):
             raise NetworkError("clients/active: unexpected answer")
         return [c for c in body if isinstance(c, dict)]
+
+    async def get_linkstations(self) -> list[dict[str, Any]]:
+        """Return UniFi Protect's gateways for alarm sensors (SuperLink).
+
+        The objects hold the modem's IMEI and SIM card numbers; only named
+        fields are taken over from them.
+        """
+        return await self._get_protect("linkstations")
+
+    async def get_protect_sensors(self) -> list[dict[str, Any]]:
+        """Return UniFi Protect's sensors."""
+        return await self._get_protect("sensors")
+
+    async def _get_protect(self, collection: str) -> list[dict[str, Any]]:
+        body = await self._read_protect(collection)
+        if not isinstance(body, list):
+            raise NetworkError(f"protect {collection}: unexpected answer")
+        return [d for d in body if isinstance(d, dict)]
+
+    async def _read_protect(self, path: str) -> Any:
+        """Read from Protect; a 401 costs a login only if Protect accepted the present one before.
+
+        Otherwise the user may have no access to Protect, and the session
+        UniFi Network accepts stays as it is.
+        """
+        body = await self._request(
+            "GET",
+            f"/proxy/protect/api/{path}",
+            renew=self._protect_generation == self._login_generation,
+        )
+        self._protect_generation = self._login_generation
+        return body
+
+    async def change_protect_sensor(self, ident: str, changes: dict[str, Any]) -> None:
+        """Write changed settings of one of Protect's sensors; it takes the changed fields alone."""
+        await self._request("PATCH", f"/proxy/protect/api/sensors/{ident}", changes)
 
     async def get_timezone(self) -> str | None:
         """Return the console's time zone, for example "Europe/Berlin"; None if not set."""
@@ -410,25 +461,63 @@ class NetworkClient:
         when an established connection closes; raises ``NetworkError`` when no
         connection could be made.
         """
+
+        def _on_text(data: str) -> None:
+            try:
+                message = json.loads(data)
+            except ValueError:
+                return
+            if isinstance(message, dict):
+                on_message(message)
+
         if not self._logged_in:
             await self.login(self._login_generation)
+        await self._listen(
+            f"/proxy/network/wss/s/{self._site}/events?clients=v2",
+            WSMsgType.TEXT,
+            _on_text,
+            on_connect,
+        )
+
+    async def listen_protect(
+        self, on_packet: Callable[[bytes], None], on_connect: Callable[[], None]
+    ) -> None:
+        """Pass every update of UniFi Protect to ``on_packet``, like ``listen``.
+
+        Protect starts after the update its bootstrap names. The bootstrap also
+        holds secrets of the console; nothing else is taken from it.
+        """
+        bootstrap = await self._read_protect("bootstrap")
+        last = bootstrap.get("lastUpdateId") if isinstance(bootstrap, dict) else None
+        if not isinstance(last, str):
+            raise NetworkError("protect bootstrap: unexpected answer")
+        await self._listen(
+            f"/proxy/protect/ws/updates?lastUpdateId={quote(last, safe='')}",
+            WSMsgType.BINARY,
+            on_packet,
+            on_connect,
+        )
+
+    async def _listen(
+        self,
+        path: str,
+        kind: WSMsgType,
+        on_data: Callable[[Any], None],
+        on_connect: Callable[[], None] | None,
+    ) -> None:
         generation = self._login_generation
-        url = f"wss://{self._host}/proxy/network/wss/s/{self._site}/events?clients=v2"
         try:
             async with self._session.ws_connect(
-                url, heartbeat=HEARTBEAT, headers=self._auth_headers(), ssl=self._ssl
+                f"wss://{self._host}{path}",
+                heartbeat=HEARTBEAT,
+                headers=self._auth_headers(),
+                ssl=self._ssl,
             ) as ws:
                 if on_connect is not None:
                     on_connect()
                 async for msg in ws:
-                    if msg.type is not WSMsgType.TEXT:
-                        continue
-                    try:
-                        data = json.loads(msg.data)
-                    except ValueError:
-                        continue
-                    if isinstance(data, dict):
-                        on_message(data)
+                    if msg.type is kind:
+                        on_data(msg.data)
         except WSServerHandshakeError as err:
             if err.status == 401:
                 self._session_rejected(generation)

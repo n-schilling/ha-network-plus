@@ -7,17 +7,27 @@ import json
 from pathlib import Path
 import re
 
+from freezegun.api import FrozenDateTimeFactory
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.typing import WebSocketGenerator
 
 from homeassistant.components.frontend import DATA_EXTRA_MODULE_URL, DATA_PANELS
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from custom_components.network_plus.api import NetworkError
-from custom_components.network_plus.const import DOMAIN, PANEL_URL_PATH
+from custom_components.network_plus.const import DOMAIN, PANEL_URL_PATH, PROTECT_MAX_AGE
 from custom_components.network_plus.frontend import DATA_CARD
 
-from .conftest import ADMIN_DATA, ENTRY_DATA, MAC, FakeConsole, gateway, lte_device
+from .conftest import (
+    ADMIN_DATA,
+    ENTRY_DATA,
+    MAC,
+    FakeConsole,
+    gateway,
+    glass_break_sensor,
+    lte_device,
+)
 
 PACKAGE = Path(__file__).resolve().parent.parent / "custom_components" / "network_plus"
 PANEL = PACKAGE / "frontend" / "network-plus-panel.js"
@@ -98,6 +108,8 @@ async def test_overview(
             "uplinks": {"WAN": True, "WAN_LTE_FAILOVER": False},
         },
     ]
+    # Without UniFi Protect
+    assert console["protect"] is None
     assert set(console["history"]) == {
         "days",
         "events",
@@ -110,6 +122,75 @@ async def test_overview(
         {"type": "network_plus/overview", "entry_id": setup_admin_entry.entry_id}
     )
     assert (await client.receive_json())["result"]["console"]["title"] == "Gateway"
+
+
+async def test_overview_protect(
+    hass: HomeAssistant,
+    console: FakeConsole,
+    config_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """The alarm's devices of UniFi Protect, without the modem's identifiers."""
+    broke = dt_util.utcnow().replace(microsecond=0)
+    console.add_protect()
+    console.protect_sensors = [glass_break_sensor(last_break=broke)]
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "network_plus/overview"})
+    protect = (await client.receive_json())["result"]["console"]["protect"]
+    assert protect == {
+        "gateways": [
+            {
+                "name": "Alarm gateway",
+                "model": "SuperLink Gateway",
+                "version": "1.0.0",
+                "online": True,
+                "has_battery": True,
+                "has_lte": True,
+                "battery": 80,
+                "charging": True,
+                "power_source": "poe",
+                "signal": 60,
+                "rsrp": -95,
+                "lte_internet": True,
+            }
+        ],
+        "sensors": [
+            {
+                "name": "Window",
+                "model": "SuperLink Glass Break",
+                "version": "1.0.0",
+                "online": True,
+                "detected": True,
+                "last_break": broke.isoformat(),
+            }
+        ],
+        "air": [],
+    }
+
+
+async def test_overview_drops_old_alarm_values(
+    hass: HomeAssistant,
+    console: FakeConsole,
+    config_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """With Protect out of reach the alarm's last values do not pass for current ones."""
+    console.add_protect()
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    client = await hass_ws_client(hass)
+    console.protect_error = NetworkError("down")
+    freezer.tick(PROTECT_MAX_AGE)
+    await config_entry.runtime_data.protect.async_refresh()
+    await client.send_json_auto_id({"type": "network_plus/overview"})
+    shown = (await client.receive_json())["result"]["console"]
+    assert shown["protect"] is None
+    assert shown["uplinks"]
 
 
 async def test_overview_unknown_unloaded_and_none(

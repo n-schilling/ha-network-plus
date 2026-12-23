@@ -18,7 +18,7 @@
           "password": "Das Passwort dieses Benutzers.",
           "verify_ssl": "Standardmäßig an: Das Zertifikat der Konsole braucht eine Kette, der das System vertraut, wie bei einem öffentlich vertrauenswürdigen Zertifikat (zum Beispiel Let's Encrypt für den Hostnamen der Konsole). Aus wird jedes Zertifikat angenommen: Dann könnte sich jedes Gerät im Netz als Konsole ausgeben und bekäme die Passwörter, auch das Admin-Passwort. Ein Zertifikat, das die Konsole selbst erstellt hat, besser anpinnen.",
           "pin_certificate": "Für eine Konsole mit eigenem (selbstsigniertem) Zertifikat: Der nächste Schritt zeigt seinen Fingerabdruck, du vergleichst und gibst ihn ein, und danach wird nur dieses Zertifikat angenommen. Nicht für ein Zertifikat, das regelmäßig erneuert wird (Let's Encrypt alle 90 Tage): Jede Erneuerung würde erneut fragen.",
-          "use_admin": "Für den Schalter „Backup-Leitung erzwingen“, der die bevorzugte Leitung in der Konsole abschaltet, und die Tasten „Speedtest starten“ und „Speedtest über Backup-Leitung“. Fragt im nächsten Schritt nach eigenen Admin-Zugangsdaten; ohne sie schreibt die Integration nie."
+          "use_admin": "Für den Schalter „Backup-Leitung erzwingen“, der die bevorzugte Leitung in der Konsole abschaltet, und die Tasten „Speedtest starten“ und „Speedtest über Backup-Leitung“. Fragt im nächsten Schritt nach eigenen Admin-Zugangsdaten; ohne sie schreibt die Integration nie. Mit ihnen lassen sich in den Einstellungen der Seite auch die Bedienelemente der Luftqualitätssensoren einschalten."
         }
       },
       "reconfigure": {
@@ -37,7 +37,7 @@
           "password": "Das Passwort dieses Benutzers.",
           "verify_ssl": "Standardmäßig an: Das Zertifikat der Konsole braucht eine Kette, der das System vertraut, wie bei einem öffentlich vertrauenswürdigen Zertifikat (zum Beispiel Let's Encrypt für den Hostnamen der Konsole). Aus wird jedes Zertifikat angenommen: Dann könnte sich jedes Gerät im Netz als Konsole ausgeben und bekäme die Passwörter, auch das Admin-Passwort. Ein Zertifikat, das die Konsole selbst erstellt hat, besser anpinnen.",
           "pin_certificate": "Für eine Konsole mit eigenem (selbstsigniertem) Zertifikat: Der nächste Schritt zeigt seinen Fingerabdruck, du vergleichst und gibst ihn ein, und danach wird nur dieses Zertifikat angenommen. Nicht für ein Zertifikat, das regelmäßig erneuert wird (Let's Encrypt alle 90 Tage): Jede Erneuerung würde erneut fragen.",
-          "use_admin": "Für den Schalter „Backup-Leitung erzwingen“, der die bevorzugte Leitung in der Konsole abschaltet, und die Tasten „Speedtest starten“ und „Speedtest über Backup-Leitung“. Fragt im nächsten Schritt nach eigenen Admin-Zugangsdaten; ohne sie schreibt die Integration nie."
+          "use_admin": "Für den Schalter „Backup-Leitung erzwingen“, der die bevorzugte Leitung in der Konsole abschaltet, und die Tasten „Speedtest starten“ und „Speedtest über Backup-Leitung“. Fragt im nächsten Schritt nach eigenen Admin-Zugangsdaten; ohne sie schreibt die Integration nie. Mit ihnen lassen sich in den Einstellungen der Seite auch die Bedienelemente der Luftqualitätssensoren einschalten."
         }
       },
       "reauth_confirm": {
@@ -61,7 +61,7 @@
       },
       "admin": {
         "title": "Admin-Zugangsdaten",
-        "description": "Ein zweiter lokaler Benutzer der Konsole mit der Admin-Rolle für die Network-Anwendung. Er wird nur zum Schalten der bevorzugten Leitung und zum Starten von Speedtests genutzt und getrennt von den Lese-Zugangsdaten gespeichert.",
+        "description": "Ein zweiter lokaler Benutzer der Konsole mit der Admin-Rolle für die Network-Anwendung. Er wird nur zum Schalten der bevorzugten Leitung und zum Starten von Speedtests genutzt und getrennt von den Lese-Zugangsdaten gespeichert. Sind die Bedienelemente der Luftqualitätssensoren eingeschaltet, ändert er auch deren Einstellungen und braucht dafür Schreibrechte in UniFi Protect.",
         "data": {
           "admin_username": "Admin-Benutzername",
           "admin_password": "Admin-Passwort"
@@ -119,6 +119,159 @@
             "name": "Leitungen, die es versorgen"
           }
         }
+      },
+      "glass_break": {
+        "name": "Glasbruch",
+        "state": {
+          "off": "Normal",
+          "on": "Erkannt"
+        },
+        "state_attributes": {
+          "last_break": {
+            "name": "Letzter Glasbruch"
+          }
+        }
+      },
+      "aqi_outside_safe_zone": {
+        "name": "AQI außerhalb des Zielbereichs",
+        "state_attributes": {
+          "low": {
+            "name": "Untere Grenze"
+          },
+          "high": {
+            "name": "Obere Grenze"
+          }
+        }
+      },
+      "co2_outside_safe_zone": {
+        "name": "CO2 außerhalb des Zielbereichs",
+        "state_attributes": {
+          "low": {
+            "name": "Untere Grenze"
+          },
+          "high": {
+            "name": "Obere Grenze"
+          }
+        }
+      },
+      "pm1p0_outside_safe_zone": {
+        "name": "PM1.0 außerhalb des Zielbereichs",
+        "state_attributes": {
+          "low": {
+            "name": "Untere Grenze"
+          },
+          "high": {
+            "name": "Obere Grenze"
+          }
+        }
+      },
+      "pm2p5_outside_safe_zone": {
+        "name": "PM2.5 außerhalb des Zielbereichs",
+        "state_attributes": {
+          "low": {
+            "name": "Untere Grenze"
+          },
+          "high": {
+            "name": "Obere Grenze"
+          }
+        }
+      },
+      "pm4p0_outside_safe_zone": {
+        "name": "PM4.0 außerhalb des Zielbereichs",
+        "state_attributes": {
+          "low": {
+            "name": "Untere Grenze"
+          },
+          "high": {
+            "name": "Obere Grenze"
+          }
+        }
+      },
+      "pm10p0_outside_safe_zone": {
+        "name": "PM10 außerhalb des Zielbereichs",
+        "state_attributes": {
+          "low": {
+            "name": "Untere Grenze"
+          },
+          "high": {
+            "name": "Obere Grenze"
+          }
+        }
+      },
+      "tvoc_outside_safe_zone": {
+        "name": "TVOC-Index außerhalb des Zielbereichs",
+        "state_attributes": {
+          "low": {
+            "name": "Untere Grenze"
+          },
+          "high": {
+            "name": "Obere Grenze"
+          }
+        }
+      },
+      "voc_outside_safe_zone": {
+        "name": "VOC-Index außerhalb des Zielbereichs",
+        "state_attributes": {
+          "low": {
+            "name": "Untere Grenze"
+          },
+          "high": {
+            "name": "Obere Grenze"
+          }
+        }
+      },
+      "nox_outside_safe_zone": {
+        "name": "NOx-Index außerhalb des Zielbereichs",
+        "state_attributes": {
+          "low": {
+            "name": "Untere Grenze"
+          },
+          "high": {
+            "name": "Obere Grenze"
+          }
+        }
+      },
+      "vape_outside_safe_zone": {
+        "name": "Vape-Index außerhalb des Zielbereichs",
+        "state_attributes": {
+          "low": {
+            "name": "Untere Grenze"
+          },
+          "high": {
+            "name": "Obere Grenze"
+          }
+        }
+      },
+      "temperature_outside_safe_zone": {
+        "name": "Temperatur außerhalb des Zielbereichs",
+        "state_attributes": {
+          "low": {
+            "name": "Untere Grenze"
+          },
+          "high": {
+            "name": "Obere Grenze"
+          }
+        }
+      },
+      "humidity_outside_safe_zone": {
+        "name": "Luftfeuchtigkeit außerhalb des Zielbereichs",
+        "state_attributes": {
+          "low": {
+            "name": "Untere Grenze"
+          },
+          "high": {
+            "name": "Obere Grenze"
+          }
+        }
+      },
+      "firmware_update": {
+        "name": "Firmware-Update verfügbar"
+      },
+      "vape_detected": {
+        "name": "Vaping erkannt"
+      },
+      "protect_connection": {
+        "name": "Protect-Verbindung"
       }
     },
     "button": {
@@ -149,6 +302,98 @@
               "internet_restored": "Internet wieder da"
             }
           }
+        }
+      }
+    },
+    "number": {
+      "aqi_low_threshold": {
+        "name": "AQI untere Grenze"
+      },
+      "aqi_high_threshold": {
+        "name": "AQI obere Grenze"
+      },
+      "co2_low_threshold": {
+        "name": "CO2 untere Grenze"
+      },
+      "co2_high_threshold": {
+        "name": "CO2 obere Grenze"
+      },
+      "pm1p0_low_threshold": {
+        "name": "PM1.0 untere Grenze"
+      },
+      "pm1p0_high_threshold": {
+        "name": "PM1.0 obere Grenze"
+      },
+      "pm2p5_low_threshold": {
+        "name": "PM2.5 untere Grenze"
+      },
+      "pm2p5_high_threshold": {
+        "name": "PM2.5 obere Grenze"
+      },
+      "pm4p0_low_threshold": {
+        "name": "PM4.0 untere Grenze"
+      },
+      "pm4p0_high_threshold": {
+        "name": "PM4.0 obere Grenze"
+      },
+      "pm10p0_low_threshold": {
+        "name": "PM10 untere Grenze"
+      },
+      "pm10p0_high_threshold": {
+        "name": "PM10 obere Grenze"
+      },
+      "tvoc_low_threshold": {
+        "name": "TVOC-Index untere Grenze"
+      },
+      "tvoc_high_threshold": {
+        "name": "TVOC-Index obere Grenze"
+      },
+      "voc_low_threshold": {
+        "name": "VOC-Index untere Grenze"
+      },
+      "voc_high_threshold": {
+        "name": "VOC-Index obere Grenze"
+      },
+      "nox_low_threshold": {
+        "name": "NOx-Index untere Grenze"
+      },
+      "nox_high_threshold": {
+        "name": "NOx-Index obere Grenze"
+      },
+      "vape_low_threshold": {
+        "name": "Vape-Index untere Grenze"
+      },
+      "vape_high_threshold": {
+        "name": "Vape-Index obere Grenze"
+      },
+      "temperature_low_threshold": {
+        "name": "Temperatur untere Grenze"
+      },
+      "temperature_high_threshold": {
+        "name": "Temperatur obere Grenze"
+      },
+      "humidity_low_threshold": {
+        "name": "Luftfeuchtigkeit untere Grenze"
+      },
+      "humidity_high_threshold": {
+        "name": "Luftfeuchtigkeit obere Grenze"
+      },
+      "led_brightness": {
+        "name": "LED-Helligkeit"
+      },
+      "night_brightness": {
+        "name": "Nachtmodus-Helligkeit"
+      },
+      "vape_sensitivity": {
+        "name": "Vape-Empfindlichkeit"
+      }
+    },
+    "select": {
+      "led_metric": {
+        "name": "LED-Messwert",
+        "state": {
+          "air_quality": "Luftqualität",
+          "co2": "CO2"
         }
       }
     },
@@ -185,11 +430,152 @@
       },
       "lte_signal": {
         "name": "LTE-Signal"
+      },
+      "aqi": {
+        "name": "AQI",
+        "state_attributes": {
+          "status": {
+            "name": "Bewertung"
+          }
+        }
+      },
+      "co2": {
+        "name": "CO2",
+        "state_attributes": {
+          "status": {
+            "name": "Bewertung"
+          }
+        }
+      },
+      "pm1p0": {
+        "name": "PM1.0",
+        "state_attributes": {
+          "status": {
+            "name": "Bewertung"
+          }
+        }
+      },
+      "pm2p5": {
+        "name": "PM2.5",
+        "state_attributes": {
+          "status": {
+            "name": "Bewertung"
+          }
+        }
+      },
+      "pm4p0": {
+        "name": "PM4.0",
+        "state_attributes": {
+          "status": {
+            "name": "Bewertung"
+          }
+        }
+      },
+      "pm10p0": {
+        "name": "PM10",
+        "state_attributes": {
+          "status": {
+            "name": "Bewertung"
+          }
+        }
+      },
+      "tvoc": {
+        "name": "TVOC-Index",
+        "state_attributes": {
+          "status": {
+            "name": "Bewertung"
+          }
+        }
+      },
+      "voc": {
+        "name": "VOC-Index",
+        "state_attributes": {
+          "status": {
+            "name": "Bewertung"
+          }
+        }
+      },
+      "nox": {
+        "name": "NOx-Index",
+        "state_attributes": {
+          "status": {
+            "name": "Bewertung"
+          }
+        }
+      },
+      "vape": {
+        "name": "Vape-Index",
+        "state_attributes": {
+          "status": {
+            "name": "Bewertung"
+          }
+        }
+      },
+      "temperature": {
+        "name": "Temperatur",
+        "state_attributes": {
+          "status": {
+            "name": "Bewertung"
+          }
+        }
+      },
+      "humidity": {
+        "name": "Luftfeuchtigkeit",
+        "state_attributes": {
+          "status": {
+            "name": "Bewertung"
+          }
+        }
+      },
+      "firmware_version": {
+        "name": "Firmware-Version"
       }
     },
     "switch": {
       "enforce_backup": {
         "name": "Backup-Leitung erzwingen"
+      },
+      "aqi_events": {
+        "name": "AQI Ereignisse"
+      },
+      "co2_events": {
+        "name": "CO2 Ereignisse"
+      },
+      "pm1p0_events": {
+        "name": "PM1.0 Ereignisse"
+      },
+      "pm2p5_events": {
+        "name": "PM2.5 Ereignisse"
+      },
+      "pm4p0_events": {
+        "name": "PM4.0 Ereignisse"
+      },
+      "pm10p0_events": {
+        "name": "PM10 Ereignisse"
+      },
+      "tvoc_events": {
+        "name": "TVOC-Index Ereignisse"
+      },
+      "voc_events": {
+        "name": "VOC-Index Ereignisse"
+      },
+      "nox_events": {
+        "name": "NOx-Index Ereignisse"
+      },
+      "vape_events": {
+        "name": "Vape-Index Ereignisse"
+      },
+      "temperature_events": {
+        "name": "Temperatur Ereignisse"
+      },
+      "humidity_events": {
+        "name": "Luftfeuchtigkeit Ereignisse"
+      },
+      "status_light": {
+        "name": "Statusleuchte"
+      },
+      "night_mode": {
+        "name": "Nachtmodus"
       }
     }
   },
@@ -250,6 +636,9 @@
     },
     "switched_off_in_console": {
       "message": "Die bevorzugte Leitung wurde in der Konsole abgeschaltet, nicht hier; ihr Anschlusstyp ist nur dort bekannt. Schalte sie in UniFi Network wieder ein."
+    },
+    "protect_not_allowed": {
+      "message": "Der Admin-Benutzer darf Geräte in UniFi Protect nicht ändern."
     }
   },
   "issues": {

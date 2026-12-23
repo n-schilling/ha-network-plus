@@ -30,10 +30,11 @@ from .const import (
     CONF_USE_ADMIN,
     DEFAULT_HISTORY_DAYS,
     DOMAIN,
+    PROTECT_PREFIX,
     setting,
 )
 from .coordinator import NetworkConfigEntry, NetworkCoordinator, RuntimeData
-from .entity import gateway_device_info
+from .entity import follow_protect_devices, gateway_device_info
 from .frontend import (
     async_register_card,
     async_register_frontend,
@@ -42,6 +43,7 @@ from .frontend import (
     async_unregister_panel,
 )
 from .history import History
+from .protect_coordinator import ProtectCoordinator
 from .stability import Stability
 from .websocket import async_register_websocket
 
@@ -53,6 +55,8 @@ PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
     Platform.EVENT,
+    Platform.NUMBER,
+    Platform.SELECT,
     Platform.SENSOR,
     Platform.SWITCH,
 ]
@@ -107,6 +111,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: NetworkConfigEntry) -> b
     # The config flow sets the gateway's MAC as unique ID
     coordinator = NetworkCoordinator(hass, entry, client, str(entry.unique_id), admin_client)
     await coordinator.async_config_entry_first_refresh()
+    protect = ProtectCoordinator(hass, entry, client, admin_client)
+    # Without Protect everything else still works
+    await protect.async_refresh()
     # The LTE usage another entity reports, if one is set, is taken as it changes
     entry.async_on_unload(coordinator.track_external())
     # The gateway's device is created here so the LTE device can hang below it
@@ -125,6 +132,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NetworkConfigEntry) -> b
         gateway_device_id=device.id,
         history=history,
         stability=Stability(hass, coordinator, history),
+        protect=protect,
         admin_client=admin_client,
     )
     if admin_client is not None:
@@ -138,7 +146,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: NetworkConfigEntry) -> b
     entry.async_on_unload(entry.runtime_data.stability.attach())
     await async_register_frontend(hass)
     await async_register_card(hass)
+    follow_protect_devices(hass, entry)
     entry.async_create_background_task(hass, coordinator.async_listen(), "network_plus websocket")
+    entry.async_create_background_task(hass, protect.async_listen(), "network_plus protect")
     return True
 
 
@@ -158,7 +168,7 @@ async def _async_check_admin(coordinator: NetworkCoordinator, admin_client: Netw
 async def async_remove_config_entry_device(
     hass: HomeAssistant, entry: NetworkConfigEntry, device: dr.DeviceEntry
 ) -> bool:
-    """Allow removing an LTE device the console no longer reports; nothing else.
+    """Allow removing an LTE device or a device of UniFi Protect the console no longer reports.
 
     The gateway and every device the console reports stay. Without a
     successful last poll "not reported" does not mean gone, so nothing may
@@ -167,9 +177,19 @@ async def async_remove_config_entry_device(
     if entry.state is not ConfigEntryState.LOADED:
         return False
     coordinator = entry.runtime_data.coordinator
-    macs = {identifier for domain, identifier in device.identifiers if domain == DOMAIN}
-    lte = coordinator.data.lte if coordinator.last_update_success else None
-    if not macs or lte is None or coordinator.data.gateway.mac in macs or macs & lte.keys():
+    state = coordinator.data
+    identifiers = {identifier for domain, identifier in device.identifiers if domain == DOMAIN}
+    macs = {identifier.removeprefix(PROTECT_PREFIX) for identifier in identifiers}
+    # What the console reports of this kind of device; None: not known
+    reported: set[str] | None
+    if macs != identifiers:
+        protect = entry.runtime_data.protect.data
+        reported = set(protect.devices) if protect else None
+    elif coordinator.last_update_success and state.lte is not None:
+        reported = {state.gateway.mac, *state.lte}
+    else:
+        reported = None
+    if not macs or reported is None or macs & reported:
         return False
     for mac in macs:
         coordinator.forget_lte(mac)

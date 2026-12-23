@@ -30,6 +30,11 @@ published API. Every request goes through `NetworkClient._request` in
 | `GET …/rest/networkconf` | The local networks (`purpose` `corporate` or `guest`, `enabled`): name, `internet_access_enabled` and `lte_lan_enabled` (may use the cellular backup). Only these fields are taken over; the objects of uplinks and VPNs hold secrets (PPPoE passwords, VPN keys). Active clients carry `network_id` for the count per network | Every 60 s |
 | `GET …/v2/api/site/<site>/trafficroutes` | Routes with `enabled`, `kill_switch_enabled`, `matching_target` `INTERNET` and `target_devices` of type `NETWORK` or `ALL_CLIENTS` bind those networks to `network_id`, an uplink or a VPN client. 404 on a console without routes: none | Every 60 s |
 | `wss://…/wss/s/<site>/events?clients=v2` | `device:sync` messages with the same runtime objects, about once a second | Continuous |
+| `GET /proxy/protect/api/linkstations`, `GET /proxy/protect/api/sensors` | UniFi Protect: the SuperLink gateway's `power.battery`, `power.powerSource.activeSource`, `cellular.signalPercent` and `signalRsrp`, `failover.backup.checks.hasInternet`; of sensors whose `featureFlags.alarmTypes` holds `glassBreak`: `glassBreakTriggeredAt` (ms) and `glassBreakSettings.isEnabled`. A gateway's object holds the modem's IMEI and SIM card numbers; only these fields are taken over | Every 60 s; every 5 min until it was readable once |
+| `sensors` of `type` `UP-AirQuality` in the same list | `airQuality.<reading>.{value,status}`, `airQualitySettings` (`<reading>Settings.{isEnabled,lowThreshold,highThreshold}`, `vapeSensitivitySettings`, `ringLed*`, `nightMode*`), `ledSettings.isEnabled`, `isConnected`, `latestFirmwareVersion`, `fwUpdateState` | Every 60 s |
+| `GET /proxy/protect/api/bootstrap` | Only `lastUpdateId`, the start for the updates; the object also holds secrets of the console | Per websocket connection |
+| `wss://…/proxy/protect/ws/updates?lastUpdateId=…` | Binary packets of two frames (header `>BBBxI`: type, format, deflated, size): the action (`action`, `modelKey`, `id`) and the changed fields | Continuous, once Protect has a sensor |
+| `PATCH /proxy/protect/api/sensors/<id>` | Changed settings of an air quality sensor, with the admin user | On demand, with the controls |
 | `GET …/stat/sysinfo` | The console's time zone (`timezone`), which the days of its reports are in. Falls back to Home Assistant's | Once, with a billing day |
 | `POST …/stat/report/{daily,monthly}.ap` `{"attrs": ["lte_rxbytes", "lte_txbytes", "time"], "macs": [...], "start", "end"}` | The LTE bytes per day and per month, for a billing day other than the 1st. Rows carry `ap` (MAC) and `time` (ms, midnight in the console's time zone); bytes are floats. Retention by default: daily 90 days, monthly a year (`data_retention_time_in_hours_for_*` in `stat/sysinfo`) | Hourly and on a new day, with a billing day |
 | `GET /api/users/self` | Whether the admin user may change the Network configuration (`permissions["network.management"]` holds `admin`) | Config flow |
@@ -132,6 +137,24 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   failed: the poll decides whether the console is healthy, so a failing poll
   is not hidden behind push data. A rejected login starts the reauth flow. A
   missing clients endpoint only makes the remote clients unknown.
+- **UniFi Protect** is an application of its own and has its own coordinator
+  (`ProtectCoordinator`), so its updates every few seconds do not wake the
+  uplinks' entities, and a restart of one application leaves the other's alone.
+  A failed read is no failed update and never asks for the password: 404 is a
+  console without it, 401 or 403 a user without access, 5xx a restart. The last
+  answer counts for `PROTECT_MAX_AGE` (3 min), then Protect's entities are
+  unavailable: old values must not make an alarm look fine. A console that
+  never handed anything out is asked every `PROTECT_RETRY_INTERVAL` (5 min).
+- A 401 from Protect costs a new login only if Protect accepted the present
+  session before, which has then expired. Otherwise it says something about
+  the user's access, and the session UniFi Network accepts stays.
+- **Protect's updates** (`protect_updates.py`) are merged into the sensors' raw
+  objects field by field. After each connection everything is read once, so
+  there is no gap; an update that comes while a read is on its way is merged
+  into its answer again. An update never makes a Protect readable that the poll
+  could not read. A new air quality sensor or the end of a known one asks for a
+  read. The websocket connects again after 5 s, doubled up to 60 s, after a
+  rejected login after 5 min.
 - The websocket is reconnected with a delay that doubles per failed attempt
   (5 s to 5 min) and resets as soon as a connection stood, however it ended.
 
@@ -154,6 +177,28 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   gone. Deleting drops its data-limit repair issue and its held counters,
   and every `add_dynamic_entities` forgets its MAC (`forget_device`), so a
   device that comes back gets new entities without a reload.
+- Protect's devices carry `protect_<MAC>` as identifier, so deleting one is
+  checked against Protect's lists and not the LTE devices.
+- `add_protect_entities` compares the entities a state calls for (by unique ID)
+  with those added. New ones are added; one of an air quality sensor that is no
+  longer called for (safe zone removed, controls off) leaves the registry.
+- `follow_protect_devices` keeps name and version of Protect's devices current
+  and removes an air quality sensor that two successful reads in a row lack. A
+  device of the alarm is never removed by itself: a missing one should be
+  noticed.
+- An air quality entity writes its state only when its sensor changed.
+  `AirReadingSensor` starts a pause with every value it takes and takes the
+  newest one when the pause is over; everything else is not held back.
+- Writes to Protect go through `ProtectCoordinator.async_change_sensor`: one at
+  a time, `PROTECT_WRITE_GAP` apart, and of several waiting values for one
+  control only the newest. Hence no `PARALLEL_UPDATES` limit for numbers and
+  the select, which would keep the newer values from it.
+- **Glass break:** Protect has a time and no state that ends, so the binary
+  sensor is on for `GLASS_BREAK_HOLD` (5 min) from the read that first saw a
+  changed time (`notice_breaks`). So neither a gap in reading nor a console
+  clock that differs hides or stretches it. The first read of a sensor after a
+  start has nothing to compare with; there the time's age decides. While it is
+  on, the sensor stays available even if Protect lost the device.
 - An uplink entity is unavailable while the gateway stops reporting that
   uplink; "offline" is reported only when the gateway says so.
 - Entities are what automations and dashboards need. Details (latency and
@@ -238,30 +283,35 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
 - The page is plain JavaScript without a build step, one file, built as
   STANDARD.md §7 of the repository template describes it, from Home
   Assistant's own elements, which the frontend has loaded already; colours
-  come from the theme. The frame is `hass-tabs-subpage` with four areas as
-  its tabs (in the header on a wide screen, at the bottom on a narrow one):
-  Uplinks (`/network-plus/uplinks/status`, `/uplinks/history`,
-  `/uplinks/addresses`), Tests (`/tests/speedtests`, `/tests/drills`,
-  `/tests/backuptest`), Remote (`/remote/now`, `/remote/sessions`,
-  `/remote/devices`) and Settings (`/settings/lines`, `/settings/backup`,
-  `/settings/keep`); the pages of an area are an `ha-tab-group` below the
-  header. The addresses of before go to their new place by
-  `history.replaceState` (`/events`, `/speedtests`, `/drills`; `/uplinks`
-  and `/remote` are areas and open their first page). The chosen console is
-  in the address (`?console=<entry_id>`), chosen with `ha-select`, and stays
-  when another area is opened; a change of the query alone (back, a link) is
-  read on `location-changed` and `popstate`, since Home Assistant passes a new
-  route only when the path changes. A console the address names that is not
-  there reads as one error line, not another console in its place. The
-  header ends with the stamp, refresh (the same WebSocket request again, no
-  page reload) and the button to Home Assistant's page of the integration
-  (in-app navigation). Explanations sit behind an (i) (`ha-icon-button` with
-  `ha-tooltip`), states and errors are one line (`ha-alert`), numbers follow
-  the number format of the user's profile, states shown by colour also have
-  a word (badges, the kinds in the history, the LTE bar, the chart). The
-  version line sits at the bottom of the first page of Settings
-  (`/settings/lines`), also when the overview could not be read. The page
-  holds no version of its own.
+  come from the theme. The frame is `hass-tabs-subpage` with five areas (as
+  many as the bar at the bottom holds) as its tabs (in the header on a wide
+  screen, at the bottom on a narrow one): Uplinks
+  (`/network-plus/uplinks/status`, `/uplinks/history`, `/uplinks/addresses`),
+  Tests (`/tests/speedtests`, `/tests/drills`, `/tests/backuptest`), Remote
+  (`/remote/now`, `/remote/sessions`, `/remote/devices`), Protect
+  (`/protect/overview`) and Settings (`/settings/lines`, `/settings/backup`,
+  `/settings/air`, `/settings/keep`); the pages of an area are an `ha-tab-group` below the
+  header, which an area with a single page (Protect) does without. Protect
+  shows a card per SuperLink gateway, one table for all sensors of the alarm and
+  a card per air quality sensor; values of a device Protect does not
+  reach are left out, as its entities are unavailable, except a glass break
+  that just came in. The addresses of before
+  go to their new place by `history.replaceState` (`/events`, `/speedtests`,
+  `/drills`; `/uplinks` and `/remote` are areas and open their first page).
+  The chosen console is in the address (`?console=<entry_id>`), chosen with
+  `ha-select`, and stays when another area is opened; a change of the query
+  alone (back, a link) is read on `location-changed` and `popstate`, since
+  Home Assistant passes a new route only when the path changes. A console the
+  address names that is not there reads as one error line, not another console
+  in its place. The header ends with the stamp, refresh (the same WebSocket
+  request again, no page reload) and the button to Home Assistant's page of
+  the integration (in-app navigation). Explanations sit behind an (i)
+  (`ha-icon-button` with `ha-tooltip`), states and errors are one line
+  (`ha-alert`), numbers follow the number format of the user's profile, states
+  shown by colour also have a word (badges, the kinds in the history, the LTE
+  bar, the chart). The version line sits at the bottom of the first page of
+  Settings (`/settings/lines`), also when the overview could not be read. The
+  page holds no version of its own.
 
 ## The admin opt-in, the switch "Enforce backup uplink" and the speed test buttons
 
@@ -539,6 +589,13 @@ while the websocket was recorded. Observed:
 - The SIM flags in a fault: live, only a healthy SIM was seen (PIN required
   and verified, three tries left). What the console reports with a wrong PIN
   or a missing SIM, and which `lte_state` values exist, is unknown.
+- A real glass break: live, `glassBreakTriggeredAt` was only seen empty.
+- Whether `failover.backup.checks.hasInternet` is checked all the time or only
+  while the modem is in use; hence an attribute and not an entity.
+- What Protect answers a user without access to it, or an admin user without
+  write access to its sensors (403 is expected).
+- The integration's own connection to Protect's updates; the format is the one
+  the app UP-AirQuality MQTT Bridge reads.
 - The port fields on consoles other than the development one; there, the
   2.5G WAN port reported `speed` 2500, `full_duplex` true, `max_speed` 10000.
 - Clients of VPN servers (WireGuard, OpenVPN, L2TP): only Teleport was

@@ -1,31 +1,62 @@
-"""Sensors of the gateway, its uplinks and the LTE backup."""
+"""Sensors of the gateway, its uplinks, the LTE backup and the alarm's gateway."""
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 from typing import Any
 
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import (
+    CONCENTRATION_MICROGRAMS_PER_CUBIC_METER,
+    CONCENTRATION_PARTS_PER_MILLION,
     PERCENTAGE,
     SIGNAL_STRENGTH_DECIBELS_MILLIWATT,
     EntityCategory,
     Platform,
     UnitOfInformation,
+    UnitOfTemperature,
     UnitOfTime,
 )
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_call_later
 from homeassistant.util import dt as dt_util
 
-from .const import DOMAIN
+from .air import AirSensor
+from .const import CONF_AIR_INTERVAL, DOMAIN, setting
 from .coordinator import NetworkConfigEntry
-from .entity import LteEntity, NetworkPlusEntity, add_dynamic_entities
+from .entity import (
+    AirEntity,
+    LteEntity,
+    NetworkPlusEntity,
+    ProtectEntity,
+    add_dynamic_entities,
+    add_protect_entities,
+)
 from .model import EVENT_FAILOVER, EVENT_RESTORED, SOURCE_EXTERNAL, SOURCE_UNIFI, LteBackup
+from .protect import AlarmGateway, ProtectState
 
 # Read-only entities of a coordinator: no limit needed
 PARALLEL_UPDATES = 0
+
+# The air quality readings with their device class and unit
+AIR_READINGS: dict[str, tuple[SensorDeviceClass | None, str | None]] = {
+    "aqi": (SensorDeviceClass.AQI, None),
+    "co2": (SensorDeviceClass.CO2, CONCENTRATION_PARTS_PER_MILLION),
+    "pm1p0": (SensorDeviceClass.PM1, CONCENTRATION_MICROGRAMS_PER_CUBIC_METER),
+    "pm2p5": (SensorDeviceClass.PM25, CONCENTRATION_MICROGRAMS_PER_CUBIC_METER),
+    "pm4p0": (SensorDeviceClass.PM4, CONCENTRATION_MICROGRAMS_PER_CUBIC_METER),
+    "pm10p0": (SensorDeviceClass.PM10, CONCENTRATION_MICROGRAMS_PER_CUBIC_METER),
+    "tvoc": (None, "idx"),
+    "voc": (None, "idx"),
+    "nox": (None, None),
+    "vape": (None, PERCENTAGE),
+    "temperature": (SensorDeviceClass.TEMPERATURE, UnitOfTemperature.CELSIUS),
+    "humidity": (SensorDeviceClass.HUMIDITY, PERCENTAGE),
+}
 
 
 async def async_setup_entry(
@@ -47,6 +78,21 @@ async def async_setup_entry(
         ]
 
     add_dynamic_entities(entry, async_add_entities, lambda state: state.lte or {}, _lte)
+
+    def _protect(state: ProtectState) -> dict[str, Callable[[], SensorEntity]]:
+        wanted: dict[str, Callable[[], SensorEntity]] = {}
+        for mac, gateway in state.gateways.items():
+            if gateway.has_battery:
+                wanted[f"{mac}_battery"] = partial(AlarmGatewayBatterySensor, entry, gateway)
+            if gateway.has_lte:
+                wanted[f"{mac}_lte_signal"] = partial(AlarmGatewaySignalSensor, entry, gateway)
+        for mac, sensor in state.air.items():
+            for metric in sensor.readings:
+                wanted[f"{mac}_{metric}"] = partial(AirReadingSensor, entry, sensor, metric)
+            wanted[f"{mac}_firmware_version"] = partial(AirFirmwareSensor, entry, sensor)
+        return wanted
+
+    add_protect_entities(hass, entry, Platform.SENSOR, async_add_entities, _protect)
 
 
 class ActiveUplinkSensor(NetworkPlusEntity, SensorEntity):
@@ -363,3 +409,135 @@ class LteSignalSensor(LteEntity, SensorEntity):
         """Return the RSRP."""
         lte = self.lte
         return {"rsrp": lte.rsrp if lte else None}
+
+
+class AlarmGatewayBatterySensor(ProtectEntity[AlarmGateway], SensorEntity):
+    """Charge of the battery that carries the alarm's gateway through a power cut."""
+
+    _attr_device_class = SensorDeviceClass.BATTERY
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, entry: NetworkConfigEntry, gateway: AlarmGateway) -> None:
+        """Initialize the sensor."""
+        super().__init__(entry, gateway, "battery")
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the charge."""
+        gateway = self.device
+        return gateway.battery if gateway else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return whether the battery charges and what powers the gateway."""
+        gateway = self.device
+        return {
+            "charging": gateway.charging if gateway else None,
+            "power_source": gateway.power_source if gateway else None,
+        }
+
+
+class AlarmGatewaySignalSensor(ProtectEntity[AlarmGateway], SensorEntity):
+    """Signal power (RSRP) of the modem that carries the alarm when the internet is down."""
+
+    _attr_device_class = SensorDeviceClass.SIGNAL_STRENGTH
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_native_unit_of_measurement = SIGNAL_STRENGTH_DECIBELS_MILLIWATT
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_translation_key = "lte_signal"
+
+    def __init__(self, entry: NetworkConfigEntry, gateway: AlarmGateway) -> None:
+        """Initialize the sensor."""
+        super().__init__(entry, gateway, "lte_signal")
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the RSRP."""
+        gateway = self.device
+        return gateway.rsrp if gateway else None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the signal in percent and the internet check over the modem, as Protect has them."""
+        gateway = self.device
+        return {
+            "percent": gateway.signal if gateway else None,
+            "internet": gateway.lte_internet if gateway else None,
+        }
+
+
+class AirReadingSensor(AirEntity, SensorEntity):
+    """A reading of an UP-AirQuality sensor, with Protect's rating as attribute.
+
+    Protect sends some readings every few seconds. A new value is taken at most
+    once per interval of the settings, and the newest one follows when it has
+    passed. A reading that ends, its rating and the availability show at once.
+    """
+
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, entry: NetworkConfigEntry, sensor: AirSensor, metric: str) -> None:
+        """Initialize the sensor of ``metric``."""
+        super().__init__(entry, sensor, metric)
+        self._metric = metric
+        self._attr_device_class, self._attr_native_unit_of_measurement = AIR_READINGS[metric]
+        self._pause: CALLBACK_TYPE | None = None
+        self._take()
+
+    @callback
+    def _take(self) -> None:
+        """Take the value over, unless the last one is too recent."""
+        device = self.device
+        reading = device.readings.get(self._metric) if device else None
+        value = reading.value if reading else None
+        self._attr_extra_state_attributes = {"status": reading.status if reading else None}
+        if value is None or self._attr_native_value is None or self._pause is None:
+            changed = value != self._attr_native_value
+            self._attr_native_value = value
+            if changed and value is not None and self.hass is not None:
+                self._start_pause()
+
+    @callback
+    def _start_pause(self) -> None:
+        self._end_pause()
+        if seconds := setting(self.coordinator.config_entry.options, CONF_AIR_INTERVAL):
+            self._pause = async_call_later(self.hass, seconds, self._after_pause)
+
+    @callback
+    def _end_pause(self) -> None:
+        if self._pause is not None:
+            self._pause()
+            self._pause = None
+
+    @callback
+    def _after_pause(self, _now: datetime) -> None:
+        self._pause = None
+        self._take()
+        self.async_write_ha_state()
+
+    @callback
+    def _handle_coordinator_update(self) -> None:
+        """Take the new value over."""
+        self._take()
+        super()._handle_coordinator_update()
+
+    async def async_will_remove_from_hass(self) -> None:
+        """Stop waiting for the next value."""
+        self._end_pause()
+
+
+class AirFirmwareSensor(AirEntity, SensorEntity):
+    """The installed firmware of an UP-AirQuality sensor."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, entry: NetworkConfigEntry, sensor: AirSensor) -> None:
+        """Initialize the sensor."""
+        super().__init__(entry, sensor, "firmware_version")
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the version."""
+        return device.version if (device := self.device) else None

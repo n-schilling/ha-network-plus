@@ -24,8 +24,10 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback, valid_entity_id
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.loader import async_get_integration
+from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
+from .air import AirSensor
 from .const import (
     CONF_HISTORY_DAYS,
     CONF_LTE_REMAINING_ENTITY,
@@ -38,11 +40,15 @@ from .const import (
     MAX_EXPECTED_SPEED,
     SETTINGS,
     SETTINGS_ZERO_OFF,
+    SWITCH_SETTINGS,
     setting,
 )
 from .coordinator import NetworkConfigEntry
 from .entity import expected_speed
 from .model import LanNetwork, LteBackup, NetworkState, Uplink, iso_text
+from .protect import AlarmGateway, GlassBreakSensor, ProtectState
+from .protect_device import ProtectDevice
+from .sensor import AIR_READINGS
 
 # The version of the integration, as manifest.json has it; the page shows it at the bottom
 DATA_VERSION: HassKey[str] = HassKey(f"{DOMAIN}_version")
@@ -102,6 +108,8 @@ def websocket_overview(
             "entry_id": entry.entry_id,
             "title": entry.title,
             **state_dict(entry, runtime.coordinator.data),
+            # None without UniFi Protect, or while it cannot be read
+            "protect": None if (protect := runtime.protect.data) is None else _protect(protect),
             "admin": runtime.admin_client is not None,
             "backup_enforced": runtime.coordinator.backup_enforced,
             # The speed test over the backup uplink the page started or shows:
@@ -154,6 +162,67 @@ def state_dict(entry: NetworkConfigEntry, state: NetworkState) -> dict[str, Any]
                 "network": _network_name(state, c.network_id),
             }
             for c in state.known_remote
+        ],
+    }
+
+
+def _protect(protect: ProtectState) -> dict[str, Any]:
+    """Return the alarm's gateways and sensors, and the air quality sensors."""
+    return {
+        "gateways": [_alarm_gateway(gateway) for gateway in protect.gateways.values()],
+        "sensors": [_glass_break(sensor) for sensor in protect.glass_break.values()],
+        "air": [_air(sensor) for sensor in protect.air.values()],
+    }
+
+
+def _protect_device(device: ProtectDevice) -> dict[str, Any]:
+    return {
+        "name": device.name,
+        "model": device.model,
+        "version": device.version,
+        "online": device.online,
+    }
+
+
+def _alarm_gateway(gateway: AlarmGateway) -> dict[str, Any]:
+    return {
+        **_protect_device(gateway),
+        "has_battery": gateway.has_battery,
+        "has_lte": gateway.has_lte,
+        "battery": gateway.battery,
+        "charging": gateway.charging,
+        "power_source": gateway.power_source,
+        "signal": gateway.signal,
+        "rsrp": gateway.rsrp,
+        "lte_internet": gateway.lte_internet,
+    }
+
+
+def _glass_break(sensor: GlassBreakSensor) -> dict[str, Any]:
+    return {
+        **_protect_device(sensor),
+        # None while the detection is off in Protect
+        "detected": sensor.detected(dt_util.utcnow()),
+        "last_break": iso_text(sensor.last_break),
+    }
+
+
+def _air(sensor: AirSensor) -> dict[str, Any]:
+    return {
+        **_protect_device(sensor),
+        "update_available": sensor.update_available,
+        "vape_detected": sensor.vape_detected,
+        "readings": [
+            {
+                "key": metric,
+                "value": reading.value,
+                "unit": AIR_READINGS[metric][1],
+                "status": reading.status,
+                "low": zone.low if (zone := sensor.zones.get(metric)) else None,
+                "high": zone.high if zone else None,
+                "outside": sensor.outside_safe_zone(metric),
+            }
+            for metric, reading in sensor.readings.items()
         ],
     }
 
@@ -274,6 +343,7 @@ def settings_dict(entry: NetworkConfigEntry) -> dict[str, Any]:
             for key, (default, minimum, maximum) in SETTINGS.items()
         },
         "entities": {key: options.get(key) for key in ENTITY_SETTINGS},
+        "switches": {key: bool(options.get(key)) for key in SWITCH_SETTINGS},
         "speeds": [
             {**field, "value": options.get(field["key"]), "max": MAX_EXPECTED_SPEED}
             for field in _speed_fields(entry)
@@ -317,8 +387,8 @@ def websocket_save_settings(
     A setting missing from the message keeps its value. An expected link speed
     of 0 or none removes it; one for a port the gateway does not report now
     keeps its value. An entity setting takes a sensor's entity ID; none or an
-    empty one removes it. Only a change of the expected speeds or of an entity
-    loads the console anew (a sensor is added or removed, the entities are
+    empty one removes it. Only a change of the expected speeds, of an entity
+    or of a switch loads the console anew (entities are added or removed or
     followed, the usage sensor's state class follows); every other setting is
     read where it is used and applies at once.
     """
@@ -347,6 +417,12 @@ def websocket_save_settings(
                 connection.send_error(msg["id"], "invalid_format", f"{key}: a {domain}'s entity ID")
                 return
             continue
+        if key in SWITCH_SETTINGS:
+            if not isinstance(value, bool):
+                connection.send_error(msg["id"], "invalid_format", f"{key}: true or false")
+                return
+            options[key] = value
+            continue
         if key not in limits:
             connection.send_error(msg["id"], "invalid_format", f"{key}: no such setting")
             return
@@ -372,7 +448,8 @@ def websocket_save_settings(
         return
     if options != entry.options:
         reload = any(
-            options.get(key) != entry.options.get(key) for key in (*speeds, *ENTITY_SETTINGS)
+            options.get(key) != entry.options.get(key)
+            for key in (*speeds, *ENTITY_SETTINGS, *SWITCH_SETTINGS)
         )
         hass.config_entries.async_update_entry(entry, options=options)
         if reload:

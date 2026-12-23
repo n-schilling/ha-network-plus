@@ -63,7 +63,7 @@ class FakeResponse:
 class FakeWebSocket:
     """A websocket that delivers a fixed list of messages."""
 
-    def __init__(self, messages: list[tuple[WSMsgType, str]]) -> None:
+    def __init__(self, messages: list[tuple[WSMsgType, Any]]) -> None:
         self._messages = messages
 
     def __aiter__(self) -> AsyncIterator[Any]:
@@ -144,6 +144,10 @@ DEVICES = "/proxy/network/api/s/default/stat/device"
 WANS = "/proxy/network/v2/api/site/default/wan/enriched-configuration"
 CLIENTS = "/proxy/network/v2/api/site/default/clients/active?includeTeleport=true"
 NETWORKS = "/proxy/network/api/s/default/rest/networkconf"
+LINKSTATIONS = "/proxy/protect/api/linkstations"
+PROTECT_SENSORS = "/proxy/protect/api/sensors"
+PROTECT_BOOTSTRAP = "/proxy/protect/api/bootstrap"
+PROTECT_SENSOR = "/proxy/protect/api/sensors/air-1"
 ROUTES = "/proxy/network/v2/api/site/default/trafficroutes"
 HISTORY = (
     "/proxy/network/v2/api/site/default/clients/history"
@@ -394,6 +398,39 @@ async def test_get_networks() -> None:
         await client.get_networks()
 
 
+async def test_get_protect_devices() -> None:
+    """Protect's gateways and sensors come as lists; without Protect the console answers 404."""
+    session = FakeSession()
+    session.login = [FakeResponse(200)]
+    session.gets[LINKSTATIONS] = [
+        FakeResponse(200, [{"mac": "a"}, "junk"]),
+        FakeResponse(200, {}),
+        FakeResponse(404, path=LINKSTATIONS),
+    ]
+    session.gets[PROTECT_SENSORS] = [FakeResponse(200, [{"mac": "b"}])]
+    client = _client(session)
+    assert await client.get_linkstations() == [{"mac": "a"}]
+    assert await client.get_protect_sensors() == [{"mac": "b"}]
+    with pytest.raises(NetworkError, match="unexpected"):
+        await client.get_linkstations()
+    with pytest.raises(NetworkNotFoundError):
+        await client.get_linkstations()
+
+
+async def test_protect_401_keeps_the_session() -> None:
+    """A user without access to Protect costs neither a login nor UniFi Network's session."""
+    session = FakeSession()
+    session.login = [FakeResponse(200)]
+    session.gets[LINKSTATIONS] = [FakeResponse(401)]
+    session.gets[NETWORKS] = [FakeResponse(200, {"data": []})]
+    client = _client(session)
+    with pytest.raises(NetworkAuthError):
+        await client.get_linkstations()
+    # A second login would find no answer left
+    assert await client.get_networks() == []
+    assert session.login == []
+
+
 async def test_get_client_history() -> None:
     """The client history comes as a list; anything else is an error."""
     session = FakeSession()
@@ -626,3 +663,56 @@ async def test_get_lte_report() -> None:
     assert headers["x-csrf-token"] == "tok-3"
     with pytest.raises(NetworkError, match="unexpected answer"):
         await client.get_lte_report("daily", [LTE_MAC], start, end)
+
+
+async def test_protect_401_after_it_was_readable_logs_in_again() -> None:
+    """A session Protect accepted before has expired: that costs a new login."""
+    session = FakeSession()
+    session.login = [FakeResponse(200), FakeResponse(200)]
+    session.gets[PROTECT_SENSORS] = [
+        FakeResponse(200, []),
+        FakeResponse(401),
+        FakeResponse(200, [{"mac": "a"}]),
+    ]
+    client = _client(session)
+    assert await client.get_protect_sensors() == []
+    assert await client.get_protect_sensors() == [{"mac": "a"}]
+    assert [r[0] for r in session.requests].count("POST") == 2
+
+
+async def test_change_protect_sensor() -> None:
+    """Only the changed fields go to Protect."""
+    session = FakeSession()
+    session.login = [FakeResponse(200)]
+    session.puts[PROTECT_SENSOR] = [FakeResponse(200, {}), FakeResponse(403)]
+    client = _client(session)
+    changes = {"ledSettings": {"isEnabled": False}}
+    await client.change_protect_sensor("air-1", changes)
+    assert session.writes[0][0] == "PATCH"
+    assert session.writes[0][2] == changes
+    with pytest.raises(NetworkPermissionError):
+        await client.change_protect_sensor("air-1", changes)
+
+
+async def test_listen_protect() -> None:
+    """The updates start after the one the bootstrap names; only binary messages are passed on."""
+    session = FakeSession()
+    session.login = [FakeResponse(200)]
+    session.gets[PROTECT_BOOTSTRAP] = [FakeResponse(200, {"lastUpdateId": "a/b"})]
+    session.ws = FakeWebSocket([(WSMsgType.TEXT, "x"), (WSMsgType.BINARY, b"y")])
+    packets: list[bytes] = []
+    connected: list[bool] = []
+    await _client(session).listen_protect(packets.append, lambda: connected.append(True))
+    assert packets == [b"y"]
+    assert connected == [True]
+    assert session.ws_urls == [f"wss://{HOST}/proxy/protect/ws/updates?lastUpdateId=a%2Fb"]
+
+
+@pytest.mark.parametrize("body", [[], {}, {"lastUpdateId": 5}])
+async def test_listen_protect_without_a_start(body: Any) -> None:
+    """A bootstrap that names no update is an error, not an endless stream of old ones."""
+    session = FakeSession()
+    session.login = [FakeResponse(200)]
+    session.gets[PROTECT_BOOTSTRAP] = [FakeResponse(200, body)]
+    with pytest.raises(NetworkError):
+        await _client(session).listen_protect(lambda _: None, lambda: None)

@@ -119,6 +119,7 @@ from .model import (
 
 if TYPE_CHECKING:
     from .history import History
+    from .protect_coordinator import ProtectCoordinator
     from .stability import Stability
 
 _LOGGER = logging.getLogger(__name__)
@@ -138,8 +139,9 @@ class RuntimeData:
     gateway_device_id: str
     history: History
     stability: Stability
+    protect: ProtectCoordinator
     admin_client: NetworkClient | None = None  # only with the admin opt-in
-    # Called with the MAC of a removed LTE device, so its entities are added
+    # Called with the MAC of a removed device, so its entities are added
     # anew when the console reports it again (add_dynamic_entities)
     forget_device: list[Callable[[str], None]] = field(default_factory=list)
 

@@ -19,6 +19,19 @@ UPDATE_INTERVAL: Final = timedelta(seconds=60)
 # known remote clients, which change rarely, so not with every poll
 CLIENT_HISTORY_INTERVAL: Final = timedelta(minutes=15)
 
+# UniFi Protect is polled like the uplinks: its last answer counts for this long
+# when a read fails. A console that never handed anything out (no Protect, or a
+# user who may not read it) is asked again only after the longer time.
+PROTECT_MAX_AGE: Final = timedelta(minutes=3)
+PROTECT_RETRY_INTERVAL: Final = timedelta(minutes=5)
+# The longest wait before Protect's websocket connects again, in seconds
+PROTECT_RECONNECT_MAX: Final = 60.0
+# The pause after a write to Protect, in seconds
+PROTECT_WRITE_GAP: Final = 1.0
+
+# In front of the MAC in the identifier of a device read from UniFi Protect
+PROTECT_PREFIX: Final = "protect_"
+
 # Waiting time before the websocket connects again, doubled per failure.
 RECONNECT_MIN: Final = 5.0
 RECONNECT_MAX: Final = 300.0
@@ -178,6 +191,16 @@ DEFAULT_STABLE_AFTER_MINUTES: Final = 60
 CONF_INTERNET_LOST_MINUTES: Final = "internet_lost_minutes"
 DEFAULT_INTERNET_LOST_MINUTES: Final = 3
 
+# Setting: seconds between two values of an air quality reading (0: every
+# change); the newest value follows once they have passed
+CONF_AIR_INTERVAL: Final = "air_interval_seconds"
+DEFAULT_AIR_INTERVAL: Final = 60
+
+# Setting: add the controls of the air quality sensors (LEDs, night mode,
+# thresholds); needs the admin features on top
+CONF_AIR_CONTROLS: Final = "air_controls"
+SWITCH_SETTINGS: Final = (CONF_AIR_CONTROLS,)
+
 # The settings of the page with their default and their limits (minimum,
 # maximum); the expected link speeds per WAN port come on top. A setting with
 # a minimum above 0 that also takes 0 (off) is listed in SETTINGS_ZERO_OFF.
@@ -194,6 +217,7 @@ SETTINGS: Final[dict[str, tuple[int, int, int]]] = {
     CONF_LTE_EXTERNAL_MAX_HOURS: (DEFAULT_LTE_EXTERNAL_MAX_HOURS, 1, 168),
     CONF_LTE_MIN_REMAINING_MB: (DEFAULT_LTE_MIN_REMAINING_MB, 0, 100_000),
     CONF_HISTORY_DAYS: (DEFAULT_HISTORY_DAYS, 1, 3650),
+    CONF_AIR_INTERVAL: (DEFAULT_AIR_INTERVAL, 0, 3600),
 }
 SETTINGS_ZERO_OFF: Final = frozenset({CONF_UNSTABLE_OUTAGES})
 

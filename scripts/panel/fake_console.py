@@ -28,6 +28,7 @@ ADMIN_USERNAME = "netadmin"
 ADMIN_PASSWORD = "panel-check-console-admin"
 SITE = "/proxy/network/api/s/default"
 SITE_V2 = "/proxy/network/v2/api/site/default"
+PROTECT = "/proxy/protect/api"
 
 
 def certificate(directory: Path, name: str) -> tuple[ssl.SSLContext, str]:
@@ -81,6 +82,13 @@ class FakeConsole:
         # A check lets the gateway report the cellular backup offline although it
         # works, as a real one does after the data limit was reached
         self.lte_stuck = False
+        # Whether the console runs UniFi Protect, and whether Protect reaches its gateway
+        self.protect = False
+        self.alarm_gateway_online = True
+        # When glass broke in the kitchen, as Protect keeps it (seconds)
+        self.glass_broke_at: int | None = None
+        # The same of the garage's sensor, which Protect does not reach
+        self.garage_broke_at: int | None = None
         self.switched_at: int | None = None
         self.port = 0
         self.fingerprint = ""
@@ -193,6 +201,77 @@ class FakeConsole:
             "lte_sim_pin_tries_left": 3,
         }
 
+    def linkstations(self) -> list[dict[str, Any]]:
+        """UniFi Protect's gateway of the alarm's sensors."""
+        return [
+            {
+                "mac": "02000000A001",
+                "name": "Alarm gateway",
+                "marketName": "SuperLink Gateway",
+                "firmwareVersion": "1.0.0",
+                "state": "CONNECTED" if self.alarm_gateway_online else "DISCONNECTED",
+                "featureFlags": {"hasBattery": True, "hasLte": True},
+                "power": {
+                    "battery": {"percentage": 80, "charging": "charging"},
+                    "powerSource": {"activeSource": "poe"},
+                },
+                "cellular": {"signalPercent": 60, "signalRsrp": -95},
+                "failover": {"backup": {"checks": {"hasInternet": True}}},
+            }
+        ]
+
+    def alarm_sensors(self) -> list[dict[str, Any]]:
+        """Glass-break sensors: one a check breaks, a break long ago, off, out of reach."""
+        return [
+            {
+                "mac": f"02000000B00{number}",
+                "name": name,
+                "marketName": "SuperLink Glass Break",
+                "state": state,
+                "featureFlags": {"alarmTypes": ["glassBreak"]},
+                "glassBreakSettings": {"isEnabled": enabled},
+                "glassBreakTriggeredAt": None if at is None else at * 1000,
+            }
+            for number, (name, state, enabled, at) in enumerate(
+                (
+                    ("Kitchen", "CONNECTED", True, self.glass_broke_at),
+                    ("Living room", "CONNECTED", True, self.started - 40 * 86400),
+                    ("Workshop", "CONNECTED", False, None),
+                    ("Garage", "DISCONNECTED", True, self.garage_broke_at),
+                )
+            )
+        ]
+
+    @staticmethod
+    def air_sensors() -> list[dict[str, Any]]:
+        """Two air quality sensors: one with a safe zone and a poor reading, one out of reach."""
+
+        def air(number: int, name: str, connected: bool, co2: int) -> dict[str, Any]:
+            return {
+                "id": f"air-{number}",
+                "mac": f"02000000C00{number}",
+                "name": name,
+                "type": "UP-AirQuality",
+                "marketName": "UP AirQuality",
+                "firmwareVersion": "1.0.0",
+                "isConnected": connected,
+                "airQuality": {
+                    "aqi": {"value": 22, "status": "good"},
+                    "co2": {"value": co2, "status": "moderate"},
+                    "pm2p5": {"value": 4.6, "status": "good"},
+                    "voc": {"value": 210, "status": "poor"},
+                    "vape": {"value": 0, "status": "safe"},
+                    "temperature": {"value": 21.4, "status": "neutral"},
+                    "humidity": {"value": None, "status": "unknown"},
+                },
+                "airQualitySettings": {
+                    "ringLedBrightness": 40,
+                    "co2Settings": {"isEnabled": True, "lowThreshold": None, "highThreshold": 1000},
+                },
+            }
+
+        return [air(0, "Study", True, 1240), air(1, "Hallway", False, 600)]
+
     def configs(self) -> list[dict[str, Any]]:
         return [
             {
@@ -281,6 +360,10 @@ class FakeConsole:
         app.router.add_get(f"{SITE_V2}/clients/active", self._clients)
         app.router.add_get(f"{SITE_V2}/trafficroutes", self._routes)
         app.router.add_get(f"{SITE_V2}/clients/history", self._client_history)
+        app.router.add_get(f"{PROTECT}/linkstations", self._linkstations)
+        app.router.add_get(f"{PROTECT}/sensors", self._alarm_sensors)
+        app.router.add_get(f"{PROTECT}/bootstrap", self._bootstrap)
+        app.router.add_get("/proxy/protect/ws/updates", self._protect_websocket)
         app.router.add_get("/proxy/network/wss/s/default/events", self._websocket)
         self._runner = web.AppRunner(app)
         await self._runner.setup()
@@ -379,6 +462,29 @@ class FakeConsole:
         if not self._authorized(request):
             return web.Response(status=401)
         return web.json_response(self.clients())
+
+    async def _linkstations(self, request: web.Request) -> web.Response:
+        return self._protect_answer(request, self.linkstations())
+
+    async def _alarm_sensors(self, request: web.Request) -> web.Response:
+        return self._protect_answer(request, [*self.alarm_sensors(), *self.air_sensors()])
+
+    def _protect_answer(self, request: web.Request, data: list[dict[str, Any]]) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        return web.json_response(data) if self.protect else web.Response(status=404)
+
+    async def _bootstrap(self, request: web.Request) -> web.Response:
+        if not self._authorized(request):
+            return web.Response(status=401)
+        return web.json_response({"lastUpdateId": "u-1"})
+
+    async def _protect_websocket(self, request: web.Request) -> web.WebSocketResponse:
+        ws = web.WebSocketResponse(heartbeat=30)
+        await ws.prepare(request)
+        async for _ in ws:
+            pass
+        return ws
 
     async def _websocket(self, request: web.Request) -> web.WebSocketResponse:
         ws = web.WebSocketResponse(heartbeat=30)

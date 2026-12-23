@@ -388,6 +388,8 @@ class Instance:
                 "2001:db8:77c1::1",
             ),
         ]
+        # The first console runs UniFi Protect, the second does not
+        self.consoles[0].protect = True
         self.flow_checks: list[str] = []
 
     def _launch(self) -> None:
@@ -769,6 +771,8 @@ async def _marks(page: Page) -> list[str]:
 STALE_CARRIED_TEST = timedelta(seconds=5)
 # The binary sensor of the first console's cable
 CABLE = "binary_sensor.gateway_wan"
+# Belongs to the coordinator of UniFi Protect
+CONNECTION = "binary_sensor.gateway_protect_connection"
 STAMP = re.compile(r"As of \d{2}:\d{2}:\d{2}")
 # mdi:refresh and mdi:cog-outline, as Home Assistant and the other pages draw them
 REFRESH_ICON = "M17.65,6.35"
@@ -779,7 +783,8 @@ AREAS = {
     "uplinks": ("status", "history", "addresses"),
     "tests": ("speedtests", "drills", "backuptest"),
     "remote": ("now", "sessions", "devices"),
-    "settings": ("lines", "backup", "keep"),
+    "protect": ("overview",),
+    "settings": ("lines", "backup", "air", "keep"),
 }
 PAGES = [f"{area}/{page}" for area, pages in AREAS.items() for page in pages]
 # The setup overview: the only page with the version line (STANDARD.md §4)
@@ -807,9 +812,10 @@ async def _stamp(page: Page) -> str:
 
 
 async def _frame(page: Page, where: str, *, page_id: str, phone: bool = False) -> None:
-    """STANDARD.md §7: Home Assistant's frame with the four areas as tabs (one
+    """STANDARD.md §7: Home Assistant's frame with the five areas as tabs (one
     active, in the header on a wide screen, at the bottom on a narrow one) and
-    the menu button; the page's own tab active below it; at the end of the header
+    the menu button; the page's own tab active below it (none for a page alone in
+    its area); at the end of the header
     stamp, refresh and the integration button, in this order and nothing else."""
     h: dict[str, Any] = await page.locator(PANEL).evaluate(
         """el => {
@@ -834,7 +840,9 @@ async def _frame(page: Page, where: str, *, page_id: str, phone: bool = False) -
     expect(h["menu"] and not h["back"], f"{where}: no menu button in the frame ({h})")
     expect(h["tabs"] == len(AREAS) and h["active"] == 1, f"{where}: areas {h}")
     expect(h["bottom"] == phone, f"{where}: areas {'not ' if phone else ''}at the bottom ({h})")
-    expect(h["page"] == page_id, f"{where}: tab of the page {h['page']!r}, not {page_id!r}")
+    alone = any(pages == (page_id,) for pages in AREAS.values())
+    tab = None if alone else page_id
+    expect(h["page"] == tab, f"{where}: tab of the page {h['page']!r}, not {tab!r}")
     shape = [(p["tag"], p["id"]) for p in h["parts"]]
     expect(
         shape
@@ -899,11 +907,11 @@ async def check_page(
     page.on("websocket", watch)
 
     async def poll() -> None:
-        """Ask the first console's coordinator for a poll now."""
+        """Ask the first console's two coordinators for a poll now."""
         await api.post(
             instance.token,
             "/api/services/homeassistant/update_entity",
-            {"entity_id": "sensor.gateway_active_uplink"},
+            {"entity_id": ["sensor.gateway_active_uplink", CONNECTION]},
         )
 
     async def state_of(entity_id: str) -> dict[str, Any]:
@@ -987,7 +995,7 @@ async def check_page(
                 expect(await about.is_hidden(), f"{path}: a version line off the setup overview")
 
     await checks.run(
-        "every page: the four areas, its own tab, stamp, refresh, integration, (i), version on Settings",
+        "every page: the five areas, its own tab, stamp, refresh, integration, (i), version on Settings",
         every_page,
     )
 
@@ -1357,6 +1365,90 @@ async def check_page(
         "Remote: the clients now with their volume, the sessions, the known devices", remote
     )
 
+    async def air_settings() -> None:
+        """The interval, and the switch that adds the controls with the admin features."""
+        await _goto(page, instance, "settings/air")
+        rows = page.locator(f"{PANEL} ha-settings-row")
+        await rows.first.wait_for()
+        await _helps(page, "settings/air")
+        await rows.nth(1).locator("ha-switch, ha-control-switch").first.click()
+        save = page.locator(f"{PANEL} #save")
+        await save.click()
+        await page.locator(f"{PANEL} ha-alert[alert-type=success]").wait_for()
+
+        async def controls() -> bool:
+            try:
+                return bool((await state_of("number.study_led_brightness"))["state"] == "40")
+            except Exception:
+                return False
+
+        await _until(controls, "the controls once they are switched on")
+
+    await checks.run("Settings: the air quality sensors' controls can be added", air_settings)
+
+    async def protect() -> None:
+        console = instance.consoles[0]
+        cards = page.locator(f"{PANEL} #sheet ha-card")
+
+        async def badges(card: int) -> list[str]:
+            texts = await cards.nth(card).locator("ha-badge").all_inner_texts()
+            return [text.strip() for text in texts]
+
+        async def shown(wanted: str) -> None:
+            await poll()
+            await page.locator(f"{PANEL} #refresh").click()
+            await page.locator(f"{PANEL} #sheet").get_by_text(wanted).first.wait_for()
+
+        await _goto(page, instance, "protect/overview")
+        expect(await cards.count() == 4, "cards of the gateway, the sensors and two air sensors")
+        gateway = await cards.nth(0).inner_text()
+        for part in ("Alarm gateway", "SuperLink Gateway · 1.0.0", "80 % · charging", "PoE"):
+            expect(part in gateway, f"{part!r} missing on the gateway's card: {gateway}")
+        expect("-95 dBm · 60 %" in gateway, f"LTE signal: {gateway}")
+        expect(await badges(0) == ["Online"], "the gateway's state")
+        quiet = [
+            *("Online", "No glass break"),
+            *("Online", "No glass break"),
+            *("Online", "Detection off"),
+            "Offline",
+        ]
+        expect(await badges(1) == quiet, f"the sensors' states {await badges(1)}")
+        # The air quality sensors: values, ratings and the safe zone; no value out of reach
+        study = await cards.nth(2).inner_text()
+        for part in ("Study", "1,240 ppm", "≤ 1,000", "4.6 μg/m³", "Outside safe zone", "Poor"):
+            expect(part in study, f"{part!r} missing on the air sensor's card: {study}")
+        hallway = await cards.nth(3).inner_text()
+        expect("600" not in hallway and "ppm" not in hallway, f"old values: {hallway}")
+        expect(await badges(3) == ["Offline"], "the air sensor out of reach")
+        if shots is not None:
+            await page.screenshot(path=str(shots / "protect.png"))
+            await cards.nth(2).scroll_into_view_if_needed()
+            await page.screenshot(path=str(shots / "protect-air.png"))
+        try:
+            # Glass breaks, then Protect loses its gateway: no old value stays
+            console.glass_broke_at = console.garage_broke_at = int(time.time())
+            console.alarm_gateway_online = False
+            await shown("UniFi Protect does not reach this gateway")
+            gateway = await cards.nth(0).inner_text()
+            expect("80 %" not in gateway and "dBm" not in gateway, f"old values: {gateway}")
+            expect(await badges(0) == ["Offline"], "the gateway out of reach")
+            states = await badges(1)
+            expect(states[:2] == ["Online", "Glass break"], "the glass break")
+            expect(states[-2:] == ["Offline", "Glass break"], f"broken, then gone: {states}")
+        finally:
+            console.glass_broke_at = console.garage_broke_at = None
+            console.alarm_gateway_online = True
+            await shown("80 % · charging")
+        # A console without Protect: one line, no empty cards
+        await page.goto(f"{instance.base}/network-plus/protect/overview?console={office_id}")
+        await page.locator(f"{PANEL} #sheet ha-alert").wait_for()
+        expect("UniFi Protect is not readable." in await _text(page), "no line without Protect")
+        expect(await cards.count() == 0, "cards without Protect")
+
+    await checks.run(
+        "Protect: the gateway's values, the sensors' states, out of reach, without Protect", protect
+    )
+
     async def in_app_tabs() -> None:
         # The page's tab and Home Assistant's area tab navigate without a reload
         await page.evaluate("window.__noReload = true")
@@ -1382,6 +1474,7 @@ async def check_page(
             ("speedtests", "/network-plus/tests/speedtests"),
             ("drills", "/network-plus/tests/drills"),
             ("remote", "/network-plus/remote/now"),
+            ("protect", "/network-plus/protect/overview"),
         ):
             await page.goto(f"{instance.base}/network-plus/{old}")
             await page.wait_for_url(f"**{new}")

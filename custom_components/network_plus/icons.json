@@ -7,6 +7,15 @@
           "on": "mdi:sim-alert",
           "off": "mdi:swap-horizontal"
         }
+      },
+      "glass_break": {
+        "default": "mdi:window-closed-variant",
+        "state": {
+          "on": "mdi:glass-fragile"
+        }
+      },
+      "vape_detected": {
+        "default": "mdi:smoke"
       }
     },
     "button": {
@@ -20,6 +29,94 @@
     "event": {
       "internet": {
         "default": "mdi:web"
+      }
+    },
+    "number": {
+      "led_brightness": {
+        "default": "mdi:brightness-6"
+      },
+      "night_brightness": {
+        "default": "mdi:brightness-3"
+      },
+      "vape_sensitivity": {
+        "default": "mdi:smoke"
+      },
+      "aqi_low_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "aqi_high_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "co2_low_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "co2_high_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "pm1p0_low_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "pm1p0_high_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "pm2p5_low_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "pm2p5_high_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "pm4p0_low_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "pm4p0_high_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "pm10p0_low_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "pm10p0_high_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "tvoc_low_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "tvoc_high_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "voc_low_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "voc_high_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "nox_low_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "nox_high_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "vape_low_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "vape_high_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "temperature_low_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "temperature_high_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "humidity_low_threshold": {
+        "default": "mdi:tune-variant"
+      },
+      "humidity_high_threshold": {
+        "default": "mdi:tune-variant"
+      }
+    },
+    "select": {
+      "led_metric": {
+        "default": "mdi:led-on"
       }
     },
     "sensor": {
@@ -43,6 +140,21 @@
       },
       "active_uplink_since": {
         "default": "mdi:clock-start"
+      },
+      "tvoc": {
+        "default": "mdi:molecule"
+      },
+      "voc": {
+        "default": "mdi:molecule"
+      },
+      "nox": {
+        "default": "mdi:molecule"
+      },
+      "vape": {
+        "default": "mdi:smoke"
+      },
+      "firmware_version": {
+        "default": "mdi:chip"
       }
     },
     "switch": {
@@ -51,6 +163,48 @@
         "state": {
           "on": "mdi:sim-alert"
         }
+      },
+      "aqi_events": {
+        "default": "mdi:bell-ring-outline"
+      },
+      "co2_events": {
+        "default": "mdi:bell-ring-outline"
+      },
+      "pm1p0_events": {
+        "default": "mdi:bell-ring-outline"
+      },
+      "pm2p5_events": {
+        "default": "mdi:bell-ring-outline"
+      },
+      "pm4p0_events": {
+        "default": "mdi:bell-ring-outline"
+      },
+      "pm10p0_events": {
+        "default": "mdi:bell-ring-outline"
+      },
+      "tvoc_events": {
+        "default": "mdi:bell-ring-outline"
+      },
+      "voc_events": {
+        "default": "mdi:bell-ring-outline"
+      },
+      "nox_events": {
+        "default": "mdi:bell-ring-outline"
+      },
+      "vape_events": {
+        "default": "mdi:bell-ring-outline"
+      },
+      "temperature_events": {
+        "default": "mdi:bell-ring-outline"
+      },
+      "humidity_events": {
+        "default": "mdi:bell-ring-outline"
+      },
+      "status_light": {
+        "default": "mdi:led-on"
+      },
+      "night_mode": {
+        "default": "mdi:weather-night"
       }
     }
   }

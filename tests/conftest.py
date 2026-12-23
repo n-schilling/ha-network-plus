@@ -6,8 +6,11 @@ import asyncio
 from collections.abc import Callable, Generator
 import copy
 from datetime import datetime
+import json
+import struct
 from typing import Any
 from unittest.mock import patch
+import zlib
 
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
@@ -15,7 +18,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant
 
-from custom_components.network_plus.api import NetworkError, find_gateway
+from custom_components.network_plus.api import NetworkError, NetworkNotFoundError, find_gateway
 from custom_components.network_plus.const import (
     CONF_ADMIN_PASSWORD,
     CONF_ADMIN_USERNAME,
@@ -25,6 +28,13 @@ from custom_components.network_plus.const import (
 
 MAC = "02:a1:b2:c3:d4:e5"
 LTE_MAC = "02:a1:b2:c3:d4:e6"
+# UniFi Protect sends a MAC in capitals without separators
+PROTECT_GATEWAY_RAW = "02A1B2C3D4E7"
+PROTECT_GATEWAY_MAC = "02:a1:b2:c3:d4:e7"
+GLASS_BREAK_RAW = "02A1B2C3D4E8"
+GLASS_BREAK_MAC = "02:a1:b2:c3:d4:e8"
+AIR_RAW = "02A1B2C3D4F1"
+AIR_MAC = "02:a1:b2:c3:d4:f1"
 HOST = "192.0.2.1"
 IPV4 = "198.51.100.7"
 IPV6 = "2001:db8::7"
@@ -267,6 +277,94 @@ def lte_device(
     }
 
 
+def linkstation(*, online: bool = True, battery: Any = 80, rsrp: Any = -95) -> dict[str, Any]:
+    """Return UniFi Protect's object of an alarm gateway, the modem's identifiers included."""
+    return {
+        "id": "ls-1",
+        "mac": PROTECT_GATEWAY_RAW,
+        "name": "Alarm gateway",
+        "type": "USL-Gateway",
+        "marketName": "SuperLink Gateway",
+        "firmwareVersion": "1.0.0",
+        "state": "CONNECTED" if online else "DISCONNECTED",
+        "featureFlags": {"hasBattery": True, "hasLte": True},
+        "power": {
+            "battery": {"percentage": battery, "charging": "charging", "state": "normal"},
+            "powerSource": {"activeSource": "poe", "poe": True},
+        },
+        "cellular": {
+            "networkState": "ready",
+            "signalPercent": 60,
+            "signalRsrp": rsrp,
+            "imei": "123456789012345",
+            "sims": [{"slot": 1, "iccid": "8900000000000000001", "operatorName": "Carrier"}],
+        },
+        "failover": {"backup": {"status": "up", "checks": {"hasInternet": True}}},
+    }
+
+
+def glass_break_sensor(
+    *, online: bool = True, enabled: bool = True, last_break: datetime | None = None
+) -> dict[str, Any]:
+    """Return UniFi Protect's object of a glass-break sensor."""
+    return {
+        "id": "s-1",
+        "mac": GLASS_BREAK_RAW,
+        "name": "Window",
+        "type": "USL-GlassBreak",
+        "marketName": "SuperLink Glass Break",
+        "firmwareVersion": "1.0.0",
+        "state": "CONNECTED" if online else "DISCONNECTED",
+        "featureFlags": {"alarmTypes": ["glassBreak"]},
+        "glassBreakSettings": {"isEnabled": enabled},
+        "glassBreakTriggeredAt": int(last_break.timestamp() * 1000) if last_break else None,
+    }
+
+
+def air_sensor(**changes: Any) -> dict[str, Any]:
+    """Return UniFi Protect's object of an UP-AirQuality sensor."""
+    return {
+        "id": "air-1",
+        "mac": AIR_RAW,
+        "name": "Study",
+        "type": "UP-AirQuality",
+        "marketName": "UP AirQuality",
+        "firmwareVersion": "1.0.0",
+        "latestFirmwareVersion": "1.0.0",
+        "fwUpdateState": "upToDate",
+        "isConnected": True,
+        "state": "CONNECTED",
+        "airQuality": {
+            "co2": {"value": 655, "status": "good"},
+            "pm2p5": {"value": 4.59, "status": "good"},
+            "vape": {"value": 0, "status": "safe"},
+        },
+        "airQualitySettings": {
+            "ringLedBrightness": 40,
+            "ringLedMetric": 1,
+            "nightModeEnabled": False,
+            "nightModeBrightness": 10,
+            "vapeSensitivitySettings": {"sensitivity": 50},
+            "co2Settings": {"isEnabled": True, "lowThreshold": None, "highThreshold": 1000},
+            "pm2p5Settings": {"isEnabled": True, "lowThreshold": None, "highThreshold": None},
+        },
+        "ledSettings": {"isEnabled": True},
+        **changes,
+    }
+
+
+def protect_packet(
+    changes: Any, *, action: str = "update", ident: str = "air-1", model: str = "sensor"
+) -> bytes:
+    """Return an update as UniFi Protect pushes it."""
+
+    def frame(kind: int, content: Any) -> bytes:
+        payload = zlib.compress(json.dumps(content).encode())
+        return struct.pack(">BBBxI", kind, 1, 1, len(payload)) + payload
+
+    return frame(1, {"action": action, "modelKey": model, "id": ident}) + frame(2, changes)
+
+
 def lte_report_row(day: datetime, used: float, mac: str = LTE_MAC) -> dict[str, Any]:
     """Return a report row of the LTE device for the interval that starts at ``day``."""
     return {
@@ -347,6 +445,18 @@ class FakeConsole:
         self.networks_error: Exception | None = None
         self.routes_error: Exception | None = None
         self.error: Exception | None = None
+        # UniFi Protect: not installed unless a test sets it up
+        self.linkstations: list[Any] = []
+        self.protect_sensors: list[Any] = []
+        self.protect_error: Exception | None = NetworkNotFoundError("HTTP 404")
+        self.protect_calls = 0
+        # Set to hold a read of Protect's sensors until the test releases it
+        self.protect_gate: asyncio.Event | None = None
+        self.protect_packets: asyncio.Queue[bytes | Exception | None] = asyncio.Queue()
+        self.protect_listen_error: Exception | None = None
+        self.protect_listen_calls = 0
+        self.protect_changes: list[tuple[str, dict[str, Any]]] = []
+        self.protect_write_error: Exception | None = None
         self.clients_error: Exception | None = None
         # Admin features: what the console answers about the user's rights and writes
         self.permissions: dict[str, list[str]] = {"network.management": ["admin"]}
@@ -411,6 +521,48 @@ class FakeConsole:
         if self.routes_error:
             raise self.routes_error
         return copy.deepcopy(self.routes)
+
+    def add_protect(self) -> None:
+        """Install UniFi Protect with an alarm gateway and a glass-break sensor."""
+        self.linkstations = [linkstation()]
+        self.protect_sensors = [glass_break_sensor()]
+        self.protect_error = None
+
+    async def get_linkstations(self) -> list[dict[str, Any]]:
+        self.protect_calls += 1
+        if self.protect_error:
+            raise self.protect_error
+        return copy.deepcopy(self.linkstations)
+
+    async def get_protect_sensors(self) -> list[dict[str, Any]]:
+        if self.protect_error:
+            raise self.protect_error
+        answer = copy.deepcopy(self.protect_sensors)
+        if self.protect_gate is not None:
+            await self.protect_gate.wait()
+        return answer
+
+    async def change_protect_sensor(self, ident: str, changes: dict[str, Any]) -> None:
+        if self.protect_write_error:
+            raise self.protect_write_error
+        self.protect_changes.append((ident, changes))
+
+    async def listen_protect(
+        self, on_packet: Callable[[bytes], None], on_connect: Callable[[], None]
+    ) -> None:
+        self.protect_listen_calls += 1
+        if self.protect_listen_error:
+            raise self.protect_listen_error
+        on_connect()
+        while (packet := await self.protect_packets.get()) is not None:
+            if isinstance(packet, Exception):
+                raise packet
+            on_packet(packet)
+
+    async def push_protect(self, hass: HomeAssistant, packet: bytes | Exception | None) -> None:
+        """Send an update of UniFi Protect and let Home Assistant handle it."""
+        self.protect_packets.put_nowait(packet)
+        await hass.async_block_till_done()
 
     async def get_wan_configs(self) -> list[dict[str, Any]]:
         if self.error:

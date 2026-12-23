@@ -1,13 +1,13 @@
 // Network Plus panel: the page in the sidebar where administrators see the
 // uplinks of their consoles now, the switches between them, the speed tests,
-// the backup drills and the remote sessions. Everything comes from the
+// the backup drills, the remote sessions and the alarm's devices. Everything comes from the
 // integration over the WebSocket API.
 //
 // The page is built as STANDARD.md §7 describes it (reference: BLE Floorplan):
 // Home Assistant's frame for pages with tabs (hass-tabs-subpage), with the
-// page's four areas (Uplinks, Tests, Remote, Settings) as tabs in the header,
-// at the bottom on a narrow screen; the pages of an area as Home Assistant's
-// tabs (ha-tab-group) below it. At the
+// page's five areas (Uplinks, Tests, Remote, Protect, Settings) as tabs in the
+// header, at the bottom on a narrow screen; the pages of an area with more than
+// one as Home Assistant's tabs (ha-tab-group) below it. At the
 // end of the header: the stamp, refresh and the button to Home Assistant's page
 // of the integration. Explanations sit behind an (i) (ha-icon-button with
 // ha-tooltip), errors read one line by their kind, numbers follow the number
@@ -31,12 +31,13 @@ if (!customElements.get("network-plus-panel")) {
     integration: "M12,8A4,4 0 0,1 16,12A4,4 0 0,1 12,16A4,4 0 0,1 8,12A4,4 0 0,1 12,8M12,10A2,2 0 0,0 10,12A2,2 0 0,0 12,14A2,2 0 0,0 14,12A2,2 0 0,0 12,10M10,22C9.75,22 9.54,21.82 9.5,21.58L9.13,18.93C8.5,18.68 7.96,18.34 7.44,17.94L4.95,18.95C4.73,19.03 4.46,18.95 4.34,18.73L2.34,15.27C2.21,15.05 2.27,14.78 2.46,14.63L4.57,12.97L4.5,12L4.57,11L2.46,9.37C2.27,9.22 2.21,8.95 2.34,8.73L4.34,5.27C4.46,5.05 4.73,4.96 4.95,5.05L7.44,6.05C7.96,5.66 8.5,5.32 9.13,5.07L9.5,2.42C9.54,2.18 9.75,2 10,2H14C14.25,2 14.46,2.18 14.5,2.42L14.87,5.07C15.5,5.32 16.04,5.66 16.56,6.05L19.05,5.05C19.27,4.96 19.54,5.05 19.66,5.27L21.66,8.73C21.79,8.95 21.73,9.22 21.54,9.37L19.43,11L19.5,12L19.43,13L21.54,14.63C21.73,14.78 21.79,15.05 21.66,15.27L19.66,18.73C19.54,18.95 19.27,19.04 19.05,18.95L16.56,17.95C16.04,18.34 15.5,18.68 14.87,18.93L14.5,21.58C14.46,21.82 14.25,22 14,22H10M11.25,4L10.88,6.61C9.68,6.86 8.62,7.5 7.85,8.39L5.44,7.35L4.69,8.65L6.8,10.2C6.4,11.37 6.4,12.64 6.8,13.8L4.68,15.36L5.43,16.66L7.86,15.62C8.63,16.5 9.68,17.14 10.87,17.38L11.24,20H12.76L13.13,17.39C14.32,17.14 15.37,16.5 16.14,15.62L18.57,16.66L19.32,15.36L17.2,13.81C17.6,12.64 17.6,11.37 17.2,10.2L19.31,8.65L18.56,7.35L16.15,8.39C15.38,7.5 14.32,6.86 13.12,6.62L12.75,4H11.25Z",
     // mdi:information-outline, the (i)
     info: "M11,9H13V7H11M12,20C7.59,20 4,16.41 4,12C4,7.59 7.59,4 12,4C16.41,4 20,7.59 20,12C20,16.41 16.41,20 12,20M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2M11,17H13V11H11V17Z",
-    // The areas: mdi:wan, mdi:speedometer, mdi:remote-desktop, mdi:cog
+    // The areas: mdi:wan, mdi:speedometer, mdi:remote-desktop, mdi:shield-home, mdi:cog
     cog: "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z",
     // mdi:arrow-left, back to the list
     // mdi:content-save, the save button
     save: "M15,9H5V5H15M12,19A3,3 0 0,1 9,16A3,3 0 0,1 12,13A3,3 0 0,1 15,16A3,3 0 0,1 12,19M17,3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V7L17,3Z",
     wan: "M12,2A8,8 0 0,0 4,10C4,14.03 7,17.42 11,17.93V19H10A1,1 0 0,0 9,20H2V22H9A1,1 0 0,0 10,23H14A1,1 0 0,0 15,22H22V20H15A1,1 0 0,0 14,19H13V17.93C17,17.43 20,14.03 20,10A8,8 0 0,0 12,2M12,4C12,4 12.74,5.28 13.26,7H10.74C11.26,5.28 12,4 12,4M9.77,4.43C9.5,4.93 9.09,5.84 8.74,7H6.81C7.5,5.84 8.5,4.93 9.77,4.43M14.23,4.44C15.5,4.94 16.5,5.84 17.19,7H15.26C14.91,5.84 14.5,4.93 14.23,4.44M6.09,9H8.32C8.28,9.33 8.25,9.66 8.25,10C8.25,10.34 8.28,10.67 8.32,11H6.09C6.03,10.67 6,10.34 6,10C6,9.66 6.03,9.33 6.09,9M10.32,9H13.68C13.72,9.33 13.75,9.66 13.75,10C13.75,10.34 13.72,10.67 13.68,11H10.32C10.28,10.67 10.25,10.34 10.25,10C10.25,9.66 10.28,9.33 10.32,9M15.68,9H17.91C17.97,9.33 18,9.66 18,10C18,10.34 17.97,10.67 17.91,11H15.68C15.72,10.67 15.75,10.34 15.75,10C15.75,9.66 15.72,9.33 15.68,9M6.81,13H8.74C9.09,14.16 9.5,15.07 9.77,15.56C8.5,15.06 7.5,14.16 6.81,13M10.74,13H13.26C12.74,14.72 12,16 12,16C12,16 11.26,14.72 10.74,13M15.26,13H17.19C16.5,14.16 15.5,15.07 14.23,15.57C14.5,15.07 14.91,14.16 15.26,13Z",
+    shield: "M11,13H13V16H16V11H18L12,6L6,11H8V16H11V13M12,1L21,5V11C21,16.55 17.16,21.74 12,23C6.84,21.74 3,16.55 3,11V5L12,1Z",
     speedometer: "M12,16A3,3 0 0,1 9,13C9,11.88 9.61,10.9 10.5,10.39L20.21,4.77L14.68,14.35C14.18,15.33 13.17,16 12,16M12,3C13.81,3 15.5,3.5 16.97,4.32L14.87,5.53C14,5.19 13,5 12,5A8,8 0 0,0 4,13C4,15.21 4.89,17.21 6.34,18.65H6.35C6.74,19.04 6.74,19.67 6.35,20.06C5.96,20.45 5.32,20.45 4.93,20.07V20.07C3.12,18.26 2,15.76 2,13A10,10 0 0,1 12,3M22,13C22,15.76 20.88,18.26 19.07,20.07V20.07C18.68,20.45 18.05,20.45 17.66,20.06C17.27,19.67 17.27,19.04 17.66,18.65V18.65C19.11,17.2 20,15.21 20,13C20,12 19.81,11 19.46,10.1L20.67,8C21.5,9.5 22,11.18 22,13Z",
     remote: "M3,2A2,2 0 0,0 1,4V16C1,17.11 1.9,18 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4A2,2 0 0,0 21,2M3,4H21V16H3M15,5L11.5,8.5L15,12L16.4,10.6L14.3,8.5L16.4,6.4M9,8L7.6,9.4L9.7,11.5L7.6,13.6L9,15L12.5,11.5",
     // States, each with its own shape besides its colour: mdi:check-circle,
@@ -50,17 +51,19 @@ if (!customElements.get("network-plus-panel")) {
     ip: "M15,9H13V7H15V9M22,20V22H15A1,1 0 0,1 14,23H10A1,1 0 0,1 9,22H2V20H9A1,1 0 0,1 10,19H11V17H7A2,2 0 0,1 5,15V5A2,2 0 0,1 7,3H17A2,2 0 0,1 19,5V15A2,2 0 0,1 17,17H13V19H14A1,1 0 0,1 15,20H22M9,5H7V15H9V5M11,15H13V11H15A2,2 0 0,0 17,9V7A2,2 0 0,0 15,5H11V15Z",
   };
 
-  // The four areas and their pages: area, icon, text, pages (page, text)
+  // The five areas (no more fit the bar at the bottom) and their pages: area, icon,
+  // text, pages (page, text); a page alone in its area shows no tab and has no text
   const AREAS = [
     ["uplinks", "wan", "tabUplinks", [["status", "subStatus"], ["history", "subHistory"], ["addresses", "subAddresses"]]],
     ["tests", "speedometer", "tabTests", [["speedtests", "subSpeedtests"], ["drills", "subDrills"], ["backuptest", "subBackupTest"]]],
     ["remote", "remote", "tabRemote", [["now", "subNow"], ["sessions", "subSessions"], ["devices", "subDevices"]]],
-    ["settings", "cog", "tabSettings", [["lines", "subLines"], ["backup", "subBackup"], ["keep", "subKeep"]]],
+    ["protect", "shield", "tabProtect", [["overview", ""]]],
+    ["settings", "cog", "tabSettings", [["lines", "subLines"], ["backup", "subBackup"], ["air", "subAir"], ["keep", "subKeep"]]],
   ];
   // The page with the version line at its bottom: the first of Settings
   const VERSION_PAGE = "lines";
   // The settings of each page of the area Settings, in cards: card title, its (i), the settings
-  // (name, unit, "entity" for an entity picker); the expected link speeds per WAN port join the card "ports"
+  // (name, unit, "entity" for an entity picker, "switch" for on or off); the expected link speeds per WAN port join the card "ports"
   const SETTING_PAGES = {
     lines: [
       ["cardUnstable", "cardUnstableHelp", [["unstable_outages", ""], ["unstable_window_minutes", "min"], ["stable_after_minutes", "min"]]],
@@ -74,6 +77,7 @@ if (!customElements.get("network-plus-panel")) {
       ["cardExternal", "cardExternalHelp", [["lte_usage_entity", "", "entity"], ["lte_remaining_entity", "", "entity"], ["lte_total_entity", "", "entity"], ["lte_external_max_hours", "h"]]],
       ["cardForecast", "cardForecastHelp", [["lte_forecast_entity", "", "entity"], ["lte_min_remaining_mb", "MB"]]],
     ],
+    air: [["cardAir", "", [["air_interval_seconds", "s"]]], ["cardAirControls", "cardAirControlsHelp", [["air_controls", "", "switch"]]]],
     keep: [["cardKeep", "", [["history_days", "d"]]]],
   };
   // What each entity picker offers: data sizes, or a binary sensor for the forecast
@@ -201,6 +205,50 @@ if (!customElements.get("network-plus-panel")) {
       drillOpen: "Tap a drill for its steps.", drillKindTest: "speed test over the backup",
       drillKindSwitch: "switched by hand", drillNoSteps: "From before the steps were kept: only the durations are known.",
       drillMissing: "This drill is not in the kept history.",
+      tabProtect: "Protect", protectUnknown: "UniFi Protect is not readable.",
+      protectUnknownWhy: "The console runs no UniFi Protect, it does not answer at the moment, or the user of the integration has no read access to it. It is asked again every five minutes.",
+      noAlarmGateway: "UniFi Protect knows no SuperLink gateway.",
+      alarmGatewayHelp: "The gateway of the alarm's sensors as UniFi Protect reports it. LTE signal: RSRP, closer to zero is better. The alarm itself is armed and set up in UniFi Protect.",
+      battery: "Battery", charging: "charging", powerSource: "Power source", power_poe: "PoE", power_battery: "Battery",
+      lteSignal: "LTE signal", lteInternet: "Internet over LTE", notReached: "UniFi Protect does not reach this gateway, so its values are unknown.",
+      sensors: "Sensors", sensorsHelp: "The glass-break sensors of the alarm. UniFi Protect keeps the time of the last glass break only; the state shows it for five minutes after it came in here.",
+      noSensors: "UniFi Protect knows no glass-break sensor.", connection: "Connection", lastGlassBreak: "Last glass break",
+      glassBreak: "Glass break", noGlassBreak: "No glass break", noBreakYet: "none yet", detectionOff: "Detection off",
+      subAir: "Air quality",
+      cardAir: "Readings",
+      field_air_interval_seconds: "New value at most every",
+      help_air_interval_seconds: "Seconds between two values of a reading in Home Assistant; the newest value follows once they have passed. Some readings change every few seconds and would fill the history. Vape detection, the safe zones and the ratings always show at once. 0: every change. Default 60.",
+      cardAirControls: "Controls",
+      cardAirControlsHelp: "Switches, numbers and a select on each air quality sensor for what is otherwise set in UniFi Protect. They write with the admin user, who needs write access to UniFi Protect.",
+      field_air_controls: "Add the controls",
+      help_air_controls: "LED brightness and metric, status light, night mode, vape sensitivity, the events of each reading and its thresholds (deactivated at first). Off: those entities are removed.",
+      airNeedsAdmin: "Only with the admin features: switch them on with Reconfigure.",
+      airHelp: "The readings as UniFi Protect reports and rates them. A safe zone is set in UniFi Protect.",
+      airReading: "Reading",
+      airValue: "Value",
+      airRating: "Rating",
+      safeZone: "Safe zone",
+      outsideZone: "Outside safe zone",
+      airUpdate: "Update available",
+      noReadings: "The sensor reports no readings.",
+      rating_good: "Good",
+      rating_moderate: "Moderate",
+      rating_poor: "Poor",
+      rating_neutral: "Neutral",
+      rating_safe: "Clear",
+      rating_detected: "Detected",
+      air_aqi: "AQI",
+      air_co2: "CO2",
+      air_pm1p0: "PM1.0",
+      air_pm2p5: "PM2.5",
+      air_pm4p0: "PM4.0",
+      air_pm10p0: "PM10",
+      air_tvoc: "TVOC index",
+      air_voc: "VOC index",
+      air_nox: "NOx index",
+      air_vape: "Vape index",
+      air_temperature: "Temperature",
+      air_humidity: "Humidity",
     },
     de: {
       title: "Network Plus", tabUplinks: "Leitungen", tabTests: "Tests", tabRemote: "Fernzugriff", subStatus: "Status",
@@ -311,6 +359,50 @@ if (!customElements.get("network-plus-panel")) {
       drillOpen: "Eine Übung antippen für ihre Schritte.", drillKindTest: "Speedtest über das Backup",
       drillKindSwitch: "per Schalter", drillNoSteps: "Aus der Zeit, bevor die Schritte gespeichert wurden: nur die Dauern sind bekannt.",
       drillMissing: "Diese Übung ist nicht im aufbewahrten Verlauf.",
+      tabProtect: "Protect", protectUnknown: "UniFi Protect ist nicht lesbar.",
+      protectUnknownWhy: "Auf der Konsole läuft kein UniFi Protect, es antwortet gerade nicht, oder der Benutzer der Integration darf es nicht lesen. Es wird alle fünf Minuten erneut gefragt.",
+      noAlarmGateway: "UniFi Protect kennt kein SuperLink-Gateway.",
+      alarmGatewayHelp: "Das Gateway der Alarmsensoren, wie UniFi Protect es meldet. LTE-Empfang: RSRP, näher an null ist besser. Scharfgeschaltet und eingerichtet wird der Alarm in UniFi Protect.",
+      battery: "Akku", charging: "lädt", powerSource: "Stromquelle", power_poe: "PoE", power_battery: "Akku",
+      lteSignal: "LTE-Empfang", lteInternet: "Internet über LTE", notReached: "UniFi Protect erreicht dieses Gateway nicht, seine Werte sind deshalb unbekannt.",
+      sensors: "Sensoren", sensorsHelp: "Die Glasbruchsensoren des Alarms. UniFi Protect merkt sich nur die Zeit des letzten Glasbruchs; der Zustand zeigt ihn fünf Minuten lang, nachdem er hier angekommen ist.",
+      noSensors: "UniFi Protect kennt keinen Glasbruchsensor.", connection: "Verbindung", lastGlassBreak: "Letzter Glasbruch",
+      glassBreak: "Glasbruch", noGlassBreak: "Kein Glasbruch", noBreakYet: "noch keiner", detectionOff: "Erkennung aus",
+      subAir: "Luftqualität",
+      cardAir: "Messwerte",
+      field_air_interval_seconds: "Neuer Wert höchstens alle",
+      help_air_interval_seconds: "Sekunden zwischen zwei Werten eines Messwerts in Home Assistant; der neueste folgt, sobald sie vorbei sind. Manche Messwerte ändern sich alle paar Sekunden und würden den Verlauf füllen. Vape-Erkennung, Zielbereiche und Bewertungen erscheinen immer sofort. 0: jede Änderung. Standard 60.",
+      cardAirControls: "Bedienelemente",
+      cardAirControlsHelp: "Schalter, Zahlen und eine Auswahl an jedem Luftqualitätssensor für das, was sonst in UniFi Protect eingestellt wird. Sie schreiben mit dem Admin-Benutzer, der dafür Schreibrechte in UniFi Protect braucht.",
+      field_air_controls: "Bedienelemente anlegen",
+      help_air_controls: "LED-Helligkeit und -Messwert, Statusleuchte, Nachtmodus, Vape-Empfindlichkeit, die Ereignisse je Messwert und seine Grenzen (zunächst deaktiviert). Aus: Diese Entitäten werden entfernt.",
+      airNeedsAdmin: "Nur mit den Admin-Funktionen: über „Neu konfigurieren“ einschalten.",
+      airHelp: "Die Messwerte, wie UniFi Protect sie meldet und bewertet. Einen Zielbereich legt man in UniFi Protect fest.",
+      airReading: "Messwert",
+      airValue: "Wert",
+      airRating: "Bewertung",
+      safeZone: "Zielbereich",
+      outsideZone: "Außerhalb",
+      airUpdate: "Update verfügbar",
+      noReadings: "Der Sensor meldet keine Messwerte.",
+      rating_good: "Gut",
+      rating_moderate: "Mäßig",
+      rating_poor: "Schlecht",
+      rating_neutral: "Neutral",
+      rating_safe: "Unauffällig",
+      rating_detected: "Erkannt",
+      air_aqi: "AQI",
+      air_co2: "CO2",
+      air_pm1p0: "PM1.0",
+      air_pm2p5: "PM2.5",
+      air_pm4p0: "PM4.0",
+      air_pm10p0: "PM10",
+      air_tvoc: "TVOC-Index",
+      air_voc: "VOC-Index",
+      air_nox: "NOx-Index",
+      air_vape: "Vape-Index",
+      air_temperature: "Temperatur",
+      air_humidity: "Luftfeuchtigkeit",
     },
   };
 
@@ -667,7 +759,7 @@ if (!customElements.get("network-plus-panel")) {
     // areas as tabs, the pages of the area, the console choice, the sheet and the version line
     _frame() {
       const area = areaOf(this._tab);
-      const pages = `<ha-tab-group id="subtabs" class="subtabs">${area[3].map(([page, label]) =>
+      const pages = area[3].length < 2 ? "" : `<ha-tab-group id="subtabs" class="subtabs">${area[3].map(([page, label]) =>
         `<ha-tab-group-tab slot="nav" panel="${page}"${page === this._tab ? " active" : ""}>${esc(this._t(label))}</ha-tab-group-tab>`).join("")}</ha-tab-group>`;
       this.shadowRoot.innerHTML = `
         <style>${STYLE}</style>
@@ -727,8 +819,10 @@ if (!customElements.get("network-plus-panel")) {
         case "now": return this._remoteNow(c);
         case "sessions": return this._sessions(c);
         case "devices": return this._known(c);
+        case "overview": return this._protect(c.protect);
         case "lines":
         case "backup":
+        case "air":
         case "keep": return this._settingsPage(c);
         default: return this._status(c);
       }
@@ -951,8 +1045,10 @@ if (!customElements.get("network-plus-panel")) {
         const rows = title === "ports"
           ? st.speeds.map((f) => this._row(f.key, this._t("field_speed", { u: f.name }), f.value, "Mbit/s", this._t("help_speed")))
           : fields.map(([name, unit, kind]) => this._row(name, this._t(`field_${name}`),
-            kind === "entity" ? st.entities?.[name] : st.settings[name]?.value, unit, this._t(`help_${name}`), kind));
+            kind === "entity" ? st.entities?.[name] : kind === "switch" ? st.switches?.[name] : st.settings[name]?.value, unit, this._t(`help_${name}`), kind));
         if (!rows.length) continue;
+        // The controls write to the console, which only the admin features do
+        if (title === "cardAirControls" && !c.admin) rows.splice(0, rows.length, `<div class="muted">${esc(this._t("airNeedsAdmin"))}</div>`);
         html += this._card(esc(this._t(title)), rows.join(""), help ? this._t(help) : "", "settings");
       }
       return html;
@@ -971,23 +1067,23 @@ if (!customElements.get("network-plus-panel")) {
     _hydrate(root) {
       for (const slot of root.querySelectorAll("[data-form]")) {
         const { form: name, kind, unit, label, v } = slot.dataset;
-        // An entity picker keeps the entity ID, every other field a number
-        const entity = kind === "entity";
-        const saved = v === "" ? null : entity ? v : Number(v);
+        // An entity picker keeps the entity ID, a switch true or false, every other field a number
+        const entity = kind === "entity", toggle = kind === "switch";
+        const saved = toggle ? v === "true" : v === "" ? null : entity ? v : Number(v);
         const form = document.createElement("ha-form");
         form.hass = this._hass;
         form.schema = [{
           name, label: "",
-          selector: entity ? { entity: { filter: ENTITY_FILTERS[name] || DATA_SIZE } } : { text: unit ? { suffix: unit } : {} },
+          selector: entity ? { entity: { filter: ENTITY_FILTERS[name] || DATA_SIZE } } : toggle ? { boolean: {} } : { text: unit ? { suffix: unit } : {} },
         }];
         form.computeLabel = () => "";
         const shown = name in this._edits ? this._edits[name] : saved;
-        form.data = { [name]: entity ? shown ?? undefined : formatInput(this._hass, shown) };
+        form.data = { [name]: toggle ? shown : entity ? shown ?? undefined : formatInput(this._hass, shown) };
         this._ariaName(form, label);
         form.addEventListener("value-changed", (e) => {
           form.data = e.detail.value;
           const raw = e.detail.value[name];
-          const value = raw === "" || raw == null ? null : entity ? String(raw) : numOrNull(raw);
+          const value = toggle ? raw === true : raw === "" || raw == null ? null : entity ? String(raw) : numOrNull(raw);
           if (value === saved) delete this._edits[name];
           else this._edits[name] = value;
           this._saveNote = null;
@@ -1425,6 +1521,77 @@ if (!customElements.get("network-plus-panel")) {
       }
       return this._card(esc(this._t("subDevices")), body, this._t("knownHelp"));
     }
+
+    // Protect: the SuperLink gateways, the alarm's sensors, then a card per air quality sensor
+    _protect(p) {
+      if (!p) return this._alert("info", this._t("protectUnknown"), this._t("protectUnknownWhy"));
+      const gateways = p.gateways.length
+        ? p.gateways.map((g) => this._alarmGateway(g)).join("")
+        : this._card("SuperLink", `<div class="muted">${esc(this._t("noAlarmGateway"))}</div>`);
+      return gateways + this._alarmSensors(p.sensors) + p.air.map((a) => this._airSensor(a)).join("");
+    }
+
+    // What Protect last heard of a gateway it does not reach is no value of now: –
+    _alarmGateway(g) {
+      const battery = g.online && Number.isFinite(g.battery)
+        ? `${this._num(g.battery)} %${g.charging ? ` · ${esc(this._t("charging"))}` : ""}` : "–";
+      // Protect's own word for a source without a text here
+      const source = g.online && g.power_source
+        ? esc(this._texts[`power_${g.power_source}`] || g.power_source) : "–";
+      const signal = g.online
+        ? [this._unit(g.rsrp, "dBm"), Number.isFinite(g.signal) && `${this._num(g.signal)} %`].filter(Boolean).join(" · ") : "–";
+      const internet = g.online && g.lte_internet != null ? esc(this._t(g.lte_internet ? "yes" : "no")) : "–";
+      const model = [g.model, g.version].filter(Boolean).join(" · ");
+      return this._card(
+        `<span>${esc(g.name)}</span> <span class="muted head-note">${esc(model)}</span><span class="badges">${this._online(g.online)}</span>`,
+        (g.online ? "" : this._alert("warning", this._t("notReached"))) + this._kv([
+          g.has_battery && [this._t("battery"), battery],
+          [this._t("powerSource"), source],
+          g.has_lte && [this._t("lteSignal"), signal],
+          g.has_lte && [this._t("lteInternet"), internet],
+        ]), this._t("alarmGatewayHelp"));
+    }
+
+    // One row per sensor, so more of them only make the table longer
+    _alarmSensors(sensors) {
+      const state = (s) => {
+        // Also of a sensor that is gone right after it: torn down, or its link lost
+        if (s.detected) return this._badge(this._t("glassBreak"), "err", "alert");
+        if (!s.online) return "–";
+        if (s.detected == null) return this._badge(this._t("detectionOff"), "unknown", "unknown");
+        return this._badge(this._t("noGlassBreak"), "ok", "ok");
+      };
+      const body = sensors.length
+        ? `<div class="scroll"><table class="data"><tr>${["name", "model", "connection", "state", "lastGlassBreak"].map((key) => `<th>${esc(this._t(key))}</th>`).join("")}</tr>` +
+          sensors.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.model)}</td><td>${this._online(s.online)}</td><td>${state(s)}</td>` +
+            `<td>${esc(s.last_break ? this._when(s.last_break) : this._t("noBreakYet"))}</td></tr>`).join("") + `</table></div>`
+        : `<div class="muted">${esc(this._t("noSensors"))}</div>`;
+      return this._card(esc(this._t("sensors")), body, this._t("sensorsHelp"));
+    }
+
+    // A reading per row, with Protect's rating and the safe zone where one is set
+    _airSensor(a) {
+      const value = (r) => (a.online && Number.isFinite(r.value)
+        ? `${this._num(r.value, Number.isInteger(r.value) ? 0 : 1)}${r.unit && r.unit !== "idx" ? ` ${esc(r.unit)}` : ""}` : "–");
+      const rating = (r) => {
+        if (!a.online) return "–";
+        if (r.outside) return this._badge(this._t("outsideZone"), "warn", "alert");
+        if (!r.status || r.status === "unknown") return "–";
+        // Protect's own word for a rating without a text or colour here
+        const kind = { good: "ok", safe: "ok", moderate: "warn", poor: "err", detected: "err" }[r.status] || "";
+        return this._badge(this._texts[`rating_${r.status}`] || r.status, kind, { ok: "ok", warn: "alert", err: "alert" }[kind]);
+      };
+      const zone = (r) => (r.low == null && r.high == null ? "–"
+        : r.low == null ? `≤ ${this._num(r.high)}` : r.high == null ? `≥ ${this._num(r.low)}` : `${this._num(r.low)} – ${this._num(r.high)}`);
+      const zones = a.readings.some((r) => r.low != null || r.high != null);
+      const head = `<span>${esc(a.name)}</span> <span class="muted head-note">${esc([a.model, a.version].filter(Boolean).join(" · "))}</span>` +
+        `<span class="badges">${a.update_available ? this._badge(this._t("airUpdate"), "warn") : ""}${this._online(a.online)}</span>`;
+      const body = a.readings.length
+        ? `<div class="scroll"><table class="data"><tr><th>${esc(this._t("airReading"))}</th><th class="n">${esc(this._t("airValue"))}</th><th>${esc(this._t("airRating"))}</th>${zones ? `<th>${esc(this._t("safeZone"))}</th>` : ""}</tr>` +
+          a.readings.map((r) => `<tr><td>${esc(this._t(`air_${r.key}`))}</td><td class="n">${value(r)}</td><td>${rating(r)}</td>${zones ? `<td>${zone(r)}</td>` : ""}</tr>`).join("") + `</table></div>`
+        : `<div class="muted">${esc(this._t("noReadings"))}</div>`;
+      return this._card(head, body, this._t("airHelp"));
+    }
   }
 
   const STYLE = `
@@ -1477,6 +1644,8 @@ if (!customElements.get("network-plus-panel")) {
     .head-note { font-size: var(--ha-font-size-m, 14px); }
     .badges { display: inline-flex; gap: 4px; flex-wrap: wrap; }
     ha-badge { --ha-badge-size: 26px; --ha-badge-icon-size: 16px; vertical-align: middle; }
+    /* As wide as its word, not as its column */
+    table.data ha-badge { display: inline-block; }
     .bad { color: var(--error-color, #db4437); }
     .day { margin: 0; padding: 12px 16px 4px; font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
       color: var(--secondary-text-color); }

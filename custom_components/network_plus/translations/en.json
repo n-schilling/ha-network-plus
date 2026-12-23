@@ -18,7 +18,7 @@
           "password": "The password of that user.",
           "verify_ssl": "On by default: the console's certificate must have a chain the system trusts, as a publicly trusted certificate (for example Let's Encrypt for the console's host name) has. Off, any certificate is taken: then any device in the network could pose as the console and would get the passwords, the admin password too. For a certificate the console made itself, pin it instead.",
           "pin_certificate": "For a console with a certificate of its own (self-signed): the next step shows its fingerprint, you compare and enter it, and only that certificate is taken from then on. Not for a certificate that is renewed regularly (Let's Encrypt every 90 days): each renewal would ask again.",
-          "use_admin": "For the switch \"Enforce backup uplink\", which switches the preferred uplink off in the console, and the buttons \"Run speed test\" and \"Run speed test over backup uplink\". Asks for separate admin credentials in the next step; without them the integration never writes."
+          "use_admin": "For the switch \"Enforce backup uplink\", which switches the preferred uplink off in the console, and the buttons \"Run speed test\" and \"Run speed test over backup uplink\". Asks for separate admin credentials in the next step; without them the integration never writes. With them the controls of air quality sensors can be switched on in the settings of the page as well."
         }
       },
       "reconfigure": {
@@ -37,7 +37,7 @@
           "password": "The password of that user.",
           "verify_ssl": "On by default: the console's certificate must have a chain the system trusts, as a publicly trusted certificate (for example Let's Encrypt for the console's host name) has. Off, any certificate is taken: then any device in the network could pose as the console and would get the passwords, the admin password too. For a certificate the console made itself, pin it instead.",
           "pin_certificate": "For a console with a certificate of its own (self-signed): the next step shows its fingerprint, you compare and enter it, and only that certificate is taken from then on. Not for a certificate that is renewed regularly (Let's Encrypt every 90 days): each renewal would ask again.",
-          "use_admin": "For the switch \"Enforce backup uplink\", which switches the preferred uplink off in the console, and the buttons \"Run speed test\" and \"Run speed test over backup uplink\". Asks for separate admin credentials in the next step; without them the integration never writes."
+          "use_admin": "For the switch \"Enforce backup uplink\", which switches the preferred uplink off in the console, and the buttons \"Run speed test\" and \"Run speed test over backup uplink\". Asks for separate admin credentials in the next step; without them the integration never writes. With them the controls of air quality sensors can be switched on in the settings of the page as well."
         }
       },
       "reauth_confirm": {
@@ -61,7 +61,7 @@
       },
       "admin": {
         "title": "Admin credentials",
-        "description": "A second local user of the console with the admin role for the Network application. It is used only to switch the preferred uplink and to start speed tests, and is stored apart from the read-only credentials.",
+        "description": "A second local user of the console with the admin role for the Network application. It is used only to switch the preferred uplink and to start speed tests, and is stored apart from the read-only credentials. If the controls of the air quality sensors are switched on, it changes their settings too and then needs write access to UniFi Protect.",
         "data": {
           "admin_username": "Admin username",
           "admin_password": "Admin password"
@@ -119,6 +119,159 @@
             "name": "Uplinks that carry it"
           }
         }
+      },
+      "glass_break": {
+        "name": "Glass break",
+        "state": {
+          "off": "Clear",
+          "on": "Detected"
+        },
+        "state_attributes": {
+          "last_break": {
+            "name": "Last glass break"
+          }
+        }
+      },
+      "aqi_outside_safe_zone": {
+        "name": "AQI outside safe zone",
+        "state_attributes": {
+          "low": {
+            "name": "Lower limit"
+          },
+          "high": {
+            "name": "Upper limit"
+          }
+        }
+      },
+      "co2_outside_safe_zone": {
+        "name": "CO2 outside safe zone",
+        "state_attributes": {
+          "low": {
+            "name": "Lower limit"
+          },
+          "high": {
+            "name": "Upper limit"
+          }
+        }
+      },
+      "pm1p0_outside_safe_zone": {
+        "name": "PM1.0 outside safe zone",
+        "state_attributes": {
+          "low": {
+            "name": "Lower limit"
+          },
+          "high": {
+            "name": "Upper limit"
+          }
+        }
+      },
+      "pm2p5_outside_safe_zone": {
+        "name": "PM2.5 outside safe zone",
+        "state_attributes": {
+          "low": {
+            "name": "Lower limit"
+          },
+          "high": {
+            "name": "Upper limit"
+          }
+        }
+      },
+      "pm4p0_outside_safe_zone": {
+        "name": "PM4.0 outside safe zone",
+        "state_attributes": {
+          "low": {
+            "name": "Lower limit"
+          },
+          "high": {
+            "name": "Upper limit"
+          }
+        }
+      },
+      "pm10p0_outside_safe_zone": {
+        "name": "PM10 outside safe zone",
+        "state_attributes": {
+          "low": {
+            "name": "Lower limit"
+          },
+          "high": {
+            "name": "Upper limit"
+          }
+        }
+      },
+      "tvoc_outside_safe_zone": {
+        "name": "TVOC index outside safe zone",
+        "state_attributes": {
+          "low": {
+            "name": "Lower limit"
+          },
+          "high": {
+            "name": "Upper limit"
+          }
+        }
+      },
+      "voc_outside_safe_zone": {
+        "name": "VOC index outside safe zone",
+        "state_attributes": {
+          "low": {
+            "name": "Lower limit"
+          },
+          "high": {
+            "name": "Upper limit"
+          }
+        }
+      },
+      "nox_outside_safe_zone": {
+        "name": "NOx index outside safe zone",
+        "state_attributes": {
+          "low": {
+            "name": "Lower limit"
+          },
+          "high": {
+            "name": "Upper limit"
+          }
+        }
+      },
+      "vape_outside_safe_zone": {
+        "name": "Vape index outside safe zone",
+        "state_attributes": {
+          "low": {
+            "name": "Lower limit"
+          },
+          "high": {
+            "name": "Upper limit"
+          }
+        }
+      },
+      "temperature_outside_safe_zone": {
+        "name": "Temperature outside safe zone",
+        "state_attributes": {
+          "low": {
+            "name": "Lower limit"
+          },
+          "high": {
+            "name": "Upper limit"
+          }
+        }
+      },
+      "humidity_outside_safe_zone": {
+        "name": "Humidity outside safe zone",
+        "state_attributes": {
+          "low": {
+            "name": "Lower limit"
+          },
+          "high": {
+            "name": "Upper limit"
+          }
+        }
+      },
+      "firmware_update": {
+        "name": "Firmware update available"
+      },
+      "vape_detected": {
+        "name": "Vape detected"
+      },
+      "protect_connection": {
+        "name": "Protect connection"
       }
     },
     "button": {
@@ -149,6 +302,98 @@
               "internet_restored": "Internet back"
             }
           }
+        }
+      }
+    },
+    "number": {
+      "aqi_low_threshold": {
+        "name": "AQI low threshold"
+      },
+      "aqi_high_threshold": {
+        "name": "AQI high threshold"
+      },
+      "co2_low_threshold": {
+        "name": "CO2 low threshold"
+      },
+      "co2_high_threshold": {
+        "name": "CO2 high threshold"
+      },
+      "pm1p0_low_threshold": {
+        "name": "PM1.0 low threshold"
+      },
+      "pm1p0_high_threshold": {
+        "name": "PM1.0 high threshold"
+      },
+      "pm2p5_low_threshold": {
+        "name": "PM2.5 low threshold"
+      },
+      "pm2p5_high_threshold": {
+        "name": "PM2.5 high threshold"
+      },
+      "pm4p0_low_threshold": {
+        "name": "PM4.0 low threshold"
+      },
+      "pm4p0_high_threshold": {
+        "name": "PM4.0 high threshold"
+      },
+      "pm10p0_low_threshold": {
+        "name": "PM10 low threshold"
+      },
+      "pm10p0_high_threshold": {
+        "name": "PM10 high threshold"
+      },
+      "tvoc_low_threshold": {
+        "name": "TVOC index low threshold"
+      },
+      "tvoc_high_threshold": {
+        "name": "TVOC index high threshold"
+      },
+      "voc_low_threshold": {
+        "name": "VOC index low threshold"
+      },
+      "voc_high_threshold": {
+        "name": "VOC index high threshold"
+      },
+      "nox_low_threshold": {
+        "name": "NOx index low threshold"
+      },
+      "nox_high_threshold": {
+        "name": "NOx index high threshold"
+      },
+      "vape_low_threshold": {
+        "name": "Vape index low threshold"
+      },
+      "vape_high_threshold": {
+        "name": "Vape index high threshold"
+      },
+      "temperature_low_threshold": {
+        "name": "Temperature low threshold"
+      },
+      "temperature_high_threshold": {
+        "name": "Temperature high threshold"
+      },
+      "humidity_low_threshold": {
+        "name": "Humidity low threshold"
+      },
+      "humidity_high_threshold": {
+        "name": "Humidity high threshold"
+      },
+      "led_brightness": {
+        "name": "LED brightness"
+      },
+      "night_brightness": {
+        "name": "Night mode brightness"
+      },
+      "vape_sensitivity": {
+        "name": "Vape sensitivity"
+      }
+    },
+    "select": {
+      "led_metric": {
+        "name": "LED metric",
+        "state": {
+          "air_quality": "Air quality",
+          "co2": "CO2"
         }
       }
     },
@@ -185,11 +430,152 @@
       },
       "lte_signal": {
         "name": "LTE signal"
+      },
+      "aqi": {
+        "name": "AQI",
+        "state_attributes": {
+          "status": {
+            "name": "Rating"
+          }
+        }
+      },
+      "co2": {
+        "name": "CO2",
+        "state_attributes": {
+          "status": {
+            "name": "Rating"
+          }
+        }
+      },
+      "pm1p0": {
+        "name": "PM1.0",
+        "state_attributes": {
+          "status": {
+            "name": "Rating"
+          }
+        }
+      },
+      "pm2p5": {
+        "name": "PM2.5",
+        "state_attributes": {
+          "status": {
+            "name": "Rating"
+          }
+        }
+      },
+      "pm4p0": {
+        "name": "PM4.0",
+        "state_attributes": {
+          "status": {
+            "name": "Rating"
+          }
+        }
+      },
+      "pm10p0": {
+        "name": "PM10",
+        "state_attributes": {
+          "status": {
+            "name": "Rating"
+          }
+        }
+      },
+      "tvoc": {
+        "name": "TVOC index",
+        "state_attributes": {
+          "status": {
+            "name": "Rating"
+          }
+        }
+      },
+      "voc": {
+        "name": "VOC index",
+        "state_attributes": {
+          "status": {
+            "name": "Rating"
+          }
+        }
+      },
+      "nox": {
+        "name": "NOx index",
+        "state_attributes": {
+          "status": {
+            "name": "Rating"
+          }
+        }
+      },
+      "vape": {
+        "name": "Vape index",
+        "state_attributes": {
+          "status": {
+            "name": "Rating"
+          }
+        }
+      },
+      "temperature": {
+        "name": "Temperature",
+        "state_attributes": {
+          "status": {
+            "name": "Rating"
+          }
+        }
+      },
+      "humidity": {
+        "name": "Humidity",
+        "state_attributes": {
+          "status": {
+            "name": "Rating"
+          }
+        }
+      },
+      "firmware_version": {
+        "name": "Firmware version"
       }
     },
     "switch": {
       "enforce_backup": {
         "name": "Enforce backup uplink"
+      },
+      "aqi_events": {
+        "name": "AQI events"
+      },
+      "co2_events": {
+        "name": "CO2 events"
+      },
+      "pm1p0_events": {
+        "name": "PM1.0 events"
+      },
+      "pm2p5_events": {
+        "name": "PM2.5 events"
+      },
+      "pm4p0_events": {
+        "name": "PM4.0 events"
+      },
+      "pm10p0_events": {
+        "name": "PM10 events"
+      },
+      "tvoc_events": {
+        "name": "TVOC index events"
+      },
+      "voc_events": {
+        "name": "VOC index events"
+      },
+      "nox_events": {
+        "name": "NOx index events"
+      },
+      "vape_events": {
+        "name": "Vape index events"
+      },
+      "temperature_events": {
+        "name": "Temperature events"
+      },
+      "humidity_events": {
+        "name": "Humidity events"
+      },
+      "status_light": {
+        "name": "Status light"
+      },
+      "night_mode": {
+        "name": "Night mode"
       }
     }
   },
@@ -250,6 +636,9 @@
     },
     "switched_off_in_console": {
       "message": "The preferred uplink was switched off in the console, not here; its connection type is known only there. Switch it on in UniFi Network."
+    },
+    "protect_not_allowed": {
+      "message": "The admin user may not change devices in UniFi Protect."
     }
   },
   "issues": {

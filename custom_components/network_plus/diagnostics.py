@@ -53,6 +53,19 @@ LTE_FIELDS = (
     "source",
 )
 
+ALARM_GATEWAY_FIELDS = (
+    "model",
+    "version",
+    "online",
+    "battery",
+    "charging",
+    "power_source",
+    "signal",
+    "rsrp",
+    "lte_internet",
+)
+GLASS_BREAK_FIELDS = ("model", "version", "online", "enabled")
+
 
 async def async_get_config_entry_diagnostics(
     hass: HomeAssistant, entry: NetworkConfigEntry
@@ -105,6 +118,40 @@ async def async_get_config_entry_diagnostics(
             }
             for lte in (data.lte or {}).values()
         ],
+        "protect_connected": entry.runtime_data.protect.connected,
+        # The devices in UniFi Protect; None: no Protect, or not readable
+        "protect": {
+            "gateways": [
+                {field: getattr(gateway, field) for field in ALARM_GATEWAY_FIELDS}
+                for gateway in protect.gateways.values()
+            ],
+            "glass_break": [
+                {
+                    **{field: getattr(sensor, field) for field in GLASS_BREAK_FIELDS},
+                    "has_last_break": sensor.last_break is not None,
+                }
+                for sensor in protect.glass_break.values()
+            ],
+            "air": [
+                {
+                    "model": sensor.model,
+                    "version": sensor.version,
+                    "online": sensor.online,
+                    # Without the values: they tell when somebody is at home
+                    "readings": {
+                        metric: {
+                            "has_value": reading.value is not None,
+                            "status": reading.status,
+                            "safe_zone": metric in sensor.zones and sensor.zones[metric].is_set,
+                        }
+                        for metric, reading in sensor.readings.items()
+                    },
+                }
+                for sensor in protect.air.values()
+            ],
+        }
+        if (protect := entry.runtime_data.protect.data)
+        else None,
         "vpn_clients": len(data.vpn_clients) if data.vpn_clients is not None else None,
         "known_remote": len(data.known_remote) if data.known_remote is not None else None,
         # Without names: what each local network reaches, in order of the names
