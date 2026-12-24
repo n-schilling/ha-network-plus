@@ -35,6 +35,8 @@ if (!customElements.get("network-plus-panel")) {
     cog: "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z",
     // mdi:arrow-left, back to the list
     back: "M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z",
+    // mdi:chevron-right, a row that opens its page
+    next: "M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z",
     // mdi:content-save, the save button
     save: "M15,9H5V5H15M12,19A3,3 0 0,1 9,16A3,3 0 0,1 12,13A3,3 0 0,1 15,16A3,3 0 0,1 12,19M17,3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V7L17,3Z",
     wan: "M12,2A8,8 0 0,0 4,10C4,14.03 7,17.42 11,17.93V19H10A1,1 0 0,0 9,20H2V22H9A1,1 0 0,0 10,23H14A1,1 0 0,0 15,22H22V20H15A1,1 0 0,0 14,19H13V17.93C17,17.43 20,14.03 20,10A8,8 0 0,0 12,2M12,4C12,4 12.74,5.28 13.26,7H10.74C11.26,5.28 12,4 12,4M9.77,4.43C9.5,4.93 9.09,5.84 8.74,7H6.81C7.5,5.84 8.5,4.93 9.77,4.43M14.23,4.44C15.5,4.94 16.5,5.84 17.19,7H15.26C14.91,5.84 14.5,4.93 14.23,4.44M6.09,9H8.32C8.28,9.33 8.25,9.66 8.25,10C8.25,10.34 8.28,10.67 8.32,11H6.09C6.03,10.67 6,10.34 6,10C6,9.66 6.03,9.33 6.09,9M10.32,9H13.68C13.72,9.33 13.75,9.66 13.75,10C13.75,10.34 13.72,10.67 13.68,11H10.32C10.28,10.67 10.25,10.34 10.25,10C10.25,9.66 10.28,9.33 10.32,9M15.68,9H17.91C17.97,9.33 18,9.66 18,10C18,10.34 17.97,10.67 17.91,11H15.68C15.72,10.67 15.75,10.34 15.75,10C15.75,9.66 15.72,9.33 15.68,9M6.81,13H8.74C9.09,14.16 9.5,15.07 9.77,15.56C8.5,15.06 7.5,14.16 6.81,13M10.74,13H13.26C12.74,14.72 12,16 12,16C12,16 11.26,14.72 10.74,13M15.26,13H17.19C16.5,14.16 15.5,15.07 14.23,15.57C14.5,15.07 14.91,14.16 15.26,13Z",
@@ -227,7 +229,7 @@ if (!customElements.get("network-plus-panel")) {
       gwOnBattery: "On battery power UniFi Protect offers no test.",
       gwAutomation: "As automation", gwAutomationHelp: "Tests the gateway every 7 days and reports only a failure. Paste it into a new automation (Edit in YAML) and change the last action to your own notification.",
       gwAutoAlias: "Test the alarm gateway every 7 days", gwAutoTitle: "Alarm gateway: test failed",
-      copy: "Copy", copied: "Copied", backToSensors: "All sensors", sensorMissing: "UniFi Protect does not list this sensor.",
+      copy: "Copy", copied: "Copied", close: "Close", backToSensors: "All sensors", sensorMissing: "UniFi Protect does not list this sensor.",
       lastEvents: "Last events", glassBreaks: "Glass breaks", glassBreaksHelp: "The last 20 glass breaks that came in here. UniFi Protect itself has only the last one, until it is acknowledged there.", closed: "Closed", opened: "Open", sinceOpened: "Last opened or closed", motion: "Motion", lastMotion: "Last motion",
       leak: "Water", dry: "Dry", lastLeak: "Water since", tampered: "Tampered", tamperedSince: "Tampered since", lastAlarm: "Last alarm",
       vaping: "Vaping detected", batteryLow: "low", mount: "Mounted on", mount_door: "Door", mount_window: "Window", mount_garage: "Garage door", mount_leak: "Floor (water)", openSensor: "Tap a sensor for its details.",
@@ -398,7 +400,7 @@ if (!customElements.get("network-plus-panel")) {
       gwOnBattery: "Im Akkubetrieb bietet UniFi Protect keinen Test an.",
       gwAutomation: "Als Automation", gwAutomationHelp: "Testet das Gateway alle 7 Tage und meldet nur einen Fehler. In eine neue Automation einfügen (In YAML bearbeiten) und die letzte Aktion durch die eigene Benachrichtigung ersetzen.",
       gwAutoAlias: "Alarm-Gateway alle 7 Tage testen", gwAutoTitle: "Alarm-Gateway: Test fehlgeschlagen",
-      copy: "Kopieren", copied: "Kopiert", backToSensors: "Alle Sensoren", sensorMissing: "UniFi Protect führt diesen Sensor nicht.",
+      copy: "Kopieren", copied: "Kopiert", close: "Schließen", backToSensors: "Alle Sensoren", sensorMissing: "UniFi Protect führt diesen Sensor nicht.",
       lastEvents: "Letzte Ereignisse", glassBreaks: "Glasbrüche", glassBreaksHelp: "Die letzten 20 Glasbrüche, die hier angekommen sind. UniFi Protect selbst hat nur den letzten, bis er dort bestätigt wird.", closed: "Geschlossen", opened: "Offen", sinceOpened: "Zuletzt geöffnet oder geschlossen", motion: "Bewegung", lastMotion: "Letzte Bewegung",
       leak: "Wasser", dry: "Trocken", lastLeak: "Wasser seit", tampered: "Manipulation", tamperedSince: "Manipulation seit", lastAlarm: "Letzter Alarm",
       vaping: "Vapen erkannt", batteryLow: "schwach", mount: "Montiert an", mount_door: "Tür", mount_window: "Fenster", mount_garage: "Garagentor", mount_leak: "Boden (Wasser)", openSensor: "Einen Sensor antippen für seine Details.",
@@ -622,9 +624,10 @@ if (!customElements.get("network-plus-panel")) {
 
     // The row of a table that opens its details
     _openRow(e) {
-      const row = e.target.closest?.("tr.link")?.dataset;
+      const row = e.target.closest?.(".link")?.dataset;
       if (row?.drill) this._openDrill(row.drill);
       if (row?.sensor) this._openSensor(row.sensor);
+      if (row?.page) navigate(this._path("protect", row.page));
     }
 
     // One sensor of UniFi Protect, by its ID; none: back to the list
@@ -693,10 +696,10 @@ if (!customElements.get("network-plus-panel")) {
     }
 
     // A card, its title with an (i) when it has something to explain; the title is HTML
-    _card(title, body, help = "", cls = "") {
+    _card(title, body, help = "", cls = "", actions = "") {
       const head = title ? `<h1 class="card-header">${title}${this._help(help)}</h1>` : "";
       const content = body ? `<div class="card-content${title ? "" : " top"}">${body}</div>` : "";
-      return `<ha-card${cls ? ` class="${cls}"` : ""}>${head}${content}</ha-card>`;
+      return `<ha-card${cls ? ` class="${cls}"` : ""}>${head}${content}${actions ? `<div class="card-actions">${actions}</div>` : ""}</ha-card>`;
     }
 
     // One line of state, the why behind its (i)
@@ -743,6 +746,9 @@ if (!customElements.get("network-plus-panel")) {
           navigate(this._path("tests", this._tab));
         }
         if (act === "gateway-test") this._testGateway(e.target.closest("[data-id]").dataset.id);
+        if (act === "automation") this._openAutomation(e.target.closest("[data-id]").dataset.id);
+        // Its button, or a click beside it, which the dialog itself gets
+        if (act === "overlay-close" || e.target.id === "overlay") root.getElementById("overlay").close();
         if (act === "sensors") this._openSensor();
         if (act === "copy") this._copy(e.target.closest("[data-act]"));
         this._openRow(e);
@@ -818,6 +824,7 @@ if (!customElements.get("network-plus-panel")) {
           <div class="page${this._narrow ? " narrow" : ""}">${pages}
             <div class="sheet"><div class="choice" id="choice" hidden></div><div class="body" id="sheet"></div></div>
             <div class="about" id="about"></div></div>
+          <dialog id="overlay" aria-labelledby="overlay-title"></dialog>
           <ha-button slot="fab" id="save" size="l" data-act="save" hidden><ha-svg-icon slot="start" path="${MDI.save}"></ha-svg-icon>${esc(this._t("save"))}</ha-button>
         </hass-tabs-subpage>`;
       const frame = this.shadowRoot.getElementById("frame");
@@ -1576,7 +1583,9 @@ if (!customElements.get("network-plus-panel")) {
     _protect(c) {
       const p = c.protect;
       if (!p) return this._alert("info", this._t("protectUnknown"), this._t("protectUnknownWhy"));
-      if (this._tab === "overview") return this._alarm(p) + this._protectDevices(p);
+      if (this._tab === "overview") {
+        return `<div class="grid wide">${this._alarm(p)}${this._protectDevices(p)}</div>${this._armChanges(p)}`;
+      }
       if (this._tab === "superlink") {
         return p.gateways.length
           ? p.gateways.map((g) => this._alarmGateway(g, c.admin)).join("")
@@ -1585,8 +1594,19 @@ if (!customElements.get("network-plus-panel")) {
       return this._detail ? this._sensorDetail(p.sensors.find((s) => s.id === this._detail)) : this._sensorList(p.sensors);
     }
 
-    // Whether all are online, and a row per sensor that needs a look; the values are on the other pages
+    // The gateways and the sensors in a row each, which opens their page, and one per sensor that needs a look
     _protectDevices(p) {
+      const row = (page, name, supporting, end, sensor = "") =>
+        `<div class="item link" ${sensor ? `data-sensor="${esc(sensor)}"` : `data-page="${page}"`} tabindex="0" role="link"><div class="text"><span class="headline">${esc(name)}</span>` +
+        `${supporting ? `<span class="supporting">${esc(supporting)}</span>` : ""}</div><span class="badges">${end}</span>` +
+        `<ha-svg-icon class="next" path="${MDI.next}"></ha-svg-icon></div>`;
+      const gateways = p.gateways.map((g) => row("superlink", g.name, g.online ? [
+        Number.isFinite(g.battery) && `${this._t("battery")} ${this._num(g.battery)} %`,
+        Number.isFinite(g.signal) && `LTE ${this._num(g.signal)} %`,
+      ].filter(Boolean).join(" · ") : "", [
+        this._online(g.online),
+        g.test && !g.test.passed && this._badge(`${this._t("gwLastTest")}: ${this._t("gwFailed")}`, "err", "alert"),
+      ].filter(Boolean).join("")));
       const looks = p.sensors.map((s) => {
         const look = this._sensorLook(s);
         const badges = [
@@ -1594,23 +1614,12 @@ if (!customElements.get("network-plus-panel")) {
           ["warn", "err"].includes(look?.[1]) && look[0] !== "motion" && this._sensorState(s),
           s.online && s.battery_low && this._badge(this._t("batteryLow"), "warn", "alert"),
         ].filter(Boolean);
-        return badges.length && [s.name, badges.join(" ")];
+        return badges.length ? row("sensors", s.name, "", badges.join(""), s.id) : "";
       });
       const online = p.sensors.filter((s) => s.online).length;
-      return this._card(esc(this._t("protectDevices")), this._kv([
-        ...p.gateways.map((g) => [g.name, [
-          this._online(g.online),
-          g.test && !g.test.passed && this._badge(`${this._t("gwLastTest")}: ${this._t("gwFailed")}`, "err", "alert"),
-        ].filter(Boolean).join(" ")]),
-        [this._t("sensors"), esc(p.sensors.length
-          ? this._t("sensorsOnline", { n: this._num(online), all: this._num(p.sensors.length) }) : this._t("noSensors"))],
-        ...looks,
-      ]), this._t("protectDevicesHelp"));
-    }
-
-    _armState(state) {
-      const [kind, icon] = { armed: ["ok", "shield"], arming: ["warn", "shield"] }[state] || ["unknown", "shield"];
-      return this._badge(this._t(`arm_${state}`), kind, icon);
+      const sensors = row("sensors", this._t("sensors"), p.sensors.length
+        ? this._t("sensorsOnline", { n: this._num(online), all: this._num(p.sensors.length) }) : this._t("noSensors"), "");
+      return this._card(esc(this._t("protectDevices")), [...gateways, sensors, ...looks].join(""), this._t("protectDevicesHelp"), "list");
     }
 
     // Who in Home Assistant did it, else the user Protect names
@@ -1619,21 +1628,30 @@ if (!customElements.get("network-plus-panel")) {
       return a.user || "–";
     }
 
-    // Whether the alarm is armed, with which profile and by whom, and the last changes
+    // Whether the alarm is armed, with which profile, since when and by whom
     _alarm(p) {
       const card = (body) => this._card(esc(this._t("alarm")), body, this._t("alarmHelp"), "alarm");
       if (!p.alarm) return card(this._alert("info", this._t("alarmUnknown")));
       const { active, changes } = p.alarm;
       // A console with sensors but no use of the alarm gets no card
       if (!changes.length) return p.gateways.length ? card(`<div class="muted">${esc(this._t("alarmNever"))}</div>`) : "";
-      const state = (active.length ? active : changes.slice(0, 1)).map((a) => this._kv([
-        [this._t("state"), this._armState(a.state)],
-        [this._t(active.length ? "profile" : "lastProfile"), esc(a.profile || "–")],
-        [this._t("alarmSince"), esc(this._when(a.at))],
-        [this._t(active.length ? "armedBy" : "disarmedBy"), esc(this._armBy(a))],
-      ])).join("");
-      return card(`${state}<h2 class="day">${esc(this._t("armChanges"))}</h2><div class="scroll"><table class="data"><tr>${["time", "state", "profile", "by"].map((key) => `<th>${esc(this._t(key))}</th>`).join("")}</tr>` +
-        changes.map((a) => `<tr><td>${esc(this._when(a.at))}</td><td>${esc(this._t(`arm_${a.state}`))}</td><td>${esc(a.profile || "–")}</td><td>${esc(this._armBy(a))}</td></tr>`).join("") + "</table></div>");
+      return card((active.length ? active : changes.slice(0, 1)).map((a) => {
+        const color = STATE_COLOR[{ armed: "ok", arming: "warn" }[a.state] || "unknown"];
+        return `<div class="hero" style="--hero-color:${color}"><span class="disc"><ha-svg-icon path="${MDI.shield}"></ha-svg-icon></span>` +
+          `<div class="text"><span class="word">${esc(this._t(`arm_${a.state}`))}</span><span class="supporting">${esc(this._t("alarmSince"))} ${esc(this._when(a.at))}</span></div></div>` +
+          this._kv([
+            [this._t(active.length ? "profile" : "lastProfile"), esc(a.profile || "–")],
+            [this._t(active.length ? "armedBy" : "disarmedBy"), esc(this._armBy(a))],
+          ]);
+      }).join(""));
+    }
+
+    // The last changes of the alarm
+    _armChanges(p) {
+      const changes = p.alarm?.changes || [];
+      if (!changes.length) return "";
+      return this._card(esc(this._t("armChanges")), `<div class="scroll"><table class="data"><tr>${["time", "state", "profile", "by"].map((key) => `<th>${esc(this._t(key))}</th>`).join("")}</tr>` +
+        changes.map((a) => `<tr><td>${esc(this._when(a.at))}</td><td>${esc(this._t(`arm_${a.state}`))}</td><td>${esc(a.profile || "–")}</td><td>${esc(this._armBy(a))}</td></tr>`).join("") + "</table></div>", "", "changes");
     }
 
     // What Protect last heard of a gateway it does not reach is no value of now: –
@@ -1648,40 +1666,53 @@ if (!customElements.get("network-plus-panel")) {
       const model = [g.model, g.version].filter(Boolean).join(" · ");
       return this._card(
         `<span>${esc(g.name)}</span> <span class="muted head-note">${esc(model)}</span><span class="badges">${this._online(g.online)}</span>`,
-        (g.online ? "" : this._alert("warning", this._t("notReached"))) + this._kv([
+        (g.online ? "" : this._alert("warning", this._t("notReached"))) + this._testAlert(g) + this._kv([
           g.has_battery && [this._t("battery"), battery],
           [this._t("powerSource"), source],
           g.has_lte && [this._t("lteSignal"), signal],
-          g.id && admin && [this._t("gwLastTest"), this._testResult(g.test)],
-        ]) + this._gatewayTest(g, admin), this._t("alarmGatewayHelp"));
+          g.id && [this._t("gwLastTest"), admin ? this._testResult(g.test) : `<span class="muted">${esc(this._t("gwNeedsAdmin"))}</span>`],
+        ]), this._t("alarmGatewayHelp"), "", g.id && admin ? this._testActions(g) : "");
     }
 
     // When the last test was, how it ended and, if it failed, why in Protect's own words
     _testResult(test) {
-      if (!test) return esc(this._t("gwNever"));
+      if (!test) return esc(this._t("gwNever")) + this._help(this._t("gwTestHelp"));
       const why = test.passed ? [] : [
         test.battery_reason && `${this._t("battery")}: ${test.battery_reason}`,
         test.lte_reason && `LTE: ${test.lte_reason}`,
         test.lte_state && `LTE: ${test.lte_state}`,
       ].filter(Boolean);
       return `${this._badge(this._t(test.passed ? "gwPassed" : "gwFailed"), test.passed ? "ok" : "err", test.passed ? "ok" : "alert")} ` +
-        `${esc(this._when(test.at))}${why.length ? `<div class="supporting">${esc([...new Set(why)].join(" · "))}</div>` : ""}`;
+        `${esc(this._when(test.at))}${this._help(this._t("gwTestHelp"))}${why.length ? `<div class="supporting">${esc([...new Set(why)].join(" · "))}</div>` : ""}`;
     }
 
-    // The button of the test, and the test as an automation to copy
-    _gatewayTest(g, admin) {
-      if (!g.id) return "";
-      if (!admin) return `<div class="supporting">${esc(this._t("gwNeedsAdmin"))}</div>`;
+    // Why the test did not start
+    _testAlert(g) {
+      return this._testNote?.id === g.id ? this._alert("error", this._testNote.text, this._testNote.detail) : "";
+    }
+
+    // At the foot of the card: the test, and the same as an automation, which opens over the page
+    _testActions(g) {
       const running = g.testing || this._testing === g.id;
-      const onBattery = g.power_source === "battery";
-      const note = this._testNote?.id === g.id ? this._alert("error", this._testNote.text, this._testNote.detail) : "";
+      const onBattery = g.online && g.power_source === "battery";
       const e = g.entities;
-      const code = e.run_test && e.test_result && e.last_test
-        ? `<details><summary>${esc(this._t("gwAutomation"))}</summary><p class="supporting">${esc(this._t("gwAutomationHelp"))}</p>` +
-          `<pre class="code">${esc(this._testAutomation(e))}</pre><ha-button appearance="plain" data-act="copy">${esc(this._t("copy"))}</ha-button></details>` : "";
-      return `${note}<div class="testrow"><ha-button data-act="gateway-test" data-id="${esc(g.id)}"${running || onBattery || !g.online ? " disabled" : ""}>` +
-        `${esc(this._t(running ? "gwTesting" : "gwTest"))}</ha-button>${this._help(this._t("gwTestHelp"))}` +
-        `${onBattery && g.online ? `<span class="muted">${esc(this._t("gwOnBattery"))}</span>` : ""}</div>${code}`;
+      return `<ha-button appearance="plain" size="s" data-act="gateway-test" data-id="${esc(g.id)}"${running || onBattery || !g.online ? " disabled" : ""}>` +
+        `${esc(this._t(running ? "gwTesting" : "gwTest"))}</ha-button>` +
+        (onBattery ? `<span class="muted">${esc(this._t("gwOnBattery"))}</span>` : "") +
+        (e.run_test && e.test_result && e.last_test
+          ? `<ha-button class="end" appearance="plain" size="s" data-act="automation" data-id="${esc(g.id)}">${esc(this._t("gwAutomation"))}</ha-button>` : "");
+    }
+
+    // The browser's own dialog: it keeps the focus and closes with Escape
+    _openAutomation(id) {
+      const gateway = this._data?.console?.protect?.gateways.find((g) => g.id === id);
+      const overlay = this.shadowRoot.getElementById("overlay");
+      if (!gateway || !overlay) return;
+      overlay.innerHTML = `<h1 id="overlay-title">${esc(this._t("gwAutoAlias"))}</h1><p>${esc(this._t("gwAutomationHelp"))}</p>` +
+        `<pre class="code" tabindex="0">${esc(this._testAutomation(gateway.entities))}</pre>` +
+        `<div class="buttons"><ha-button appearance="plain" size="s" data-act="overlay-close">${esc(this._t("close"))}</ha-button>` +
+        `<ha-button size="s" data-act="copy">${esc(this._t("copy"))}</ha-button></div>`;
+      overlay.showModal();
     }
 
     // Asks every day, so a day Home Assistant was off is made up for the next one
@@ -1738,7 +1769,7 @@ if (!customElements.get("network-plus-panel")) {
 
     // Without the clipboard (Home Assistant without TLS) the text is selected to be copied by hand
     async _copy(button) {
-      const code = button.closest("details").querySelector(".code");
+      const code = button.closest("dialog").querySelector(".code");
       try {
         await navigator.clipboard.writeText(code.textContent);
         button.textContent = this._t("copied");
@@ -1881,6 +1912,7 @@ if (!customElements.get("network-plus-panel")) {
     .about[hidden] { display: none; }
     .about { text-align: center; color: var(--secondary-text-color); font-size: var(--ha-font-size-s, 12px); padding: 8px 0 24px; margin-top: auto; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+    .grid.wide { grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); }
     .narrow .grid { grid-template-columns: 1fr; gap: 8px; }
     ha-card { display: block; overflow: hidden; }
     ha-card.list .card-content { padding: 0 0 8px; }
@@ -1896,13 +1928,34 @@ if (!customElements.get("network-plus-panel")) {
     ha-settings-row[narrow] .haform { width: 100%; }
     .head-note { font-size: var(--ha-font-size-m, 14px); }
     .badges { display: inline-flex; gap: 4px; flex-wrap: wrap; }
-    ha-badge { --ha-badge-size: 26px; --ha-badge-icon-size: 16px; vertical-align: middle; }
+    /* Flat and in the colour of its state: a card's border and shadow belong to the cards */
+    ha-badge { --ha-badge-size: 26px; --ha-badge-icon-size: 16px; vertical-align: middle; --ha-card-border-width: 0px; --ha-card-box-shadow: none;
+      --ha-card-backdrop-filter: none; --ha-card-background: color-mix(in srgb, var(--badge-color) 14%, transparent); }
     /* As wide as its word, not as its column */
-    table.data ha-badge, table.kv ha-badge { display: inline-block; }
+    table.data ha-badge, table.kv ha-badge { display: inline-block; margin-block: -2px; }
+    table.kv ha-icon-button.help { margin-block: -8px; vertical-align: middle; }
     .bad { color: var(--error-color, #db4437); }
     .day { margin: 0; padding: 12px 16px 4px; font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
       color: var(--secondary-text-color); }
-    .alarm .day { padding-inline: 0; margin-inline: 0; }
+    .hero { --mdc-icon-size: 28px; display: flex; align-items: center; gap: 16px; padding: 4px 0 12px; }
+    .hero .disc { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; color: var(--hero-color);
+      background: color-mix(in srgb, var(--hero-color) 14%, transparent); }
+    .hero .word { font-size: var(--ha-font-size-xl, 20px); font-weight: var(--ha-font-weight-medium, 500); line-height: 1.2; }
+    table.kv + .hero { padding-top: 16px; }
+    .item.link { cursor: pointer; }
+    .item.link:hover { background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
+    .item.link:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
+    .item .badges { justify-content: flex-end; }
+    .next { --mdc-icon-size: 20px; flex: none; margin-inline-start: -4px; color: var(--secondary-text-color); }
+    .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 6px 4px; border-top: 1px solid var(--divider-color); }
+    .card-actions .end { margin-inline-start: auto; }
+    dialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100dvh - 64px); padding: 24px; overflow: auto; border: none;
+      border-radius: var(--ha-dialog-border-radius, 24px); color: var(--primary-text-color);
+      background: var(--ha-dialog-surface-background, var(--card-background-color, #fff)); box-shadow: 0 8px 32px rgb(0 0 0 / 30%); }
+    dialog::backdrop { background: rgb(0 0 0 / 40%); }
+    dialog h1 { margin: 0; font-size: var(--ha-font-size-xl, 20px); font-weight: var(--ha-font-weight-normal, 400); }
+    dialog p { margin: 8px 0 0; color: var(--secondary-text-color); }
+    dialog .buttons { display: flex; justify-content: flex-end; gap: 8px; }
     .item { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 16px; }
     .item + .item { border-top: 1px solid var(--divider-color); }
     .kind { flex: none; --mdc-icon-size: 18px; width: 18px; height: 18px; }
@@ -1910,9 +1963,6 @@ if (!customElements.get("network-plus-panel")) {
     .text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
     .headline { line-height: 20px; }
     .supporting { font-size: var(--ha-font-size-s, 12px); line-height: 16px; color: var(--secondary-text-color); margin-top: 2px; }
-    .testrow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 12px; }
-    details { margin-top: 8px; }
-    summary { cursor: pointer; }
     .code { margin: 8px 0; padding: 12px; overflow-x: auto; border-radius: var(--ha-border-radius-md, 8px); background: var(--secondary-background-color);
       font-family: var(--ha-font-family-code, monospace); font-size: var(--ha-font-size-s, 12px); }
     .muted { color: var(--secondary-text-color); }

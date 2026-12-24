@@ -318,8 +318,8 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   (`/remote/now`, `/remote/sessions`, `/remote/devices`), Protect
   (`/protect/overview`, `/protect/superlink`, `/protect/sensors`) and Settings (`/settings/lines`, `/settings/backup`,
   `/settings/protect`, `/settings/keep`); the pages of an area are an `ha-tab-group` below the
-  header. Protect's overview has the alarm and only the devices that need a
-  look, SuperLink a card per gateway, Sensors one table for all sensors, each
+  header. Protect's overview has the alarm beside the devices, of the sensors
+  only those that need a look, and the last changes below; SuperLink a card per gateway, Sensors one table for all sensors, each
   with a page of its own (`/protect/sensors/<id>`), as a drill has; values of a device Protect does not
   reach are left out, as its entities are unavailable, except a glass break
   that just came in. The addresses of before

@@ -1427,23 +1427,24 @@ async def check_page(
         # The overview: the alarm, and only the devices that need a look
         await _goto(page, instance, "protect/overview")
         devices = await cards.nth(0).inner_text()
-        expect(await cards.count() == 1 and "5 of 7 online" in devices, f"the devices: {devices}")
+        expect(await cards.count() == 2 and "5 of 7 online" in devices, f"the devices: {devices}")
         expect(
             await badges(0) == ["Online", "Offline", "Outside safe zone", "Offline"],
             f"what needs a look: {await badges(0)}",
         )
         # The alarm: its state, the profile and who changed it; the exit delay is no row
         state = await alarm.locator("table.kv").inner_text()
-        for part in ("Disarmed", "Away", "Disarmed by", "Admin"):
+        for part in ("Away", "Disarmed by", "Admin"):
             expect(part in state, f"{part!r} missing on the alarm's card: {state}")
-        expect(await alarm.locator("table.data tr").count() == 5, "the last changes")
+        expect(await alarm.locator(".word").inner_text() == "Disarmed", "the alarm's state")
+        expect(await cards.nth(1).locator("table.data tr").count() == 5, "the last changes")
         if shots is not None:
             await page.screenshot(path=str(shots / "protect.png"))
         try:
             console.alarm_armed = True
             await poll()
             await page.locator(f"{PANEL} #refresh").click()
-            await alarm.locator("ha-badge", has_text=re.compile(r"^\s*Armed")).wait_for()
+            await alarm.locator(".word", has_text=re.compile(r"^\s*Armed")).wait_for()
             state = await alarm.locator("table.kv").inner_text()
             expect("3rd Party" in state and "Disarmed" not in state, f"armed: {state}")
             # Known in Home Assistant: the person or the automation, not Protect's user
@@ -1455,9 +1456,13 @@ async def check_page(
                 expect(named == wanted, f"who armed it: {named}")
             console.event_log_fails = True
             await shown("The event log of UniFi Protect is not readable")
-            expect(await alarm.locator("ha-badge").count() == 0, "an old state of the alarm")
+            expect(await alarm.locator(".hero").count() == 0, "an old state of the alarm")
         finally:
             console.alarm_armed = console.event_log_fails = False
+        # The gateway's row opens its page
+        await _goto(page, instance, "protect/overview")
+        await cards.nth(0).get_by_text("Alarm gateway").click()
+        await page.wait_for_url(re.compile(r"/protect/superlink(\?.*)?$"))
         # A row opens the sensor's own page: values, ratings and the safe zone
         await _goto(page, instance, "protect/sensors")
         await page.evaluate("window.__noReload = true")
@@ -1504,8 +1509,15 @@ async def check_page(
             expect(badge is not None and badge["width"] < 200, f"a stretched badge: {badge}")
         finally:
             console.gateway_test_passes = True
-        await cards.nth(0).locator("summary").click()
-        code = yaml.safe_load(await cards.nth(0).locator(".code").inner_text())
+        await cards.nth(0).locator("[data-act=automation]").click()
+        overlay = page.locator(f"{PANEL} dialog#overlay")
+        code = yaml.safe_load(await overlay.locator(".code").inner_text())
+        if shots is not None:
+            await page.screenshot(path=str(shots / "protect-automation.png"))
+        await page.keyboard.press("Escape")
+        await overlay.wait_for(state="hidden")
+        if shots is not None:
+            await page.screenshot(path=str(shots / "protect-superlink.png"))
         expect(
             code["actions"][0]["target"]["entity_id"] == "button.alarm_gateway_run_test",
             f"the automation: {code}",

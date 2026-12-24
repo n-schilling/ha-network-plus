@@ -2,6 +2,16 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.0b5] - 2026-12-24
+
+Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.
+
+### Changed
+
+- **A calmer page.** States are flat and in their own colour everywhere, without the border or shadow of a card.
+- Protect › Overview shows the alarm and the devices side by side and the last changes below; a device's row opens its page.
+- The test of the SuperLink gateway is a plain button at the foot of its card, and the automation to copy opens over the page.
+
 ## [1.0.0b4] - 2026-12-24
 
 Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.
