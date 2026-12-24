@@ -521,7 +521,7 @@ class FakeConsole:
         return web.json_response(
             [
                 {
-                    "start": int(time.time() - days * 86400) * 1000,
+                    "start": (self.started - days * 86400) * 1000,
                     "metadata": {
                         "sensorId": {"text": "glass-1"},
                         "alarmType": {"text": "glassBreak"},

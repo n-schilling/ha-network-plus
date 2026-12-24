@@ -1472,6 +1472,8 @@ async def check_page(
         study = await _text(page)
         for part in ("Study", "1,240 ppm", "≤ 1,000", "4.6 μg/m³", "Outside safe zone", "Poor"):
             expect(part in study, f"{part!r} missing on the air sensor's page: {study}")
+        why = await cards.nth(0).locator(".hero .supporting").inner_text()
+        expect(why == "CO2 1,240 ppm (Safe zone ≤ 1,000)", f"what is outside: {why}")
         if shots is not None:
             await page.screenshot(path=str(shots / "protect-air.png"))
         await page.locator(f"{PANEL} [data-act=sensors]").click()

@@ -220,6 +220,7 @@ if (!customElements.get("network-plus-panel")) {
       alarmGatewayHelp: "The gateway of the alarm's sensors as UniFi Protect reports it. LTE signal: RSRP, closer to zero is better. The alarm itself is armed and set up in UniFi Protect.",
       battery: "Battery", charging: "charging", powerSource: "Power source", power_poe: "PoE", power_battery: "Battery",
       lteSignal: "LTE signal", notReached: "UniFi Protect does not reach this gateway, so its values are unknown.",
+      sensorNotReached: "UniFi Protect does not reach this sensor, so its values are unknown.",
       sensors: "Sensors", sensorsHelp: "Every sensor UniFi Protect lists, also those whose entities come from Home Assistant's own integration. How long a glass break shows as state is a setting; its time stays here, also after it was acknowledged in UniFi Protect.",
       noSensors: "UniFi Protect lists no sensor.", connection: "Connection",
       glassBreak: "Glass break", noGlassBreak: "No glass break", noBreakYet: "none yet", detectionOff: "Detection off",
@@ -248,7 +249,7 @@ if (!customElements.get("network-plus-panel")) {
       airValue: "Value",
       airRating: "Rating",
       safeZone: "Safe zone",
-      outsideZone: "Outside safe zone",
+      outsideZone: "Outside safe zone", outsideHead: "Outside the safe zone",
       airUpdate: "Update available",
       noReadings: "The sensor reports no readings.",
       rating_good: "Good",
@@ -391,6 +392,7 @@ if (!customElements.get("network-plus-panel")) {
       alarmGatewayHelp: "Das Gateway der Alarmsensoren, wie UniFi Protect es meldet. LTE-Empfang: RSRP, näher an null ist besser. Scharfgeschaltet und eingerichtet wird der Alarm in UniFi Protect.",
       battery: "Akku", charging: "lädt", powerSource: "Stromquelle", power_poe: "PoE", power_battery: "Akku",
       lteSignal: "LTE-Empfang", notReached: "UniFi Protect erreicht dieses Gateway nicht, seine Werte sind deshalb unbekannt.",
+      sensorNotReached: "UniFi Protect erreicht diesen Sensor nicht, seine Werte sind deshalb unbekannt.",
       sensors: "Sensoren", sensorsHelp: "Alle Sensoren, die UniFi Protect führt, auch die, deren Entitäten aus der eigenen Integration von Home Assistant kommen. Wie lange ein Glasbruch als Zustand steht, ist eine Einstellung; seine Zeit bleibt hier, auch wenn er in UniFi Protect bestätigt wurde.",
       noSensors: "UniFi Protect führt keinen Sensor.", connection: "Verbindung",
       glassBreak: "Glasbruch", noGlassBreak: "Kein Glasbruch", noBreakYet: "noch keiner", detectionOff: "Erkennung aus",
@@ -419,7 +421,7 @@ if (!customElements.get("network-plus-panel")) {
       airValue: "Wert",
       airRating: "Bewertung",
       safeZone: "Zielbereich",
-      outsideZone: "Außerhalb",
+      outsideZone: "Außerhalb", outsideHead: "Außerhalb des Zielbereichs",
       airUpdate: "Update verfügbar",
       noReadings: "Der Sensor meldet keine Messwerte.",
       rating_good: "Gut",
@@ -1628,6 +1630,12 @@ if (!customElements.get("network-plus-panel")) {
       return a.user || "–";
     }
 
+    // The state a card is about, large: icon, word and what there is to say about it
+    _hero(color, icon, word, supporting = "") {
+      return `<div class="hero" style="--hero-color:${color}"><span class="disc"><ha-svg-icon path="${MDI[icon]}"></ha-svg-icon></span>` +
+        `<div class="text"><span class="word">${esc(word)}</span>${supporting ? `<span class="supporting">${esc(supporting)}</span>` : ""}</div></div>`;
+    }
+
     // Whether the alarm is armed, with which profile, since when and by whom
     _alarm(p) {
       const card = (body) => this._card(esc(this._t("alarm")), body, this._t("alarmHelp"), "alarm");
@@ -1637,8 +1645,7 @@ if (!customElements.get("network-plus-panel")) {
       if (!changes.length) return p.gateways.length ? card(`<div class="muted">${esc(this._t("alarmNever"))}</div>`) : "";
       return card((active.length ? active : changes.slice(0, 1)).map((a) => {
         const color = STATE_COLOR[{ armed: "ok", arming: "warn" }[a.state] || "unknown"];
-        return `<div class="hero" style="--hero-color:${color}"><span class="disc"><ha-svg-icon path="${MDI.shield}"></ha-svg-icon></span>` +
-          `<div class="text"><span class="word">${esc(this._t(`arm_${a.state}`))}</span><span class="supporting">${esc(this._t("alarmSince"))} ${esc(this._when(a.at))}</span></div></div>` +
+        return this._hero(color, "shield", this._t(`arm_${a.state}`), `${this._t("alarmSince")} ${this._when(a.at)}`) +
           this._kv([
             [this._t(active.length ? "profile" : "lastProfile"), esc(a.profile || "–")],
             [this._t(active.length ? "armedBy" : "disarmedBy"), esc(this._armBy(a))],
@@ -1834,11 +1841,15 @@ if (!customElements.get("network-plus-panel")) {
       const back = `<div><ha-button appearance="plain" data-act="sensors"><ha-svg-icon slot="start" path="${MDI.back}"></ha-svg-icon>${esc(this._t("backToSensors"))}</ha-button></div>`;
       if (!s) return back + this._alert("warning", this._t("sensorMissing"));
       const at = (key, iso) => iso && [this._t(key), esc(this._when(iso))];
-      const head = `<span>${esc(s.name)}</span> <span class="muted head-note">${esc([s.model, s.version].filter(Boolean).join(" · "))}</span>` +
-        `<span class="badges">${s.air?.update_available ? this._badge(this._t("airUpdate"), "warn") : ""}${this._online(s.online)}</span>`;
+      // Often the name already says the model
+      const head = `<span>${esc(s.name)}</span> <span class="muted head-note">${esc([!s.name.includes(s.model) && s.model, s.version].filter(Boolean).join(" · "))}</span>` +
+        `<span class="badges end">${s.air?.update_available ? this._badge(this._t("airUpdate"), "warn") : ""}${this._online(s.online)}</span>`;
       const battery = this._sensorBattery(s);
-      const card = this._card(head, this._kv([
-        [this._t("state"), this._sensorState(s)],
+      const look = this._sensorLook(s);
+      const outside = look?.[0] === "outsideZone";
+      const hero = look ? this._hero(STATE_COLOR[look[1]], look[2], this._t(outside ? "outsideHead" : look[0]), outside ? this._outside(s) : "")
+        : s.online ? "" : this._alert("warning", this._t("sensorNotReached"));
+      const rows = [
         battery !== "–" && [this._t("battery"), esc(battery)],
         // Protect's own word for a mount without a text here
         s.mount && s.mount !== "none" && [this._t("mount"), esc(this._texts[`mount_${s.mount}`] || s.mount)],
@@ -1847,18 +1858,33 @@ if (!customElements.get("network-plus-panel")) {
         at("lastLeak", s.leak_at),
         at("tamperedSince", s.tampered_at),
         at("lastAlarm", s.alarm_at),
-      ]));
+      ].filter(Boolean);
+      const card = this._card(head, hero + (rows.length || !hero ? this._kv(rows.length ? rows : [[this._t("state"), "–"]]) : ""), "", "sensor");
       const breaks = s.glass_break && this._card(esc(this._t("glassBreaks")), s.glass_break.breaks.length
         ? s.glass_break.breaks.map((at) => this._item(this._mark("alert", "alert", this._t("glassBreak")), null, this._when(at))).join("")
         : `<div class="muted">${esc(this._t("noBreakYet"))}</div>`, this._t("glassBreaksHelp"), s.glass_break.breaks.length ? "list" : "");
       return back + card + (breaks || "") + (s.air ? this._airReadings(s) : "");
     }
 
+    _airValue(r) {
+      return `${this._num(r.value, Number.isInteger(r.value) ? 0 : 1)}${r.unit && r.unit !== "idx" ? ` ${r.unit}` : ""}`;
+    }
+
+    _airZone(r) {
+      return r.low == null && r.high == null ? "–"
+        : r.low == null ? `≤ ${this._num(r.high)}` : r.high == null ? `≥ ${this._num(r.low)}` : `${this._num(r.low)} – ${this._num(r.high)}`;
+    }
+
+    // Which readings are outside, each with its value and safe zone
+    _outside(s) {
+      return s.air.readings.filter((r) => r.outside)
+        .map((r) => `${this._t(`air_${r.key}`)} ${Number.isFinite(r.value) ? this._airValue(r) : "–"} (${this._t("safeZone")} ${this._airZone(r)})`).join(" · ");
+    }
+
     // A reading per row, with Protect's rating and the safe zone where one is set
     _airReadings(s) {
       const a = s.air;
-      const value = (r) => (s.online && Number.isFinite(r.value)
-        ? `${this._num(r.value, Number.isInteger(r.value) ? 0 : 1)}${r.unit && r.unit !== "idx" ? ` ${esc(r.unit)}` : ""}` : "–");
+      const value = (r) => (s.online && Number.isFinite(r.value) ? esc(this._airValue(r)) : "–");
       const rating = (r) => {
         if (!s.online) return "–";
         if (r.outside) return this._badge(this._t("outsideZone"), "warn", "alert");
@@ -1867,12 +1893,10 @@ if (!customElements.get("network-plus-panel")) {
         const kind = { good: "ok", safe: "ok", moderate: "warn", poor: "err", detected: "err" }[r.status] || "";
         return this._badge(this._texts[`rating_${r.status}`] || r.status, kind, { ok: "ok", warn: "alert", err: "alert" }[kind]);
       };
-      const zone = (r) => (r.low == null && r.high == null ? "–"
-        : r.low == null ? `≤ ${this._num(r.high)}` : r.high == null ? `≥ ${this._num(r.low)}` : `${this._num(r.low)} – ${this._num(r.high)}`);
       const zones = a.readings.some((r) => r.low != null || r.high != null);
       const body = a.readings.length
         ? `<div class="scroll"><table class="data"><tr><th>${esc(this._t("airReading"))}</th><th class="n">${esc(this._t("airValue"))}</th><th>${esc(this._t("airRating"))}</th>${zones ? `<th>${esc(this._t("safeZone"))}</th>` : ""}</tr>` +
-          a.readings.map((r) => `<tr><td>${esc(this._t(`air_${r.key}`))}</td><td class="n">${value(r)}</td><td>${rating(r)}</td>${zones ? `<td>${zone(r)}</td>` : ""}</tr>`).join("") + `</table></div>`
+          a.readings.map((r) => `<tr><td>${esc(this._t(`air_${r.key}`))}</td><td class="n">${value(r)}</td><td>${rating(r)}</td>${zones ? `<td>${this._airZone(r)}</td>` : ""}</tr>`).join("") + `</table></div>`
         : `<div class="muted">${esc(this._t("noReadings"))}</div>`;
       return this._card(esc(this._t("cardAir")), body, this._t("airHelp"));
     }
@@ -1928,6 +1952,7 @@ if (!customElements.get("network-plus-panel")) {
     ha-settings-row[narrow] .haform { width: 100%; }
     .head-note { font-size: var(--ha-font-size-m, 14px); }
     .badges { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+    .badges.end { margin-inline-start: auto; padding-inline-end: 8px; }
     /* Flat and in the colour of its state: a card's border and shadow belong to the cards */
     ha-badge { --ha-badge-size: 26px; --ha-badge-icon-size: 16px; vertical-align: middle; --ha-card-border-width: 0px; --ha-card-box-shadow: none;
       --ha-card-backdrop-filter: none; --ha-card-background: color-mix(in srgb, var(--badge-color) 14%, transparent); }
@@ -1942,6 +1967,7 @@ if (!customElements.get("network-plus-panel")) {
       background: color-mix(in srgb, var(--hero-color) 14%, transparent); }
     .hero .word { font-size: var(--ha-font-size-xl, 20px); font-weight: var(--ha-font-weight-medium, 500); line-height: 1.2; }
     table.kv + .hero { padding-top: 16px; }
+    .hero:last-child { padding-bottom: 0; }
     .item.link { cursor: pointer; }
     .item.link:hover { background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
     .item.link:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }
