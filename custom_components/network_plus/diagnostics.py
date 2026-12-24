@@ -16,8 +16,10 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME
 from homeassistant.core import HomeAssistant
 
 from .const import (
+    ARM_CHANGES_SHOWN,
     CONF_ADMIN_PASSWORD,
     CONF_ADMIN_USERNAME,
+    CONF_ARM_ORIGINS,
     CONF_CERT_FINGERPRINT,
     CONF_DRILL,
     CONF_ENFORCED_AT,
@@ -93,6 +95,7 @@ async def async_get_config_entry_diagnostics(
                 CONF_ENFORCED_AT,
                 CONF_DRILL,
                 CONF_SPEEDTEST_UPLINK,
+                CONF_ARM_ORIGINS,
                 CONF_GATEWAY_TESTS,
                 CONF_GLASS_BREAKS,
             },
@@ -125,6 +128,18 @@ async def async_get_config_entry_diagnostics(
         "protect_connected": entry.runtime_data.protect.connected,
         # The devices in UniFi Protect; None: no Protect, or not readable
         "protect": {
+            # The last changes, newest first, without who, when and the profile's name;
+            # None while the event log cannot be read
+            "alarm": None
+            if (changes := entry.runtime_data.protect.arm_changes) is None
+            else [
+                {
+                    "state": change.state,
+                    "has_profile": change.profile is not None,
+                    "has_user": change.user is not None,
+                }
+                for change in changes[:ARM_CHANGES_SHOWN]
+            ],
             "gateways": [
                 {
                     **{field: getattr(gateway, field) for field in ALARM_GATEWAY_FIELDS},

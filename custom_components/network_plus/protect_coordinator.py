@@ -10,7 +10,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -27,8 +27,16 @@ from .api import (
     NetworkError,
     NetworkPermissionError,
 )
+from .arm_origin import ArmOrigin, ArmOrigins, follow_exit_delays
+from .arming import ARM_EVENTS, ArmChange, join_arm_changes, parse_arm_changes
 from .const import (
+    ARM_CHANGES_KEPT,
+    ARM_LOOK_BACK,
+    ARM_ORIGINS_KEPT,
+    ARM_OVERLAP,
+    CONF_ARM_ORIGINS,
     CONF_GATEWAY_TESTS,
+    CONF_GLASS_BREAK_MINUTES,
     CONF_GLASS_BREAKS,
     DOMAIN,
     GLASS_BREAKS_LOOK_BACK,
@@ -39,6 +47,7 @@ from .const import (
     RECONNECT_MAX,
     RECONNECT_MIN,
     UPDATE_INTERVAL,
+    setting,
 )
 from .protect import (
     POWER_BATTERY,
@@ -52,7 +61,7 @@ from .protect import (
     parse_protect,
     reports_glass_break,
 )
-from .protect_updates import decode_update, merge
+from .protect_updates import MODEL_EVENT, decode_update, merge
 
 if TYPE_CHECKING:
     from .coordinator import NetworkConfigEntry
@@ -104,6 +113,17 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
         }
         # Whether Protect's event log was asked for earlier ones
         self._log_read = False
+        # Who armed and disarmed the alarm, newest first, and when that was last read
+        self._arm_changes: list[ArmChange] = []
+        self._arm_read_at: datetime | None = None
+        self._arm_readable = False
+        # Who in Home Assistant made them, by the ID of the change
+        self.origins = ArmOrigins(hass)
+        self.arm_origins: dict[str, ArmOrigin] = {
+            ident: origin
+            for ident, data in (entry.data.get(CONF_ARM_ORIGINS) or {}).items()
+            if (origin := ArmOrigin.from_dict(data))
+        }
         # Updates that came in while a read was on its way: its answer may be older
         self._reading = False
         self._meanwhile: list[tuple[str, dict[str, Any]]] = []
@@ -149,7 +169,54 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             self._has_sensors.set()
         if not self._log_read:
             await self._read_log()
+        await self._read_arming()
         return self._build()
+
+    @property
+    def glass_break_hold(self) -> timedelta:
+        """Return how long a glass break shows, as set on the page."""
+        return timedelta(minutes=setting(self.config_entry.options, CONF_GLASS_BREAK_MINUTES))
+
+    @property
+    def arm_changes(self) -> list[ArmChange] | None:
+        """Return who armed and disarmed the alarm, newest first; None while it is not known."""
+        return self._arm_changes if self._arm_readable else None
+
+    async def _read_arming(self) -> None:
+        """Read from Protect's event log who armed and disarmed the alarm.
+
+        An old state must not pass for the present one, so a failed read makes
+        it unknown; the next one asks from the last successful one on.
+        """
+        now = dt_util.utcnow()
+        start = self._arm_read_at - ARM_OVERLAP if self._arm_read_at else now - ARM_LOOK_BACK
+        try:
+            events = await self.client.get_arm_events(start, now + ARM_OVERLAP)
+        except NetworkError as err:
+            _LOGGER.debug("The alarm in UniFi Protect's event log is not readable: %s", err)
+            self._arm_readable = False
+            return
+        self._arm_readable = True
+        self._arm_read_at = now
+        self._arm_changes = join_arm_changes(
+            self._arm_changes, parse_arm_changes(events), ARM_CHANGES_KEPT
+        )
+        await self._find_origins()
+
+    async def _find_origins(self) -> None:
+        """Add who in Home Assistant made the newest changes and keep it."""
+        newest = self._arm_changes[:ARM_ORIGINS_KEPT]
+        origins = {
+            c.ident: self.arm_origins[c.ident] for c in newest if c.ident in self.arm_origins
+        }
+        for change in newest:
+            if change.ident not in origins and (origin := await self.origins.async_find(change)):
+                origins[change.ident] = origin
+        origins = follow_exit_delays(newest, origins)
+        if origins == self.arm_origins:
+            return
+        self.arm_origins = origins
+        self._keep(CONF_ARM_ORIGINS, {ident: origin.as_dict() for ident, origin in origins.items()})
 
     async def _read_log(self) -> None:
         """Take over the glass breaks Protect logged before, or while nobody was reading it.
@@ -198,6 +265,7 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             self._glass_break_known,
             {mac: breaks[-1] for mac, breaks in self.glass_breaks.items() if breaks},
             dt_util.utcnow(),
+            self.glass_break_hold,
         )
         self._glass_break_known.update(state.glass_break)
         self._add_breaks(
@@ -242,6 +310,10 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
         if decoded is None:
             return
         action, changes = decoded
+        if action["modelKey"] == MODEL_EVENT:
+            if changes.get("type") in ARM_EVENTS:
+                self._refresh_soon()
+            return
         ident = str(action.get("id"))
         kind = action.get("action")
         if kind == "update" and changes:

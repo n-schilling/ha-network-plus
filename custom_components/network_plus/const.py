@@ -126,6 +126,17 @@ GLASS_BREAKS_KEPT: Final = 20
 # How far back Protect's event log is asked for them, once per start
 GLASS_BREAKS_LOOK_BACK: Final = timedelta(days=90)
 
+# How far back Protect's event log is asked for who armed the alarm at the start.
+# After that only from the last read on, with an overlap for clocks that differ
+ARM_LOOK_BACK: Final = timedelta(days=90)
+ARM_OVERLAP: Final = timedelta(hours=1)
+ARM_CHANGES_KEPT: Final = 500
+ARM_CHANGES_SHOWN: Final = 5
+# Who in Home Assistant made the newest of these changes, by the ID of their event,
+# kept in the entry: Protect knows only the user Home Assistant logs in with
+CONF_ARM_ORIGINS: Final = "arm_origins"
+ARM_ORIGINS_KEPT: Final = 50
+
 # After the switch turned the preferred uplink on again, the gateway takes up to
 # two minutes to route over it (live: 15 to 100 s). That long the backup still
 # counts as switched on on purpose; a backup that carries on after it does not
@@ -202,6 +213,10 @@ DEFAULT_STABLE_AFTER_MINUTES: Final = 60
 CONF_INTERNET_LOST_MINUTES: Final = "internet_lost_minutes"
 DEFAULT_INTERNET_LOST_MINUTES: Final = 3
 
+# Setting: minutes a glass break shows. Protect has only its time, no state that ends
+CONF_GLASS_BREAK_MINUTES: Final = "glass_break_minutes"
+DEFAULT_GLASS_BREAK_MINUTES: Final = 5
+
 # Setting: seconds between two values of an air quality reading (0: every
 # change); the newest value follows once they have passed
 CONF_AIR_INTERVAL: Final = "air_interval_seconds"
@@ -228,6 +243,7 @@ SETTINGS: Final[dict[str, tuple[int, int, int]]] = {
     CONF_LTE_EXTERNAL_MAX_HOURS: (DEFAULT_LTE_EXTERNAL_MAX_HOURS, 1, 168),
     CONF_LTE_MIN_REMAINING_MB: (DEFAULT_LTE_MIN_REMAINING_MB, 0, 100_000),
     CONF_HISTORY_DAYS: (DEFAULT_HISTORY_DAYS, 1, 3650),
+    CONF_GLASS_BREAK_MINUTES: (DEFAULT_GLASS_BREAK_MINUTES, 1, 1440),
     CONF_AIR_INTERVAL: (DEFAULT_AIR_INTERVAL, 0, 3600),
 }
 SETTINGS_ZERO_OFF: Final = frozenset({CONF_UNSTABLE_OUTAGES})

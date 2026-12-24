@@ -62,9 +62,13 @@ The settings, with their explanations behind the (i):
 
 <img src="docs/screenshots/settings.png" alt="Settings, Uplinks: outages until unstable, the period, stable again after, internet counts as lost after" width="700">
 
-The alarm's SuperLink gateway and its sensors in UniFi Protect:
+The alarm in UniFi Protect, and the devices that need a look:
 
-<img src="docs/screenshots/protect.png" alt="Protect: the SuperLink gateway with battery, power source and LTE signal, the result of its last test, below it every sensor with connection, state, battery and last events" width="700">
+<img src="docs/screenshots/protect.png" alt="Protect, Overview: whether the alarm is armed, with which profile and by whom, the last changes, below it the SuperLink gateway and the sensors that need a look" width="700">
+
+Every sensor of UniFi Protect:
+
+<img src="docs/screenshots/protect-sensors.png" alt="Protect, Sensors: every sensor with model, connection, state, battery and last events" width="700">
 
 A sensor's own page, here an air quality sensor with UniFi Protect's rating and the safe zones:
 
@@ -176,10 +180,10 @@ If the console has an LTE backup device, it gets a device of its own below the g
 If the console runs UniFi Protect with a SuperLink gateway that has a battery or a cellular modem, or with SuperLink glass-break sensors, each of them gets a device below the console's gateway (see [Interface](#interface)). The UniFi Protect integration shipped with Home Assistant shows whether they are connected and arms the alarm, but not the gateway's battery and signal, nor a glass break.
 
 - A glass break shows with Protect's own update or the next poll, up to a minute later. It is there to be displayed and recorded; the alarm itself is UniFi Protect's and does not wait for it.
-- Protect keeps only the time of the last glass break in the sensor, and drops it when it is acknowledged there. The integration keeps the last 20 of each sensor; at the start it adds those of the last 90 days in Protect's event log. "Glass break" is on for five minutes after the integration learned of a new one, also when it happened while Protect could not be read, and unknown while the detection is off in Protect. After a restart of Home Assistant only a glass break of the last five minutes counts, by the clocks of the console and Home Assistant.
+- Protect keeps only the time of the last glass break in the sensor, and drops it when it is acknowledged there. The integration keeps the last 20 of each sensor; at the start it adds those of the last 90 days in Protect's event log. "Glass break" is on for five minutes (setting *Show a glass break for*, 1 to 1440 minutes) after the integration learned of a new one, also when it happened while Protect could not be read, and unknown while the detection is off in Protect. After a restart of Home Assistant only a glass break from within that time counts, by the clocks of the console and Home Assistant.
 - With the [admin features](#admin-features-opt-in) the gateway's battery and modem can be tested from here, see [Testing the alarm gateway](#testing-the-alarm-gateway).
 - The page shows them together in the area [Protect](#the-page), for administrators.
-- The entities are unavailable while Protect does not reach the device ("Glass break" only after its five minutes, since a sensor may be torn down right after the glass broke), and three minutes after Protect itself could last be read. The uplinks do not depend on it, nor Protect's devices on the uplinks: each application may restart without the other's entities.
+- The entities are unavailable while Protect does not reach the device ("Glass break" only after that time, since a sensor may be torn down right after the glass broke), and three minutes after Protect itself could last be read. The uplinks do not depend on it, nor Protect's devices on the uplinks: each application may restart without the other's entities.
 - The user needs read access to UniFi Protect. A console without Protect, or a user without that access, has no such devices; the integration asks again every five minutes, and with every poll once Protect was readable. "Protect connection" on the console's gateway tells whether Protect answers.
 - A device Protect no longer reports can be deleted like an [LTE device](#lte-backup) that is gone.
 
@@ -206,8 +210,10 @@ If the console runs UniFi Protect with UP-AirQuality sensors, each of them gets 
 - **Tests › Backup test** (`/tests/backuptest`, with the admin opt-in): starts the speed test over the backup uplink after a question, and shows its steps while it runs (switch to the backup, the speed test, switch back, back on the preferred uplink) with their times, then the result: download, upload, ping, LTE data and duration. If a step does not happen in time, the line says which. The last test stays on this page until the next one or a restart of Home Assistant; its steps are kept with its drill under **Tests › Drills**.
 - **Remote › Connected now** and **Remote › Sessions** (`/remote/now`, `/remote/sessions`): the Teleport and VPN clients connected now with the network they land in and their download and upload, and the finished sessions with their volume (the last values read before the session ended, so up to a minute may be missing).
 - **Remote › Known devices** (`/remote/devices`): every remote client the console knows, connected now or before, with its network and when it was last connected, from the console's client history (read every 15 minutes). The console does not report a remote client's public address, so the page cannot show where it connects from.
-- **Protect** (`/protect/overview`): the devices in UniFi Protect. At the top the [alarm's](#alarm-gateway-and-glass-break-sensors): each SuperLink gateway: whether Protect reaches it, battery and whether it charges, power source, LTE signal, model and firmware; with the admin features also the last test with its result, a button that starts one, and an [automation](#testing-the-alarm-gateway) to copy. Below it a table of every sensor Protect lists, also those whose entities come from Home Assistant's own integration: model, whether Protect reaches it, state, battery and the last events (of a glass-break sensor the last three glass breaks). A row opens the sensor's own page (`/protect/overview/<id>`) with everything it reports: the last 20 glass breaks, or of an [air quality sensor](#air-quality-sensors) every reading with its value, Protect's rating and the safe zone, and whether a firmware update is available. While Protect does not reach a device, its values show as "–", except a glass break that just came in and the times of the last ones. Without UniFi Protect, or while it cannot be read, a line says so.
-- **Settings › Uplinks**, **Settings › Backup & LTE**, **Settings › Air quality**, **Settings › History** (`/settings/lines`, `/settings/backup`, `/settings/air`, `/settings/keep`): the [settings](#settings).
+- **Protect › Overview** (`/protect/overview`): the state of UniFi Protect's alarm: armed, arming or disarmed, the profile, since when and by whom, and the last five changes. Below it whether Protect reaches each gateway, how many sensors are online, and a row for every sensor that needs a look: out of reach, a low battery, open, or an alarm of its own. Without UniFi Protect, or while it cannot be read, a line says so.
+- **Protect › SuperLink** (`/protect/superlink`): each [SuperLink gateway](#alarm-gateway-and-glass-break-sensors): whether Protect reaches it, battery and whether it charges, power source, LTE signal, model and firmware; with the admin features also the last test with its result, a button that starts one, and an [automation](#testing-the-alarm-gateway) to copy.
+- **Protect › Sensors** (`/protect/sensors`): every sensor Protect lists, also those whose entities come from Home Assistant's own integration: model, whether Protect reaches it, state, battery and the last events (of a glass-break sensor the last three glass breaks). A row opens the sensor's own page (`/protect/sensors/<id>`) with everything it reports: the last 20 glass breaks, or of an [air quality sensor](#air-quality-sensors) every reading with its value, Protect's rating and the safe zone, and whether a firmware update is available. While Protect does not reach a device, its values show as "–", except a glass break that just came in and the times of the last ones.
+- **Settings › Uplinks**, **Settings › Backup & LTE**, **Settings › Protect**, **Settings › History** (`/settings/lines`, `/settings/backup`, `/settings/protect`, `/settings/keep`): the [settings](#settings).
 
 The addresses of before (`/network-plus/events`, `/speedtests`, `/drills`, `/uplinks`, `/remote`) lead to the page that took their place. Explanations, such as how long something is kept, sit behind an (i) in a card's title.
 
@@ -435,7 +441,7 @@ A second trigger on `off` for 30 minutes with `clear_notification` and the same 
 
 ### Testing the alarm gateway
 
-Whether the SuperLink gateway's battery and modem would hold shows only in a test. This one runs every seven days and tells you only about a failure; the page offers it with your entities filled in (*Protect*, *As automation*):
+Whether the SuperLink gateway's battery and modem would hold shows only in a test. This one runs every seven days and tells you only about a failure; the page offers it with your entities filled in (*Protect › SuperLink*, *As automation*):
 
 ```yaml
 alias: Test the alarm gateway every 7 days
@@ -603,6 +609,7 @@ On the page, area **Settings**; each setting is a row with its explanation behin
 | Valid for | 25 h | how long after its last report the entity's value counts (1 to 168) |
 | Forecast from entity | none | a binary sensor that is on while the plan will not last; while usable it replaces the share of the plan (see [LTE backup](#lte-backup)) |
 | At least left | 1000 MB | with a forecast: data the plan must still have for a switch-over (0 to 100000; 0: no minimum) |
+| Show a glass break for | 5 min | how long "Glass break" stays on after one came in (1 to 1440); a sensor that is gone shows as unavailable only after it |
 | New value at most every | 60 s | for each reading of an [air quality sensor](#air-quality-sensors) (0 to 3600; 0: every change) |
 | Add the controls | off | of the air quality sensors; needs the [admin features](#admin-features-opt-in) |
 | Keep history | 365 days | of the page (1 to 3650) |
@@ -613,6 +620,7 @@ On the page, area **Settings**; each setting is a row with its explanation behin
 - The page shows the uplink port's address. Behind another router this is a private address.
 - The page's history starts with the installation and is kept per console in Home Assistant's storage, not in the recorder; a backup of Home Assistant contains it.
 - The only writes are the switch "Enforce backup uplink", the two speed test buttons, the test of the SuperLink gateway and, if switched on, the controls of the air quality sensors, and only with the admin opt-in. A speed test runs over the active uplink; the console offers no way to pick one, which is why the backup is measured by switching the preferred uplink off.
+- The state of the alarm on the page comes from the last 90 days of UniFi Protect's event log. It names the user of UniFi Protect that made the change. If that is the one Home Assistant's UniFi Protect integration logs in with, and Home Assistant switched the same profile within 30 seconds of it, the page shows the person behind it instead, or the first automation of the chain. Otherwise the user stays, since another application may have done it. So it stays also for changes from before this version or while the integration was not running, and if the API key of the UniFi Protect integration belongs to another user than its login. A triggered alarm does not show there, only that the alarm is armed.
 - UniFi Protect keeps no time of a gateway's test, so "Last test" and "Test result" know only the tests started from Home Assistant. The reasons of a failure are Protect's own words; none has been seen yet.
 - An air quality sensor's threshold can be changed but not removed from Home Assistant; that is done in UniFi Protect.
 - Remote clients are those the console lists as connected; of VPN servers only Teleport was tested.
@@ -681,7 +689,7 @@ Of a SuperLink glass-break sensor in UniFi Protect:
 
 | Entity | What it shows |
 |---|---|
-| Binary sensor "Glass break" | On for five minutes after a glass break came in; attribute `last_break`, which stays after it was acknowledged in Protect |
+| Binary sensor "Glass break" | On for five minutes (setting *Show a glass break for*) after a glass break came in; attribute `last_break`, which stays after it was acknowledged in Protect |
 
 Of an UP-AirQuality sensor in UniFi Protect, as far as it reports them:
 

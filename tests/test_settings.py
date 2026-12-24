@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta
 from typing import Any
 
 from pytest_homeassistant.common import MockConfigEntry
@@ -9,10 +10,11 @@ from pytest_homeassistant.typing import WebSocketGenerator
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from custom_components.network_plus.const import CONF_AIR_CONTROLS, SETTINGS
 
-from .conftest import FakeConsole
+from .conftest import FakeConsole, glass_break_sensor
 
 
 async def _send(
@@ -201,9 +203,6 @@ async def test_save_applies_without_reload(
     hass_ws_client: WebSocketGenerator,
 ) -> None:
     """Settings without a sensor of their own apply at once, the console stays loaded."""
-    from datetime import timedelta
-
-    from homeassistant.util import dt as dt_util
 
     from custom_components.network_plus.stability import Phase
 
@@ -227,3 +226,33 @@ async def test_save_applies_without_reload(
     # The detection switched off ends the unstable uplink at once
     assert runtime.stability.unstable == {}
     assert events == ["uplink_stable"]
+
+
+async def test_time_a_glass_break_shows_applies_at_once(
+    hass: HomeAssistant,
+    console: FakeConsole,
+    config_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """A shorter time ends a glass break that shows, without a reload."""
+    console.add_protect()
+    console.protect_sensors = [
+        glass_break_sensor(last_break=dt_util.utcnow() - timedelta(minutes=3))
+    ]
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    runtime = config_entry.runtime_data
+    assert hass.states.is_state("binary_sensor.window_glass_break", "on")
+    response = await _send(
+        hass,
+        hass_ws_client,
+        {
+            "type": "network_plus/save_settings",
+            "entry_id": config_entry.entry_id,
+            "settings": {"glass_break_minutes": 1},
+        },
+    )
+    assert response["success"], response
+    assert config_entry.runtime_data is runtime
+    assert hass.states.is_state("binary_sensor.window_glass_break", "off")

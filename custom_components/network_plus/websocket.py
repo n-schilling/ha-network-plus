@@ -7,7 +7,7 @@ command of its own, so the line stays when the overview fails.
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import math
 from typing import Any
 
@@ -31,7 +31,9 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .air import AirSensor
+from .arming import ArmChange, active_profiles, without_exit_delays
 from .const import (
+    ARM_CHANGES_SHOWN,
     CONF_HISTORY_DAYS,
     CONF_LTE_REMAINING_ENTITY,
     CONF_LTE_TOTAL_ENTITY,
@@ -176,10 +178,33 @@ def state_dict(entry: NetworkConfigEntry, state: NetworkState) -> dict[str, Any]
 def _protect(
     hass: HomeAssistant, coordinator: ProtectCoordinator, protect: ProtectState
 ) -> dict[str, Any]:
-    """Return the alarm's gateways and every sensor."""
+    """Return the alarm's state, its gateways and every sensor."""
+    changes = coordinator.arm_changes
     return {
+        # None while Protect's event log cannot be read
+        "alarm": None
+        if changes is None
+        else {
+            "active": [_arm_change(coordinator, change) for change in active_profiles(changes)],
+            "changes": [
+                _arm_change(coordinator, change)
+                for change in without_exit_delays(changes)[:ARM_CHANGES_SHOWN]
+            ],
+        },
         "gateways": [_alarm_gateway(hass, coordinator, g) for g in protect.gateways.values()],
         "sensors": [_sensor(coordinator, protect, sensor) for sensor in protect.listed.values()],
+    }
+
+
+def _arm_change(coordinator: ProtectCoordinator, change: ArmChange) -> dict[str, Any]:
+    origin = coordinator.arm_origins.get(change.ident)
+    return {
+        "at": iso_text(change.at),
+        "state": change.state,
+        "profile": change.profile,
+        "user": change.user,
+        # Who in Home Assistant made the change; None: it did not, or it is not known
+        "origin": origin.as_dict() if origin else None,
     }
 
 
@@ -241,17 +266,21 @@ def _sensor(
         "leak_at": iso_text(sensor.leak_at),
         "tampered_at": iso_text(sensor.tampered_at),
         "alarm_at": iso_text(sensor.alarm_at),
-        "glass_break": _glass_break(glass_break, coordinator.glass_breaks.get(sensor.mac, []))
+        "glass_break": _glass_break(
+            glass_break, coordinator.glass_breaks.get(sensor.mac, []), coordinator.glass_break_hold
+        )
         if glass_break
         else None,
         "air": _air(air) if air else None,
     }
 
 
-def _glass_break(sensor: GlassBreakSensor, breaks: list[datetime]) -> dict[str, Any]:
+def _glass_break(
+    sensor: GlassBreakSensor, breaks: list[datetime], hold: timedelta
+) -> dict[str, Any]:
     return {
         # None while the detection is off in Protect
-        "detected": sensor.detected(dt_util.utcnow()),
+        "detected": sensor.detected(dt_util.utcnow(), hold),
         # The last ones, newest first
         "breaks": [iso_text(at) for at in reversed(breaks)],
     }
@@ -509,6 +538,8 @@ def websocket_save_settings(
             runtime.stability.apply_settings()
             # The billing day and the age of the other entity's value change the LTE usage
             runtime.coordinator.rebuild()
+            # The time a glass break shows
+            runtime.protect.async_update_listeners()
     connection.send_result(msg["id"], settings_dict(entry))
 
 

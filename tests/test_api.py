@@ -707,6 +707,19 @@ async def test_get_sensor_alarms() -> None:
     assert await _client(session).get_sensor_alarms(start, end) == [{"id": "e"}]
 
 
+async def test_get_arm_events() -> None:
+    """The event log is asked for every change of the alarm in a period."""
+    session = FakeSession()
+    session.login = [FakeResponse(200)]
+    path = (
+        "/proxy/protect/api/events?types=arming&types=armed&types=disarmed&orderDirection=DESC"
+        "&withoutDescriptions=false&limit=500&start=1000&end=2000"
+    )
+    session.gets[path] = [FakeResponse(200, [{"id": "e"}])]
+    start, end = (datetime.fromtimestamp(at, UTC) for at in (1, 2))
+    assert await _client(session).get_arm_events(start, end) == [{"id": "e"}]
+
+
 async def test_linkstation() -> None:
     """The test of a gateway goes out without a body and hands Protect's answer back."""
     session = FakeSession()

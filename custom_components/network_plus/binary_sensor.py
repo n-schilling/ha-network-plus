@@ -259,7 +259,7 @@ class GlassBreakDetectedSensor(ProtectEntity[GlassBreakSensor], BinarySensorEnti
     """On for a few minutes after a glass-break sensor of the alarm heard glass break.
 
     Protect keeps the time of the last glass break and no state that ends, so
-    the sensor is on for ``GLASS_BREAK_HOLD`` from when Home Assistant learned
+    the sensor is on for the time set on the page from when Home Assistant learned
     of it, with the poll a minute later at most: it shows what happened, the
     alarm itself is Protect's.
     """
@@ -282,7 +282,9 @@ class GlassBreakDetectedSensor(ProtectEntity[GlassBreakSensor], BinarySensorEnti
     def is_on(self) -> bool | None:
         """Return whether glass broke a moment ago; None while the detection is off in Protect."""
         sensor = self.device
-        return sensor.detected(dt_util.utcnow()) if sensor else None
+        return (
+            sensor.detected(dt_util.utcnow(), self.coordinator.glass_break_hold) if sensor else None
+        )
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

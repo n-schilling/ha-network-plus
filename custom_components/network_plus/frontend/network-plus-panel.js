@@ -6,8 +6,8 @@
 // The page is built as STANDARD.md §7 describes it (reference: BLE Floorplan):
 // Home Assistant's frame for pages with tabs (hass-tabs-subpage), with the
 // page's five areas (Uplinks, Tests, Remote, Protect, Settings) as tabs in the
-// header, at the bottom on a narrow screen; the pages of an area with more than
-// one as Home Assistant's tabs (ha-tab-group) below it. At the
+// header, at the bottom on a narrow screen; the pages of an area
+// as Home Assistant's tabs (ha-tab-group) below it. At the
 // end of the header: the stamp, refresh and the button to Home Assistant's page
 // of the integration. Explanations sit behind an (i) (ha-icon-button with
 // ha-tooltip), errors read one line by their kind, numbers follow the number
@@ -58,8 +58,8 @@ if (!customElements.get("network-plus-panel")) {
     ["uplinks", "wan", "tabUplinks", [["status", "subStatus"], ["history", "subHistory"], ["addresses", "subAddresses"]]],
     ["tests", "speedometer", "tabTests", [["speedtests", "subSpeedtests"], ["drills", "subDrills"], ["backuptest", "subBackupTest"]]],
     ["remote", "remote", "tabRemote", [["now", "subNow"], ["sessions", "subSessions"], ["devices", "subDevices"]]],
-    ["protect", "shield", "tabProtect", [["overview", ""]]],
-    ["settings", "cog", "tabSettings", [["lines", "subLines"], ["backup", "subBackup"], ["air", "subAir"], ["keep", "subKeep"]]],
+    ["protect", "shield", "tabProtect", [["overview", "subOverview"], ["superlink", "subSuperlink"], ["sensors", "sensors"]]],
+    ["settings", "cog", "tabSettings", [["lines", "subLines"], ["backup", "subBackup"], ["protect", "tabProtect"], ["keep", "subKeep"]]],
   ];
   // The page with the version line at its bottom: the first of Settings
   const VERSION_PAGE = "lines";
@@ -78,7 +78,7 @@ if (!customElements.get("network-plus-panel")) {
       ["cardExternal", "cardExternalHelp", [["lte_usage_entity", "", "entity"], ["lte_remaining_entity", "", "entity"], ["lte_total_entity", "", "entity"], ["lte_external_max_hours", "h"]]],
       ["cardForecast", "cardForecastHelp", [["lte_forecast_entity", "", "entity"], ["lte_min_remaining_mb", "MB"]]],
     ],
-    air: [["cardAir", "", [["air_interval_seconds", "s"]]], ["cardAirControls", "cardAirControlsHelp", [["air_controls", "", "switch"]]]],
+    protect: [["glassBreaks", "", [["glass_break_minutes", "min"]]], ["cardAirQuality", "", [["air_interval_seconds", "s"]]], ["cardAirControls", "cardAirControlsHelp", [["air_controls", "", "switch"]]]],
     keep: [["cardKeep", "", [["history_days", "d"]]]],
   };
   // What each entity picker offers: data sizes, or a binary sensor for the forecast
@@ -206,13 +206,19 @@ if (!customElements.get("network-plus-panel")) {
       drillOpen: "Tap a drill for its steps.", drillKindTest: "speed test over the backup",
       drillKindSwitch: "switched by hand", drillNoSteps: "From before the steps were kept: only the durations are known.",
       drillMissing: "This drill is not in the kept history.",
-      tabProtect: "Protect", protectUnknown: "UniFi Protect is not readable.",
+      tabProtect: "Protect", subOverview: "Overview", subSuperlink: "SuperLink", protectDevices: "Devices",
+      protectDevicesHelp: "Whether UniFi Protect reaches its gateways and sensors. A sensor has a row of its own only while it needs a look: out of reach, a low battery, open, or an alarm of its own.",
+      sensorsOnline: "{n} of {all} online", protectUnknown: "UniFi Protect is not readable.",
       protectUnknownWhy: "The console runs no UniFi Protect, it does not answer at the moment, or the user of the integration has no read access to it. It is asked again every five minutes.",
+      alarm: "Alarm", alarmHelp: "The alarm of UniFi Protect, from its event log. By: the user of UniFi Protect that made the change; if Home Assistant did it, the person or the automation there, as far as that is known. An alarm that was triggered does not show here.",
+      alarmUnknown: "The event log of UniFi Protect is not readable, so the state of the alarm is unknown.", alarmNever: "Not armed or disarmed in the last 90 days.",
+      arm_arming: "Arming", arm_armed: "Armed", arm_disarmed: "Disarmed", profile: "Profile", lastProfile: "Last profile",
+      alarmSince: "Since", armedBy: "Armed by", disarmedBy: "Disarmed by", by: "By", byAutomation: "Automation “{name}”", armChanges: "Last changes",
       noAlarmGateway: "UniFi Protect knows no SuperLink gateway.",
       alarmGatewayHelp: "The gateway of the alarm's sensors as UniFi Protect reports it. LTE signal: RSRP, closer to zero is better. The alarm itself is armed and set up in UniFi Protect.",
       battery: "Battery", charging: "charging", powerSource: "Power source", power_poe: "PoE", power_battery: "Battery",
       lteSignal: "LTE signal", notReached: "UniFi Protect does not reach this gateway, so its values are unknown.",
-      sensors: "Sensors", sensorsHelp: "Every sensor UniFi Protect lists, also those whose entities come from Home Assistant's own integration. A glass break shows as state for five minutes; its time stays here, also after it was acknowledged in UniFi Protect.",
+      sensors: "Sensors", sensorsHelp: "Every sensor UniFi Protect lists, also those whose entities come from Home Assistant's own integration. How long a glass break shows as state is a setting; its time stays here, also after it was acknowledged in UniFi Protect.",
       noSensors: "UniFi Protect lists no sensor.", connection: "Connection",
       glassBreak: "Glass break", noGlassBreak: "No glass break", noBreakYet: "none yet", detectionOff: "Detection off",
       gwTest: "Run test", gwTesting: "The test is running …", gwLastTest: "Last test", gwPassed: "Passed", gwFailed: "Failed",
@@ -225,8 +231,9 @@ if (!customElements.get("network-plus-panel")) {
       lastEvents: "Last events", glassBreaks: "Glass breaks", glassBreaksHelp: "The last 20 glass breaks that came in here. UniFi Protect itself has only the last one, until it is acknowledged there.", closed: "Closed", opened: "Open", sinceOpened: "Last opened or closed", motion: "Motion", lastMotion: "Last motion",
       leak: "Water", dry: "Dry", lastLeak: "Water since", tampered: "Tampered", tamperedSince: "Tampered since", lastAlarm: "Last alarm",
       vaping: "Vaping detected", batteryLow: "low", mount: "Mounted on", mount_door: "Door", mount_window: "Window", mount_garage: "Garage door", mount_leak: "Floor (water)", openSensor: "Tap a sensor for its details.",
-      subAir: "Air quality",
-      cardAir: "Readings",
+      field_glass_break_minutes: "Show a glass break for",
+      help_glass_break_minutes: "How long “Glass break” stays on after one came in, also when it is acknowledged in UniFi Protect meanwhile. Protect keeps only the time and no state that ends. Default 5 minutes.",
+      cardAir: "Readings", cardAirQuality: "Air quality",
       field_air_interval_seconds: "New value at most every",
       help_air_interval_seconds: "Seconds between two values of a reading in Home Assistant; the newest value follows once they have passed. Some readings change every few seconds and would fill the history. Vape detection, the safe zones and the ratings always show at once. 0: every change. Default 60.",
       cardAirControls: "Controls",
@@ -370,13 +377,19 @@ if (!customElements.get("network-plus-panel")) {
       drillOpen: "Eine Übung antippen für ihre Schritte.", drillKindTest: "Speedtest über das Backup",
       drillKindSwitch: "per Schalter", drillNoSteps: "Aus der Zeit, bevor die Schritte gespeichert wurden: nur die Dauern sind bekannt.",
       drillMissing: "Diese Übung ist nicht im aufbewahrten Verlauf.",
-      tabProtect: "Protect", protectUnknown: "UniFi Protect ist nicht lesbar.",
+      tabProtect: "Protect", subOverview: "Übersicht", subSuperlink: "SuperLink", protectDevices: "Geräte",
+      protectDevicesHelp: "Ob UniFi Protect seine Gateways und Sensoren erreicht. Ein Sensor hat nur dann eine eigene Zeile, wenn man nach ihm sehen sollte: nicht erreichbar, Batterie schwach, offen oder selbst mit einem Alarm.",
+      sensorsOnline: "{n} von {all} online", protectUnknown: "UniFi Protect ist nicht lesbar.",
       protectUnknownWhy: "Auf der Konsole läuft kein UniFi Protect, es antwortet gerade nicht, oder der Benutzer der Integration darf es nicht lesen. Es wird alle fünf Minuten erneut gefragt.",
+      alarm: "Alarmanlage", alarmHelp: "Die Alarmanlage von UniFi Protect, aus dessen Ereignisprotokoll. Von: der Benutzer in UniFi Protect, der geschaltet hat; hat Home Assistant geschaltet, die Person oder die Automation dort, soweit das bekannt ist. Ein ausgelöster Alarm steht hier nicht.",
+      alarmUnknown: "Das Ereignisprotokoll von UniFi Protect ist nicht lesbar, der Zustand der Alarmanlage ist deshalb unbekannt.", alarmNever: "In den letzten 90 Tagen weder scharf noch unscharf geschaltet.",
+      arm_arming: "Wird scharf", arm_armed: "Scharf", arm_disarmed: "Unscharf", profile: "Profil", lastProfile: "Letztes Profil",
+      alarmSince: "Seit", armedBy: "Scharf geschaltet von", disarmedBy: "Unscharf geschaltet von", by: "Von", byAutomation: "Automation „{name}“", armChanges: "Letzte Änderungen",
       noAlarmGateway: "UniFi Protect kennt kein SuperLink-Gateway.",
       alarmGatewayHelp: "Das Gateway der Alarmsensoren, wie UniFi Protect es meldet. LTE-Empfang: RSRP, näher an null ist besser. Scharfgeschaltet und eingerichtet wird der Alarm in UniFi Protect.",
       battery: "Akku", charging: "lädt", powerSource: "Stromquelle", power_poe: "PoE", power_battery: "Akku",
       lteSignal: "LTE-Empfang", notReached: "UniFi Protect erreicht dieses Gateway nicht, seine Werte sind deshalb unbekannt.",
-      sensors: "Sensoren", sensorsHelp: "Alle Sensoren, die UniFi Protect führt, auch die, deren Entitäten aus der eigenen Integration von Home Assistant kommen. Ein Glasbruch steht fünf Minuten im Zustand; seine Zeit bleibt hier, auch wenn er in UniFi Protect bestätigt wurde.",
+      sensors: "Sensoren", sensorsHelp: "Alle Sensoren, die UniFi Protect führt, auch die, deren Entitäten aus der eigenen Integration von Home Assistant kommen. Wie lange ein Glasbruch als Zustand steht, ist eine Einstellung; seine Zeit bleibt hier, auch wenn er in UniFi Protect bestätigt wurde.",
       noSensors: "UniFi Protect führt keinen Sensor.", connection: "Verbindung",
       glassBreak: "Glasbruch", noGlassBreak: "Kein Glasbruch", noBreakYet: "noch keiner", detectionOff: "Erkennung aus",
       gwTest: "Test starten", gwTesting: "Der Test läuft …", gwLastTest: "Letzter Test", gwPassed: "Bestanden", gwFailed: "Fehlgeschlagen",
@@ -389,8 +402,9 @@ if (!customElements.get("network-plus-panel")) {
       lastEvents: "Letzte Ereignisse", glassBreaks: "Glasbrüche", glassBreaksHelp: "Die letzten 20 Glasbrüche, die hier angekommen sind. UniFi Protect selbst hat nur den letzten, bis er dort bestätigt wird.", closed: "Geschlossen", opened: "Offen", sinceOpened: "Zuletzt geöffnet oder geschlossen", motion: "Bewegung", lastMotion: "Letzte Bewegung",
       leak: "Wasser", dry: "Trocken", lastLeak: "Wasser seit", tampered: "Manipulation", tamperedSince: "Manipulation seit", lastAlarm: "Letzter Alarm",
       vaping: "Vapen erkannt", batteryLow: "schwach", mount: "Montiert an", mount_door: "Tür", mount_window: "Fenster", mount_garage: "Garagentor", mount_leak: "Boden (Wasser)", openSensor: "Einen Sensor antippen für seine Details.",
-      subAir: "Luftqualität",
-      cardAir: "Messwerte",
+      field_glass_break_minutes: "Glasbruch anzeigen für",
+      help_glass_break_minutes: "Wie lange „Glasbruch“ nach einem Glasbruch an bleibt, auch wenn er inzwischen in UniFi Protect bestätigt wurde. Protect merkt sich nur die Zeit und keinen Zustand, der endet. Standard 5 Minuten.",
+      cardAir: "Messwerte", cardAirQuality: "Luftqualität",
       field_air_interval_seconds: "Neuer Wert höchstens alle",
       help_air_interval_seconds: "Sekunden zwischen zwei Werten eines Messwerts in Home Assistant; der neueste folgt, sobald sie vorbei sind. Manche Messwerte ändern sich alle paar Sekunden und würden den Verlauf füllen. Vape-Erkennung, Zielbereiche und Bewertungen erscheinen immer sofort. 0: jede Änderung. Standard 60.",
       cardAirControls: "Bedienelemente",
@@ -543,8 +557,8 @@ if (!customElements.get("network-plus-panel")) {
       this._href = href;
       this._route = { prefix: PANEL_PATH, path: `/${area[0]}/${parts[1]}` };
       this._tab = parts[1];
-      // A drill's steps: /tests/drills/<start of the drill>; a sensor: /protect/overview/<ID>
-      this._detail = (parts[1] === "drills" || parts[1] === "overview") && parts[2] ? decodeURIComponent(parts[2]) : null;
+      // A drill's steps: /tests/drills/<start of the drill>; a sensor: /protect/sensors/<ID>
+      this._detail = (parts[1] === "drills" || parts[1] === "sensors") && parts[2] ? decodeURIComponent(parts[2]) : null;
       if (wanted && wanted !== this._chosen) {
         this._chosen = wanted;
         this._data = null;
@@ -615,7 +629,7 @@ if (!customElements.get("network-plus-panel")) {
 
     // One sensor of UniFi Protect, by its ID; none: back to the list
     _openSensor(id) {
-      navigate(this._path("protect", id ? `overview/${encodeURIComponent(id)}` : "overview"));
+      navigate(this._path("protect", id ? `sensors/${encodeURIComponent(id)}` : "sensors"));
     }
 
     // Fetches the page's data over the WebSocket; refresh calls it again. An answer
@@ -853,10 +867,12 @@ if (!customElements.get("network-plus-panel")) {
         case "now": return this._remoteNow(c);
         case "sessions": return this._sessions(c);
         case "devices": return this._known(c);
-        case "overview": return this._protect(c);
+        case "overview":
+        case "superlink":
+        case "sensors": return this._protect(c);
         case "lines":
         case "backup":
-        case "air":
+        case "protect":
         case "keep": return this._settingsPage(c);
         default: return this._status(c);
       }
@@ -1556,15 +1572,68 @@ if (!customElements.get("network-plus-panel")) {
       return this._card(esc(this._t("subDevices")), body, this._t("knownHelp"));
     }
 
-    // Protect: the SuperLink gateways and a table of every sensor, or one sensor's details
+    // Protect: the alarm and what needs a look, the SuperLink gateways, or the sensors and one's details
     _protect(c) {
       const p = c.protect;
       if (!p) return this._alert("info", this._t("protectUnknown"), this._t("protectUnknownWhy"));
-      if (this._detail) return this._sensorDetail(p.sensors.find((s) => s.id === this._detail));
-      const gateways = p.gateways.length
-        ? p.gateways.map((g) => this._alarmGateway(g, c.admin)).join("")
-        : this._card("SuperLink", `<div class="muted">${esc(this._t("noAlarmGateway"))}</div>`);
-      return gateways + this._sensorList(p.sensors);
+      if (this._tab === "overview") return this._alarm(p) + this._protectDevices(p);
+      if (this._tab === "superlink") {
+        return p.gateways.length
+          ? p.gateways.map((g) => this._alarmGateway(g, c.admin)).join("")
+          : this._card("SuperLink", `<div class="muted">${esc(this._t("noAlarmGateway"))}</div>`);
+      }
+      return this._detail ? this._sensorDetail(p.sensors.find((s) => s.id === this._detail)) : this._sensorList(p.sensors);
+    }
+
+    // Whether all are online, and a row per sensor that needs a look; the values are on the other pages
+    _protectDevices(p) {
+      const looks = p.sensors.map((s) => {
+        const look = this._sensorLook(s);
+        const badges = [
+          !s.online && this._online(s.online),
+          ["warn", "err"].includes(look?.[1]) && look[0] !== "motion" && this._sensorState(s),
+          s.online && s.battery_low && this._badge(this._t("batteryLow"), "warn", "alert"),
+        ].filter(Boolean);
+        return badges.length && [s.name, badges.join(" ")];
+      });
+      const online = p.sensors.filter((s) => s.online).length;
+      return this._card(esc(this._t("protectDevices")), this._kv([
+        ...p.gateways.map((g) => [g.name, [
+          this._online(g.online),
+          g.test && !g.test.passed && this._badge(`${this._t("gwLastTest")}: ${this._t("gwFailed")}`, "err", "alert"),
+        ].filter(Boolean).join(" ")]),
+        [this._t("sensors"), esc(p.sensors.length
+          ? this._t("sensorsOnline", { n: this._num(online), all: this._num(p.sensors.length) }) : this._t("noSensors"))],
+        ...looks,
+      ]), this._t("protectDevicesHelp"));
+    }
+
+    _armState(state) {
+      const [kind, icon] = { armed: ["ok", "shield"], arming: ["warn", "shield"] }[state] || ["unknown", "shield"];
+      return this._badge(this._t(`arm_${state}`), kind, icon);
+    }
+
+    // Who in Home Assistant did it, else the user Protect names
+    _armBy(a) {
+      if (a.origin) return a.origin.kind === "automation" ? this._t("byAutomation", { name: a.origin.name }) : a.origin.name;
+      return a.user || "–";
+    }
+
+    // Whether the alarm is armed, with which profile and by whom, and the last changes
+    _alarm(p) {
+      const card = (body) => this._card(esc(this._t("alarm")), body, this._t("alarmHelp"), "alarm");
+      if (!p.alarm) return card(this._alert("info", this._t("alarmUnknown")));
+      const { active, changes } = p.alarm;
+      // A console with sensors but no use of the alarm gets no card
+      if (!changes.length) return p.gateways.length ? card(`<div class="muted">${esc(this._t("alarmNever"))}</div>`) : "";
+      const state = (active.length ? active : changes.slice(0, 1)).map((a) => this._kv([
+        [this._t("state"), this._armState(a.state)],
+        [this._t(active.length ? "profile" : "lastProfile"), esc(a.profile || "–")],
+        [this._t("alarmSince"), esc(this._when(a.at))],
+        [this._t(active.length ? "armedBy" : "disarmedBy"), esc(this._armBy(a))],
+      ])).join("");
+      return card(`${state}<h2 class="day">${esc(this._t("armChanges"))}</h2><div class="scroll"><table class="data"><tr>${["time", "state", "profile", "by"].map((key) => `<th>${esc(this._t(key))}</th>`).join("")}</tr>` +
+        changes.map((a) => `<tr><td>${esc(this._when(a.at))}</td><td>${esc(this._t(`arm_${a.state}`))}</td><td>${esc(a.profile || "–")}</td><td>${esc(this._armBy(a))}</td></tr>`).join("") + "</table></div>");
     }
 
     // What Protect last heard of a gateway it does not reach is no value of now: –
@@ -1678,26 +1747,30 @@ if (!customElements.get("network-plus-panel")) {
       }
     }
 
-    // A sensor's state as a badge; one Protect does not reach has none
-    _sensorState(s) {
+    // A sensor's state: its text, kind and icon; one Protect does not reach has none
+    _sensorLook(s) {
       // Also of a sensor that is gone right after it: torn down, or its link lost
-      if (s.glass_break?.detected) return this._badge(this._t("glassBreak"), "err", "alert");
-      if (!s.online) return "–";
-      if (s.tampered_at) return this._badge(this._t("tampered"), "err", "alert");
-      if (s.leak_at) return this._badge(this._t("leak"), "err", "alert");
-      const ok = (key) => this._badge(this._t(key), "ok", "ok");
+      if (s.glass_break?.detected) return ["glassBreak", "err", "alert"];
+      if (!s.online) return null;
+      if (s.tampered_at) return ["tampered", "err", "alert"];
+      if (s.leak_at) return ["leak", "err", "alert"];
       switch (s.kind) {
         case "glass_break":
-          return s.glass_break.detected == null ? this._badge(this._t("detectionOff"), "unknown", "unknown") : ok("noGlassBreak");
+          return s.glass_break.detected == null ? ["detectionOff", "unknown", "unknown"] : ["noGlassBreak", "ok", "ok"];
         case "air":
-          if (s.air.vape_detected) return this._badge(this._t("vaping"), "err", "alert");
-          return s.air.readings.some((r) => r.outside) ? this._badge(this._t("outsideZone"), "warn", "alert") : ok("rating_safe");
+          if (s.air.vape_detected) return ["vaping", "err", "alert"];
+          return s.air.readings.some((r) => r.outside) ? ["outsideZone", "warn", "alert"] : ["rating_safe", "ok", "ok"];
         case "contact":
-          if (s.opened == null) return "–";
-          return s.opened ? this._badge(this._t("opened"), "warn", "alert") : ok("closed");
-        case "leak": return ok("dry");
-        default: return s.motion ? this._badge(this._t("motion"), "warn", "alert") : "–";
+          if (s.opened == null) return null;
+          return s.opened ? ["opened", "warn", "alert"] : ["closed", "ok", "ok"];
+        case "leak": return ["dry", "ok", "ok"];
+        default: return s.motion ? ["motion", "warn", "alert"] : null;
       }
+    }
+
+    _sensorState(s) {
+      const look = this._sensorLook(s);
+      return look ? this._badge(this._t(look[0]), look[1], look[2]) : "–";
     }
 
     // When what the sensor is there for last happened; of glass breaks the last three
@@ -1829,6 +1902,7 @@ if (!customElements.get("network-plus-panel")) {
     .bad { color: var(--error-color, #db4437); }
     .day { margin: 0; padding: 12px 16px 4px; font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
       color: var(--secondary-text-color); }
+    .alarm .day { padding-inline: 0; margin-inline: 0; }
     .item { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 16px; }
     .item + .item { border-top: 1px solid var(--divider-color); }
     .kind { flex: none; --mdc-icon-size: 18px; width: 18px; height: 18px; }

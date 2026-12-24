@@ -784,8 +784,8 @@ AREAS = {
     "uplinks": ("status", "history", "addresses"),
     "tests": ("speedtests", "drills", "backuptest"),
     "remote": ("now", "sessions", "devices"),
-    "protect": ("overview",),
-    "settings": ("lines", "backup", "air", "keep"),
+    "protect": ("overview", "superlink", "sensors"),
+    "settings": ("lines", "backup", "protect", "keep"),
 }
 PAGES = [f"{area}/{page}" for area, pages in AREAS.items() for page in pages]
 # The setup overview: the only page with the version line (STANDARD.md §4)
@@ -1368,11 +1368,12 @@ async def check_page(
 
     async def air_settings() -> None:
         """The interval, and the switch that adds the controls with the admin features."""
-        await _goto(page, instance, "settings/air")
+        await _goto(page, instance, "settings/protect")
         rows = page.locator(f"{PANEL} ha-settings-row")
         await rows.first.wait_for()
-        await _helps(page, "settings/air")
-        await rows.nth(1).locator("ha-switch, ha-control-switch").first.click()
+        await _helps(page, "settings/protect")
+        expect("Show a glass break for" in await rows.nth(0).inner_text(), "the glass break's time")
+        await rows.nth(2).locator("ha-switch, ha-control-switch").first.click()
         save = page.locator(f"{PANEL} #save")
         await save.click()
         await page.locator(f"{PANEL} ha-alert[alert-type=success]").wait_for()
@@ -1387,26 +1388,29 @@ async def check_page(
 
     await checks.run("Settings: the air quality sensors' controls can be added", air_settings)
 
+    console = instance.consoles[0]
+    cards = page.locator(f"{PANEL} #sheet ha-card:not(.alarm)")
+    alarm = page.locator(f"{PANEL} #sheet ha-card.alarm")
+
+    async def badges(card: int) -> list[str]:
+        texts = await cards.nth(card).locator("ha-badge").all_inner_texts()
+        return [text.strip() for text in texts]
+
+    async def shown(wanted: str) -> None:
+        await poll()
+        await page.locator(f"{PANEL} #refresh").click()
+        await page.locator(f"{PANEL} #sheet").get_by_text(wanted).first.wait_for()
+
     async def protect() -> None:
-        console = instance.consoles[0]
-        cards = page.locator(f"{PANEL} #sheet ha-card")
-
-        async def badges(card: int) -> list[str]:
-            texts = await cards.nth(card).locator("ha-badge").all_inner_texts()
-            return [text.strip() for text in texts]
-
-        async def shown(wanted: str) -> None:
-            await poll()
-            await page.locator(f"{PANEL} #refresh").click()
-            await page.locator(f"{PANEL} #sheet").get_by_text(wanted).first.wait_for()
-
-        await _goto(page, instance, "protect/overview")
-        expect(await cards.count() == 2, "cards of the gateway and of the sensors")
+        await _goto(page, instance, "protect/superlink")
+        expect(await cards.count() == 1, "the gateway's card")
         gateway = await cards.nth(0).inner_text()
         for part in ("Alarm gateway", "SuperLink Gateway · 1.0.0", "80 % · charging", "PoE"):
             expect(part in gateway, f"{part!r} missing on the gateway's card: {gateway}")
         expect("-95 dBm · 60 %" in gateway, f"LTE signal: {gateway}")
         expect(await badges(0) == ["Online"], "the gateway's state")
+        await _goto(page, instance, "protect/sensors")
+        expect(await cards.count() == 1, "the card of the sensors")
         quiet = [
             *("Online", "No glass break"),
             *("Online", "No glass break"),
@@ -1416,14 +1420,49 @@ async def check_page(
             *("Online", "Outside safe zone"),
             "Offline",
         ]
-        expect(await badges(1) == quiet, f"the sensors' states {await badges(1)}")
-        expect("96 %" in await cards.nth(1).inner_text(), "the door sensor's battery")
+        expect(await badges(0) == quiet, f"the sensors' states {await badges(0)}")
+        expect("96 %" in await cards.nth(0).inner_text(), "the door sensor's battery")
+        if shots is not None:
+            await page.screenshot(path=str(shots / "protect-sensors.png"))
+        # The overview: the alarm, and only the devices that need a look
+        await _goto(page, instance, "protect/overview")
+        devices = await cards.nth(0).inner_text()
+        expect(await cards.count() == 1 and "5 of 7 online" in devices, f"the devices: {devices}")
+        expect(
+            await badges(0) == ["Online", "Offline", "Outside safe zone", "Offline"],
+            f"what needs a look: {await badges(0)}",
+        )
+        # The alarm: its state, the profile and who changed it; the exit delay is no row
+        state = await alarm.locator("table.kv").inner_text()
+        for part in ("Disarmed", "Away", "Disarmed by", "Admin"):
+            expect(part in state, f"{part!r} missing on the alarm's card: {state}")
+        expect(await alarm.locator("table.data tr").count() == 5, "the last changes")
         if shots is not None:
             await page.screenshot(path=str(shots / "protect.png"))
+        try:
+            console.alarm_armed = True
+            await poll()
+            await page.locator(f"{PANEL} #refresh").click()
+            await alarm.locator("ha-badge", has_text=re.compile(r"^\s*Armed")).wait_for()
+            state = await alarm.locator("table.kv").inner_text()
+            expect("3rd Party" in state and "Disarmed" not in state, f"armed: {state}")
+            # Known in Home Assistant: the person or the automation, not Protect's user
+            for kind, wanted in (("user", "Resident"), ("automation", "Automation “Resident”")):
+                named = await page.locator(PANEL).evaluate(
+                    "(el, kind) => el._armBy({ user: 'x', origin: { kind, name: 'Resident' } })",
+                    kind,
+                )
+                expect(named == wanted, f"who armed it: {named}")
+            console.event_log_fails = True
+            await shown("The event log of UniFi Protect is not readable")
+            expect(await alarm.locator("ha-badge").count() == 0, "an old state of the alarm")
+        finally:
+            console.alarm_armed = console.event_log_fails = False
         # A row opens the sensor's own page: values, ratings and the safe zone
+        await _goto(page, instance, "protect/sensors")
         await page.evaluate("window.__noReload = true")
-        await cards.nth(1).get_by_text("Study").click()
-        await page.wait_for_url("**/protect/overview/air-0*")
+        await cards.nth(0).get_by_text("Study").click()
+        await page.wait_for_url("**/protect/sensors/air-0*")
         await cards.nth(1).wait_for()
         study = await _text(page)
         for part in ("Study", "1,240 ppm", "≤ 1,000", "4.6 μg/m³", "Outside safe zone", "Poor"):
@@ -1431,24 +1470,28 @@ async def check_page(
         if shots is not None:
             await page.screenshot(path=str(shots / "protect-air.png"))
         await page.locator(f"{PANEL} [data-act=sensors]").click()
-        await page.wait_for_url(re.compile(r"/protect/overview(\?.*)?$"))
+        await page.wait_for_url(re.compile(r"/protect/sensors(\?.*)?$"))
         expect(await page.evaluate("window.__noReload === true"), "the sensor's page reloaded")
         # With Enter, and by the address; no value of a sensor out of reach
-        await cards.nth(1).locator("tr[data-sensor=entry-1]").press("Enter")
-        await page.wait_for_url("**/protect/overview/entry-1*")
+        await cards.nth(0).locator("tr[data-sensor=entry-1]").press("Enter")
+        await page.wait_for_url("**/protect/sensors/entry-1*")
         door = await _text(page)
         expect("Closed" in door and "Last opened or closed" in door, f"the door: {door}")
-        await _goto(page, instance, "protect/overview/glass-1")
+        await _goto(page, instance, "protect/sensors/glass-1")
         history = page.locator(f"{PANEL} #sheet .item")
         expect(await history.count() == 3, "the sensor's glass break and those of the event log")
-        await _goto(page, instance, "protect/overview/air-1")
+        await _goto(page, instance, "protect/sensors/air-1")
         hallway = await _text(page)
         expect("Hallway" in hallway and "600" not in hallway, f"old values: {hallway}")
-        await page.goto(f"{instance.base}/network-plus/protect/overview/gone")
+        await page.goto(f"{instance.base}/network-plus/protect/sensors/gone")
         await page.locator(f"{PANEL} #sheet ha-alert").wait_for()
         expect("does not list this sensor" in await _text(page), "no line for a missing sensor")
+
+    await checks.run("Protect: the alarm, the gateway's values, the sensors' states", protect)
+
+    async def superlink() -> None:
         # The gateway's test, passed and failed, and the automation to copy
-        await _goto(page, instance, "protect/overview")
+        await _goto(page, instance, "protect/superlink")
         expect("none from here yet" in await cards.nth(0).inner_text(), "a test before the first")
         try:
             for passes, word in ((True, "Passed"), (False, "Failed")):
@@ -1485,12 +1528,17 @@ async def check_page(
             gateway = await cards.nth(0).inner_text()
             expect("80 %" not in gateway and "dBm" not in gateway, f"old values: {gateway}")
             expect(await badges(0) == ["Offline", "Failed"], "the gateway out of reach")
-            states = await badges(1)
+            await _goto(page, instance, "protect/overview")
+            looks = await badges(0)
+            expect(looks[:3] == ["Offline", "Last test: Failed", "Glass break"], f"looks: {looks}")
+            await _goto(page, instance, "protect/sensors")
+            states = await badges(0)
             expect(states[:2] == ["Online", "Glass break"], "the glass break")
             expect(states[6:8] == ["Offline", "Glass break"], f"broken, then gone: {states}")
         finally:
             console.glass_broke_at = console.garage_broke_at = None
             console.alarm_gateway_online = True
+            await _goto(page, instance, "protect/superlink")
             await shown("80 % · charging")
         # A console without Protect: one line, no empty cards
         await page.goto(f"{instance.base}/network-plus/protect/overview?console={office_id}")
@@ -1498,9 +1546,7 @@ async def check_page(
         expect("UniFi Protect is not readable." in await _text(page), "no line without Protect")
         expect(await cards.count() == 0, "cards without Protect")
 
-    await checks.run(
-        "Protect: the gateway's values, the sensors' states, out of reach, without Protect", protect
-    )
+    await checks.run("SuperLink: the gateway's test, out of reach, without Protect", superlink)
 
     async def in_app_tabs() -> None:
         # The page's tab and Home Assistant's area tab navigate without a reload

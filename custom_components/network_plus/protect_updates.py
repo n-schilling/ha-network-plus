@@ -18,17 +18,21 @@ FORMAT_JSON = 1
 MAX_INFLATED = 1024 * 1024
 
 MODEL_SENSOR = "sensor"
+MODEL_EVENT = "event"
 
 
 def decode_update(data: bytes) -> tuple[dict[str, Any], dict[str, Any]] | None:
-    """Return the action and the changes of an update of a sensor; None for anything else.
+    """Return the action and the changes of a sensor's update or a new event; None for the rest.
 
     Raises ``ValueError`` for a packet that cannot be read. The changes of
-    other devices are not even inflated.
+    anything else are not even inflated.
     """
     payload, kind, offset = _frame(data, 0)
     action = json.loads(payload) if kind == FORMAT_JSON else None
-    if not isinstance(action, dict) or action.get("modelKey") != MODEL_SENSOR:
+    if not isinstance(action, dict):
+        return None
+    model = action.get("modelKey")
+    if model != MODEL_SENSOR and not (model == MODEL_EVENT and action.get("action") == "add"):
         return None
     payload, kind, _ = _frame(data, offset)
     changes = json.loads(payload) if kind == FORMAT_JSON else None

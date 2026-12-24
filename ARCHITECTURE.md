@@ -37,6 +37,7 @@ published API. Every request goes through `NetworkClient._request` in
 | `PATCH /proxy/protect/api/sensors/<id>` | Changed settings of an air quality sensor, with the admin user | On demand, with the controls |
 | `POST /proxy/protect/api/linkstations/<id>/backup-test` | "Run Test" of a SuperLink gateway, with the admin user: `passed`, `battery.reason`, `lte.reason`, `lte.networkState`; Protect keeps no time of it | On pressing |
 | `GET /proxy/protect/api/events?types=sensorAlarm&start&end` | Protect's event log: `start` (ms), `metadata.sensorId.text`, `metadata.alarmType.text` `glassBreak`. The glass breaks before the start | Once per start, with a glass-break sensor |
+| `GET /proxy/protect/api/events?types=arming&types=armed&types=disarmed&start&end` | The same log: `id`, `type`, `start` (ms), `metadata.armProfileId`, `metadata.armProfileName` and `metadata.userName`. Who armed and disarmed the alarm | Every 60 s; the last 90 days at first, then from an hour before the last read |
 | `GET …/stat/sysinfo` | The console's time zone (`timezone`), which the days of its reports are in. Falls back to Home Assistant's | Once, with a billing day |
 | `POST …/stat/report/{daily,monthly}.ap` `{"attrs": ["lte_rxbytes", "lte_txbytes", "time"], "macs": [...], "start", "end"}` | The LTE bytes per day and per month, for a billing day other than the 1st. Rows carry `ap` (MAC) and `time` (ms, midnight in the console's time zone); bytes are floats. Retention by default: daily 90 days, monthly a year (`data_retention_time_in_hours_for_*` in `stat/sysinfo`) | Hourly and on a new day, with a billing day |
 | `GET /api/users/self` | Whether the admin user may change the Network configuration (`permissions["network.management"]` holds `admin`) | Config flow |
@@ -155,7 +156,7 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   there is no gap; an update that comes while a read is on its way is merged
   into its answer again. An update never makes a Protect readable that the poll
   could not read. A new air quality sensor or the end of a known one asks for a
-  read. The websocket connects again after 5 s, doubled up to 60 s, after a
+  read, as does a new event of the alarm being armed or disarmed. The websocket connects again after 5 s, doubled up to 60 s, after a
   rejected login after 5 min.
 - The websocket is reconnected with a delay that doubles per failed attempt
   (5 s to 5 min) and resets as soon as a connection stood, however it ended.
@@ -196,7 +197,7 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   control only the newest. Hence no `PARALLEL_UPDATES` limit for numbers and
   the select, which would keep the newer values from it.
 - **Glass break:** Protect has a time and no state that ends, so the binary
-  sensor is on for `GLASS_BREAK_HOLD` (5 min) from the read that first saw a
+  sensor is on for the setting `glass_break_minutes` (5) from the read that first saw a
   changed time (`notice_breaks`). So neither a gap in reading nor a console
   clock that differs hides or stretches it. The first read of a sensor after a
   start has nothing to compare with; there the time's age decides. While it is
@@ -208,6 +209,21 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
 - **Gateway test:** `ProtectCoordinator.async_test_gateway` serves the button and
   the page. The last result is kept in the config entry, as Protect has none. An
   answer without `passed` is an error, not a failed test.
+- **State of the alarm** (`arming.py`): the last change of each profile in
+  Protect's event log is its state. The console's own list of profiles
+  (`/api/v2/alarms/profiles`) names no user and is open to its owner only. While
+  the log cannot be read the state is unknown, never the last one. A new event
+  that Protect pushes asks for a read. An exit delay that ended armed is not
+  listed as a change of its own.
+- **Who in Home Assistant armed it** (`arm_origin.py`): `ArmOrigins` notes the
+  contexts of actions by a user and of triggered automations, and every change
+  of a profile's `alarm_control_panel` of the UniFi Protect integration. An
+  automation's context names its trigger's as parent, so the chain leads back to
+  a user or to its first automation. A change in Protect's log gets that origin
+  only if the user is the integration's login, the profile and the state are the
+  same and the times are within `MAX_APART` (30 s). The origins are kept in the
+  config entry, since contexts do not outlast a restart. "Armed" takes over the
+  origin of its exit delay. The diagnostics leave them out.
 - `ProtectState.listed` holds every sensor for the page; only `devices` get
   devices and entities, the others have them in Home Assistant's integration.
 - An uplink entity is unavailable while the gateway stops reporting that
@@ -300,11 +316,11 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   (`/network-plus/uplinks/status`, `/uplinks/history`, `/uplinks/addresses`),
   Tests (`/tests/speedtests`, `/tests/drills`, `/tests/backuptest`), Remote
   (`/remote/now`, `/remote/sessions`, `/remote/devices`), Protect
-  (`/protect/overview`) and Settings (`/settings/lines`, `/settings/backup`,
-  `/settings/air`, `/settings/keep`); the pages of an area are an `ha-tab-group` below the
-  header, which an area with a single page (Protect) does without. Protect
-  shows a card per SuperLink gateway and one table for all sensors, each with a
-  page of its own (`/protect/overview/<id>`), as a drill has; values of a device Protect does not
+  (`/protect/overview`, `/protect/superlink`, `/protect/sensors`) and Settings (`/settings/lines`, `/settings/backup`,
+  `/settings/protect`, `/settings/keep`); the pages of an area are an `ha-tab-group` below the
+  header. Protect's overview has the alarm and only the devices that need a
+  look, SuperLink a card per gateway, Sensors one table for all sensors, each
+  with a page of its own (`/protect/sensors/<id>`), as a drill has; values of a device Protect does not
   reach are left out, as its entities are unavailable, except a glass break
   that just came in. The addresses of before
   go to their new place by `history.replaceState` (`/events`, `/speedtests`,
@@ -602,6 +618,8 @@ while the websocket was recorded. Observed:
   or a missing SIM, and which `lte_state` values exist, is unknown.
 - The metadata of a glass break in Protect's event log: the event was seen, its
   `metadata` is taken from the library Home Assistant uses.
+- What Protect's event log says when the alarm is triggered, and whether
+  Protect pushes the events of arming; the poll finds them within a minute.
 - A failed test of a SuperLink gateway: its reasons, and the value of
   `activeSource` on battery power (`battery` is assumed).
 - The fields of door, window, leak and motion sensors, taken from that library.

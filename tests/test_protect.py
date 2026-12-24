@@ -19,6 +19,7 @@ from homeassistant.helpers import device_registry as dr, entity_registry as er
 from custom_components.network_plus import async_remove_config_entry_device
 from custom_components.network_plus.api import NetworkAuthError, NetworkError, NetworkServerError
 from custom_components.network_plus.const import (
+    CONF_GLASS_BREAK_MINUTES,
     DOMAIN,
     GLASS_BREAKS_KEPT,
     PROTECT_MAX_AGE,
@@ -26,7 +27,7 @@ from custom_components.network_plus.const import (
     PROTECT_RETRY_INTERVAL,
 )
 from custom_components.network_plus.diagnostics import async_get_config_entry_diagnostics
-from custom_components.network_plus.protect import GLASS_BREAK_HOLD, parse_protect
+from custom_components.network_plus.protect import parse_protect
 
 from .conftest import (
     GLASS_BREAK_MAC,
@@ -42,6 +43,8 @@ SIGNAL = "sensor.alarm_gateway_lte_signal"
 GLASS = "binary_sensor.window_glass_break"
 UPLINK = "binary_sensor.gateway_cable"
 NOW = datetime(2024, 1, 1, 12, tzinfo=UTC)
+# The time a glass break shows without a setting
+GLASS_BREAK_HOLD = timedelta(minutes=5)
 
 
 @pytest.fixture
@@ -112,6 +115,25 @@ async def test_glass_break_is_on_for_a_while(
     assert glass is not None
     assert glass.state == STATE_OFF
     assert glass.attributes["last_break"] == NOW
+
+
+async def test_glass_break_shows_as_long_as_set(
+    hass: HomeAssistant,
+    alarm_entry: MockConfigEntry,
+    console: FakeConsole,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """The setting decides, also for a glass break from before a restart."""
+    hass.config_entries.async_update_entry(alarm_entry, options={CONF_GLASS_BREAK_MINUTES: 60})
+    console.protect_sensors = [glass_break_sensor(last_break=NOW)]
+    await _poll(hass, alarm_entry)
+    freezer.move_to(NOW + timedelta(minutes=59))
+    assert await hass.config_entries.async_reload(alarm_entry.entry_id)
+    await hass.async_block_till_done()
+    assert _state(hass, GLASS) == STATE_ON
+    freezer.move_to(NOW + timedelta(minutes=60))
+    await _poll(hass, alarm_entry)
+    assert _state(hass, GLASS) == STATE_OFF
 
 
 async def test_glass_break_stays_known_after_it_was_acknowledged(
@@ -427,6 +449,7 @@ async def test_diagnostics(
     await _poll(hass, alarm_entry)
     result = await async_get_config_entry_diagnostics(hass, alarm_entry)
     assert result["protect"] == {
+        "alarm": [],
         "gateways": [
             {
                 "model": "SuperLink Gateway",

@@ -348,7 +348,7 @@ async def test_added_and_removed_are_read_again(
     console: FakeConsole,
     freezer: FrozenDateTimeFactory,
 ) -> None:
-    """Only a new air quality sensor or the end of a known one needs a new read."""
+    """Only a new or removed air quality sensor and a change of the alarm need a new read."""
 
     async def reads(packet: bytes) -> int:
         await _wait(hass, freezer, 11)
@@ -360,6 +360,9 @@ async def test_added_and_removed_are_read_again(
     assert await reads(protect_packet({}, action="add", ident="new")) == 1
     assert await reads(protect_packet({}, action="remove")) == 1
     assert await reads(protect_packet({"type": "Other"}, action="add", ident="new")) == 0
+    assert await reads(protect_packet({"type": "armed"}, action="add", model="event")) == 1
+    assert await reads(protect_packet({"type": "motion"}, action="add", model="event")) == 0
+    assert await reads(protect_packet({"type": "armed"}, model="event")) == 0
     assert await reads(protect_packet({}, action="remove", ident="other")) == 0
     assert await reads(protect_packet({"name": "x"}, ident="other")) == 0
     assert await reads(protect_packet({"name": "x"}, model="camera")) == 0

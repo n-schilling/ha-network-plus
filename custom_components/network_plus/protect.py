@@ -31,8 +31,6 @@ ALARM_GLASS_BREAK = "glassBreak"
 CONTACT_MOUNTS = frozenset({"door", "window", "garage"})
 MOUNT_LEAK = "leak"
 
-# Protect has only the time of the last glass break, no state that ends
-GLASS_BREAK_HOLD = timedelta(minutes=5)
 # Two times this close are one glass break: the sensor's and the event log's may differ
 SAME_BREAK = timedelta(seconds=5)
 
@@ -97,11 +95,11 @@ class GlassBreakSensor(ProtectDevice):
     # When Home Assistant learned of ``last_break``, by its own clock; None: before its time
     noticed_at: datetime | None = None
 
-    def detected(self, now: datetime) -> bool | None:
-        """Return whether a glass break came in a moment ago; None while the detection is off."""
+    def detected(self, now: datetime, hold: timedelta) -> bool | None:
+        """Return whether a glass break came in less than ``hold`` ago; None while the detection is off."""
         if not self.enabled:
             return None
-        return self.noticed_at is not None and now - self.noticed_at < GLASS_BREAK_HOLD
+        return self.noticed_at is not None and now - self.noticed_at < hold
 
 
 @dataclass(frozen=True, slots=True)
@@ -213,6 +211,7 @@ def notice_breaks(
     known: Mapping[str, GlassBreakSensor],
     kept: Mapping[str, datetime],
     now: datetime,
+    hold: timedelta,
 ) -> ProtectState:
     """Return ``state`` with the time each glass break was first seen, given the sensors before.
 
@@ -227,7 +226,7 @@ def notice_breaks(
     return replace(
         state,
         glass_break={
-            mac: replace(sensor, noticed_at=_noticed_at(sensor, known.get(mac), now))
+            mac: replace(sensor, noticed_at=_noticed_at(sensor, known.get(mac), now, hold))
             for mac, reported in state.glass_break.items()
             for sensor in [replace(reported, last_break=reported.last_break or kept.get(mac))]
         },
@@ -235,12 +234,12 @@ def notice_breaks(
 
 
 def _noticed_at(
-    sensor: GlassBreakSensor, before: GlassBreakSensor | None, now: datetime
+    sensor: GlassBreakSensor, before: GlassBreakSensor | None, now: datetime, hold: timedelta
 ) -> datetime | None:
     if sensor.last_break is None:
         return None
     if before is None:
-        recent = abs(now - sensor.last_break) < GLASS_BREAK_HOLD
+        recent = abs(now - sensor.last_break) < hold
         return min(sensor.last_break, now) if recent else None
     return before.noticed_at if sensor.last_break == before.last_break else now
 

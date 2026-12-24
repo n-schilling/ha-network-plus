@@ -112,6 +112,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: NetworkConfigEntry) -> b
     coordinator = NetworkCoordinator(hass, entry, client, str(entry.unique_id), admin_client)
     await coordinator.async_config_entry_first_refresh()
     protect = ProtectCoordinator(hass, entry, client, admin_client)
+    # Before the first read, so nothing Home Assistant does is missed
+    entry.async_on_unload(protect.origins.attach())
     # Without Protect everything else still works
     await protect.async_refresh()
     # The LTE usage another entity reports, if one is set, is taken as it changes

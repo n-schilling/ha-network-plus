@@ -2,6 +2,20 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.0b4] - 2026-12-24
+
+Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.
+
+### Added
+
+- **The state of UniFi Protect's alarm on the page:** whether it is armed, with which profile, since when and by whom, and the last five changes. It comes from Protect's event log. If Home Assistant did it, the person or the automation behind it shows instead of the user it logs in to Protect with.
+- **How long a glass break shows is a setting:** 1 to 1440 minutes, five by default.
+
+### Changed
+
+- The settings page "Air quality" is now "Protect" (`/settings/protect`) and also has the time a glass break shows.
+- **Protect has three pages:** Overview with the alarm and the devices that need a look, SuperLink with the gateway and its test, and Sensors. A sensor's own page moved from `/protect/overview/<id>` to `/protect/sensors/<id>`.
+
 ## [1.0.0b3] - 2026-12-24
 
 Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.

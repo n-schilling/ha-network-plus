@@ -26,7 +26,8 @@ from aiohttp import (
     WSServerHandshakeError,
 )
 
-from .const import SITE
+from .arming import ARM_EVENTS
+from .const import ARM_CHANGES_KEPT, SITE
 from .model import normalize_mac
 
 TIMEOUT = ClientTimeout(total=15)
@@ -321,6 +322,14 @@ class NetworkClient:
         """Return the alarms of sensors in Protect's event log, the newest first."""
         return await self._get_protect(
             "events?types=sensorAlarm&orderDirection=DESC&withoutDescriptions=false&limit=500"
+            f"&start={int(start.timestamp() * 1000)}&end={int(end.timestamp() * 1000)}"
+        )
+
+    async def get_arm_events(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        """Return when Protect's alarm was armed and disarmed from its event log, newest first."""
+        types = "&".join(f"types={kind}" for kind in ARM_EVENTS)
+        return await self._get_protect(
+            f"events?{types}&orderDirection=DESC&withoutDescriptions=false&limit={ARM_CHANGES_KEPT}"
             f"&start={int(start.timestamp() * 1000)}&end={int(end.timestamp() * 1000)}"
         )
 

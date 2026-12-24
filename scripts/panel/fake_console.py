@@ -84,6 +84,8 @@ class FakeConsole:
         self.lte_stuck = False
         # Whether the console runs UniFi Protect, and whether Protect reaches its gateway
         self.protect = False
+        self.alarm_armed = False
+        self.event_log_fails = False
         self.alarm_gateway_online = True
         self.gateway_test_passes = True
         # When glass broke in the kitchen, as Protect keeps it (seconds)
@@ -383,7 +385,7 @@ class FakeConsole:
         app.router.add_get(f"{SITE_V2}/clients/history", self._client_history)
         app.router.add_get(f"{PROTECT}/linkstations", self._linkstations)
         app.router.add_post(f"{PROTECT}/linkstations/{{id}}/backup-test", self._gateway_test)
-        app.router.add_get(f"{PROTECT}/events", self._sensor_alarms)
+        app.router.add_get(f"{PROTECT}/events", self._events)
         app.router.add_get(f"{PROTECT}/sensors", self._alarm_sensors)
         app.router.add_get(f"{PROTECT}/bootstrap", self._bootstrap)
         app.router.add_get("/proxy/protect/ws/updates", self._protect_websocket)
@@ -489,8 +491,33 @@ class FakeConsole:
     async def _linkstations(self, request: web.Request) -> web.Response:
         return self._protect_answer(request, self.linkstations())
 
-    async def _sensor_alarms(self, request: web.Request) -> web.Response:
-        """Two glass breaks of the first sensor, days ago."""
+    def arm_events(self) -> list[dict[str, Any]]:
+        """The alarm armed and disarmed by two users; armed again while ``alarm_armed``."""
+        changes = [
+            ("disarmed", 2, "Admin"),
+            ("armed", 9, "3rd Party"),
+            ("arming", 9.02, "3rd Party"),
+            ("disarmed", 26, "3rd Party"),
+            ("armed", 34, "3rd Party"),
+        ]
+        if self.alarm_armed:
+            changes.insert(0, ("armed", 0.5, "3rd Party"))
+        return [
+            {
+                "id": f"{state}-{hours}",
+                "type": state,
+                "start": int((time.time() - hours * 3600) * 1000),
+                "metadata": {"armProfileId": "p-1", "armProfileName": "Away", "userName": user},
+            }
+            for state, hours, user in changes
+        ]
+
+    async def _events(self, request: web.Request) -> web.Response:
+        """Changes of the alarm, or two glass breaks of the first sensor, days ago."""
+        if "armed" in request.query.getall("types"):
+            if self.event_log_fails:
+                return web.Response(status=500)
+            return self._protect_answer(request, self.arm_events())
         return web.json_response(
             [
                 {

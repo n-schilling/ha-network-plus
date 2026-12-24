@@ -458,6 +458,9 @@ class FakeConsole:
         self.protect_write_error: Exception | None = None
         self.sensor_alarms: list[dict[str, Any]] = []
         self.sensor_alarms_error: Exception | None = None
+        self.arm_events: list[dict[str, Any]] = []
+        self.arm_events_error: Exception | None = None
+        self.arm_event_starts: list[datetime] = []
         self.sensor_alarm_calls = 0
         # The test of an alarm gateway: its answer, and what holds it back
         self.gateway_test: Any = {"passed": True, "battery": {}, "lte": {"networkState": "ready"}}
@@ -553,6 +556,12 @@ class FakeConsole:
         if self.sensor_alarms_error:
             raise self.sensor_alarms_error
         return copy.deepcopy(self.sensor_alarms)
+
+    async def get_arm_events(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        self.arm_event_starts.append(start)
+        if self.arm_events_error:
+            raise self.arm_events_error
+        return copy.deepcopy(self.arm_events)
 
     async def change_protect_sensor(self, ident: str, changes: dict[str, Any]) -> None:
         if self.protect_write_error:
