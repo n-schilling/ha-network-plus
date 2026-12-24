@@ -280,6 +280,9 @@
       },
       "run_backup_speedtest": {
         "name": "Speedtest über Backup-Leitung"
+      },
+      "run_test": {
+        "name": "Test starten"
       }
     },
     "event": {
@@ -529,6 +532,27 @@
       },
       "firmware_version": {
         "name": "Firmware-Version"
+      },
+      "test_result": {
+        "name": "Testergebnis",
+        "state": {
+          "passed": "Bestanden",
+          "failed": "Fehlgeschlagen"
+        },
+        "state_attributes": {
+          "battery_reason": {
+            "name": "Grund Akku"
+          },
+          "lte_reason": {
+            "name": "Grund LTE"
+          },
+          "lte_state": {
+            "name": "LTE-Zustand"
+          }
+        }
+      },
+      "last_test": {
+        "name": "Letzter Test"
       }
     },
     "switch": {
@@ -639,6 +663,18 @@
     },
     "protect_not_allowed": {
       "message": "Der Admin-Benutzer darf Geräte in UniFi Protect nicht ändern."
+    },
+    "gateway_not_reached": {
+      "message": "UniFi Protect erreicht dieses Gateway nicht, es lässt sich deshalb nicht testen."
+    },
+    "gateway_on_battery": {
+      "message": "Das Gateway läuft auf Akku; UniFi Protect bietet dann keinen Test an."
+    },
+    "gateway_test_running": {
+      "message": "Ein Test dieses Gateways läuft bereits."
+    },
+    "gateway_test_no_result": {
+      "message": "Der Test des Gateways hat kein Ergebnis geliefert: {error}"
     }
   },
   "issues": {

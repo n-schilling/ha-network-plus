@@ -24,6 +24,12 @@ from .protect_device import ProtectDevice
 # The key of the entity every air quality sensor has
 FIRMWARE_UPDATE = "firmware_update"
 
+# The entities of an alarm gateway's test, there only with the admin features
+RUN_TEST = "run_test"
+TEST_RESULT = "test_result"
+LAST_TEST = "last_test"
+GATEWAY_TEST_KEYS = frozenset({RUN_TEST, TEST_RESULT, LAST_TEST})
+
 
 def gateway_device_info(gateway: Gateway, name: str) -> DeviceInfo:
     """Return the gateway's device, as the registry and the entities describe it."""
@@ -238,10 +244,15 @@ def add_protect_entities(
     """Add the entities ``wanted(state)`` names by unique ID, also those called for later.
 
     An entity of an air quality sensor that is no longer called for (its safe
-    zone was removed, the controls were switched off) leaves the registry.
+    zone was removed, the controls were switched off) leaves the registry, and
+    so do those of a gateway's test without the admin features.
     """
     coordinator = entry.runtime_data.protect
     known: set[str] | None = None
+
+    def _may_go(unique_id: str, state: ProtectState) -> bool:
+        mac, _, key = unique_id.partition("_")
+        return mac in state.air or (mac in state.gateways and key in GATEWAY_TEST_KEYS)
 
     @callback
     def _sync() -> None:
@@ -256,7 +267,7 @@ def add_protect_entities(
             if (
                 item.domain == platform
                 and item.unique_id not in entities
-                and item.unique_id.partition("_")[0] in state.air
+                and _may_go(item.unique_id, state)
             ):
                 registry.async_remove(item.entity_id)
         new = [create() for key, create in entities.items() if key not in (known or ())]

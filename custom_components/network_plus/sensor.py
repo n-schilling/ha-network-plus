@@ -29,6 +29,8 @@ from .air import AirSensor
 from .const import CONF_AIR_INTERVAL, DOMAIN, setting
 from .coordinator import NetworkConfigEntry
 from .entity import (
+    LAST_TEST,
+    TEST_RESULT,
     AirEntity,
     LteEntity,
     NetworkPlusEntity,
@@ -37,7 +39,7 @@ from .entity import (
     add_protect_entities,
 )
 from .model import EVENT_FAILOVER, EVENT_RESTORED, SOURCE_EXTERNAL, SOURCE_UNIFI, LteBackup
-from .protect import AlarmGateway, ProtectState
+from .protect import AlarmGateway, GatewayTest, ProtectState
 
 # Read-only entities of a coordinator: no limit needed
 PARALLEL_UPDATES = 0
@@ -86,6 +88,9 @@ async def async_setup_entry(
                 wanted[f"{mac}_battery"] = partial(AlarmGatewayBatterySensor, entry, gateway)
             if gateway.has_lte:
                 wanted[f"{mac}_lte_signal"] = partial(AlarmGatewaySignalSensor, entry, gateway)
+            if gateway.ident and entry.runtime_data.admin_client is not None:
+                wanted[f"{mac}_{TEST_RESULT}"] = partial(TestResultSensor, entry, gateway)
+                wanted[f"{mac}_{LAST_TEST}"] = partial(LastTestSensor, entry, gateway)
         for mac, sensor in state.air.items():
             for metric in sensor.readings:
                 wanted[f"{mac}_{metric}"] = partial(AirReadingSensor, entry, sensor, metric)
@@ -463,6 +468,63 @@ class AlarmGatewaySignalSensor(ProtectEntity[AlarmGateway], SensorEntity):
         """Return the signal in percent, as Protect has it."""
         gateway = self.device
         return {"percent": gateway.signal if gateway else None}
+
+
+class GatewayTestEntity(ProtectEntity[AlarmGateway], SensorEntity):
+    """What the last test of an alarm gateway told; unknown before the first one from here."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def test(self) -> GatewayTest | None:
+        """Return the last test."""
+        return self.coordinator.gateway_tests.get(self.device_mac)
+
+
+class TestResultSensor(GatewayTestEntity):
+    """Whether the last test of the gateway's battery and modem passed."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_translation_key = TEST_RESULT
+
+    def __init__(self, entry: NetworkConfigEntry, gateway: AlarmGateway) -> None:
+        """Initialize the sensor."""
+        super().__init__(entry, gateway, TEST_RESULT)
+        self._attr_options = ["passed", "failed"]
+
+    @property
+    def native_value(self) -> str | None:
+        """Return the result."""
+        if (test := self.test) is None:
+            return None
+        return "passed" if test.passed else "failed"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        """Return the reasons in Protect's own words."""
+        test = self.test
+        return {
+            "battery_reason": test.battery_reason if test else None,
+            "lte_reason": test.lte_reason if test else None,
+            "lte_state": test.lte_state if test else None,
+        }
+
+
+class LastTestSensor(GatewayTestEntity):
+    """When the gateway was last tested from Home Assistant."""
+
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+    _attr_translation_key = LAST_TEST
+
+    def __init__(self, entry: NetworkConfigEntry, gateway: AlarmGateway) -> None:
+        """Initialize the sensor."""
+        super().__init__(entry, gateway, LAST_TEST)
+
+    @property
+    def native_value(self) -> datetime | None:
+        """Return the time of the test."""
+        test = self.test
+        return test.at if test else None
 
 
 class AirReadingSensor(AirEntity, SensorEntity):

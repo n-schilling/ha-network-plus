@@ -64,9 +64,9 @@ The settings, with their explanations behind the (i):
 
 The alarm's SuperLink gateway and its sensors in UniFi Protect:
 
-<img src="docs/screenshots/protect.png" alt="Protect: the SuperLink gateway with battery, power source and LTE signal, below it the glass-break sensors with connection, state and last glass break" width="700">
+<img src="docs/screenshots/protect.png" alt="Protect: the SuperLink gateway with battery, power source and LTE signal, the result of its last test, below it every sensor with connection, state, battery and last events" width="700">
 
-The air quality sensors, with UniFi Protect's rating and the safe zones:
+A sensor's own page, here an air quality sensor with UniFi Protect's rating and the safe zones:
 
 <img src="docs/screenshots/protect-air.png" alt="Protect: an UP-AirQuality sensor with its readings, their rating and the safe zone of CO2, which the value is outside of" width="700">
 
@@ -104,7 +104,7 @@ flowchart LR
     automations --> notify["Notifications, dashboards"]
 ```
 
-Network Plus reads the console with a local read-only user and pushes what changes into Home Assistant: uplink states and failovers from the websocket at once, numbers from a poll every minute. It reports states and events; who is told, and how, is up to your automations. It writes to the console only with the admin opt-in, through a second user, and only the three things described under [Admin features](#admin-features-opt-in).
+Network Plus reads the console with a local read-only user and pushes what changes into Home Assistant: uplink states and failovers from the websocket at once, numbers from a poll every minute. It reports states and events; who is told, and how, is up to your automations. It writes to the console only with the admin opt-in, through a second user, and only the things described under [Admin features](#admin-features-opt-in).
 
 ### Uplinks and failover
 
@@ -176,7 +176,8 @@ If the console has an LTE backup device, it gets a device of its own below the g
 If the console runs UniFi Protect with a SuperLink gateway that has a battery or a cellular modem, or with SuperLink glass-break sensors, each of them gets a device below the console's gateway (see [Interface](#interface)). The UniFi Protect integration shipped with Home Assistant shows whether they are connected and arms the alarm, but not the gateway's battery and signal, nor a glass break.
 
 - A glass break shows with Protect's own update or the next poll, up to a minute later. It is there to be displayed and recorded; the alarm itself is UniFi Protect's and does not wait for it.
-- Protect keeps only the time of the last glass break. "Glass break" is on for five minutes after the integration learned of a new one, also when it happened while Protect could not be read, and unknown while the detection is off in Protect. After a restart of Home Assistant only a glass break of the last five minutes counts, by the clocks of the console and Home Assistant.
+- Protect keeps only the time of the last glass break in the sensor, and drops it when it is acknowledged there. The integration keeps the last 20 of each sensor; at the start it adds those of the last 90 days in Protect's event log. "Glass break" is on for five minutes after the integration learned of a new one, also when it happened while Protect could not be read, and unknown while the detection is off in Protect. After a restart of Home Assistant only a glass break of the last five minutes counts, by the clocks of the console and Home Assistant.
+- With the [admin features](#admin-features-opt-in) the gateway's battery and modem can be tested from here, see [Testing the alarm gateway](#testing-the-alarm-gateway).
 - The page shows them together in the area [Protect](#the-page), for administrators.
 - The entities are unavailable while Protect does not reach the device ("Glass break" only after its five minutes, since a sensor may be torn down right after the glass broke), and three minutes after Protect itself could last be read. The uplinks do not depend on it, nor Protect's devices on the uplinks: each application may restart without the other's entities.
 - The user needs read access to UniFi Protect. A console without Protect, or a user without that access, has no such devices; the integration asks again every five minutes, and with every poll once Protect was readable. "Protect connection" on the console's gateway tells whether Protect answers.
@@ -193,8 +194,6 @@ If the console runs UniFi Protect with UP-AirQuality sensors, each of them gets 
 - Two sensors with the same name in Protect get the end of their MAC address behind it.
 - A sensor removed from Protect takes its device and entities along once two reads in a row lack it.
 
-**Coming from the app [UP-AirQuality MQTT Bridge](https://github.com/n-schilling/ha-app-upaq-mqtt).** The integration does the same without the app and without MQTT. To keep the history, the entities must keep their entity IDs: note them, uninstall the app and delete its devices in the MQTT integration, then give the new entities the old IDs. Units and device classes are the same.
-
 ### The page
 
 **Network Plus** in the sidebar, for administrators. It shows one console at a time (a choice above the cards when there are several; the chosen one is in the address, `?console=…`) and reads it again every 30 seconds while it is open. The page is Home Assistant's own frame with five areas as tabs, each with its pages below the header; at the end of the header the time the page last got its data ("As of 14:02:37", hidden on a phone), **Refresh** (reads the data again at once) and **Integration in Home Assistant** (Home Assistant's page of the integration):
@@ -207,7 +206,7 @@ If the console runs UniFi Protect with UP-AirQuality sensors, each of them gets 
 - **Tests › Backup test** (`/tests/backuptest`, with the admin opt-in): starts the speed test over the backup uplink after a question, and shows its steps while it runs (switch to the backup, the speed test, switch back, back on the preferred uplink) with their times, then the result: download, upload, ping, LTE data and duration. If a step does not happen in time, the line says which. The last test stays on this page until the next one or a restart of Home Assistant; its steps are kept with its drill under **Tests › Drills**.
 - **Remote › Connected now** and **Remote › Sessions** (`/remote/now`, `/remote/sessions`): the Teleport and VPN clients connected now with the network they land in and their download and upload, and the finished sessions with their volume (the last values read before the session ended, so up to a minute may be missing).
 - **Remote › Known devices** (`/remote/devices`): every remote client the console knows, connected now or before, with its network and when it was last connected, from the console's client history (read every 15 minutes). The console does not report a remote client's public address, so the page cannot show where it connects from.
-- **Protect** (`/protect/overview`): the devices in UniFi Protect. At the top the [alarm's](#alarm-gateway-and-glass-break-sensors): each SuperLink gateway: whether Protect reaches it, battery and whether it charges, power source, LTE signal and whether the internet works over LTE, model and firmware. Below it the sensors, one row each: whether Protect reaches it, whether a glass break came in within the last five minutes, and the last glass break. Then a card per [air quality sensor](#air-quality-sensors): every reading with its value, Protect's rating and the safe zone, and whether a firmware update is available. While Protect does not reach a device, its values show as "–", except a glass break that just came in and the time of the last one. Without UniFi Protect, or while it cannot be read, a line says so.
+- **Protect** (`/protect/overview`): the devices in UniFi Protect. At the top the [alarm's](#alarm-gateway-and-glass-break-sensors): each SuperLink gateway: whether Protect reaches it, battery and whether it charges, power source, LTE signal, model and firmware; with the admin features also the last test with its result, a button that starts one, and an [automation](#testing-the-alarm-gateway) to copy. Below it a table of every sensor Protect lists, also those whose entities come from Home Assistant's own integration: model, whether Protect reaches it, state, battery and the last events (of a glass-break sensor the last three glass breaks). A row opens the sensor's own page (`/protect/overview/<id>`) with everything it reports: the last 20 glass breaks, or of an [air quality sensor](#air-quality-sensors) every reading with its value, Protect's rating and the safe zone, and whether a firmware update is available. While Protect does not reach a device, its values show as "–", except a glass break that just came in and the times of the last ones. Without UniFi Protect, or while it cannot be read, a line says so.
 - **Settings › Uplinks**, **Settings › Backup & LTE**, **Settings › Air quality**, **Settings › History** (`/settings/lines`, `/settings/backup`, `/settings/air`, `/settings/keep`): the [settings](#settings).
 
 The addresses of before (`/network-plus/events`, `/speedtests`, `/drills`, `/uplinks`, `/remote`) lead to the page that took their place. Explanations, such as how long something is kept, sit behind an (i) in a card's title.
@@ -241,7 +240,7 @@ Home Assistant loads the card by itself and keeps it in the dashboard resources 
 
 ### Admin features (opt-in)
 
-The integration reads by default and never writes. If you tick **Use admin features** during setup, a second dialog asks for **separate admin credentials**: a local user with the admin role for the Network application, stored apart from the read-only user. Only then the gateway gets the entities below, and the [air quality sensors](#air-quality-sensors) can get their controls; for those the user also needs write access to UniFi Protect.
+The integration reads by default and never writes. If you tick **Use admin features** during setup, a second dialog asks for **separate admin credentials**: a local user with the admin role for the Network application, stored apart from the read-only user. Only then the gateway gets the entities below, and the [air quality sensors](#air-quality-sensors) can get their controls; for those and for the test of a [SuperLink gateway](#testing-the-alarm-gateway) the user also needs write access to UniFi Protect.
 
 The switch **"Enforce backup uplink"**: on switches the preferred uplink off in the console (its WAN type becomes `disabled`), so the gateway fails over to its backup; off switches it on again. That is a way to test the failover without pulling a cable.
 
@@ -434,6 +433,43 @@ actions:
 
 A second trigger on `off` for 30 minutes with `clear_notification` and the same tag removes the message. The binary sensor "SIM problem" is the other thing worth an automation: it is the one LTE failure a reboot does not fix.
 
+### Testing the alarm gateway
+
+Whether the SuperLink gateway's battery and modem would hold shows only in a test. This one runs every seven days and tells you only about a failure; the page offers it with your entities filled in (*Protect*, *As automation*):
+
+```yaml
+alias: Test the alarm gateway every 7 days
+triggers:
+  - trigger: time
+    at: "10:00:00"
+conditions:
+  - condition: template
+    value_template: >-
+      {% set last = states('sensor.alarm_gateway_last_test') | as_datetime(none) %}
+      {{ last is none or now() - last > timedelta(days=6, hours=12) }}
+  - condition: template
+    value_template: "{{ not is_state_attr('sensor.alarm_gateway_battery', 'power_source', 'battery') }}"
+actions:
+  - action: button.press
+    target:
+      entity_id: button.alarm_gateway_run_test
+    continue_on_error: true
+  - condition: template
+    value_template: >-
+      {% set last = states('sensor.alarm_gateway_last_test') | as_datetime(none) %}
+      {{ not is_state('sensor.alarm_gateway_test_result', 'passed')
+         or last is none or now() - last > timedelta(minutes=5) }}
+  - action: notify.mobile_app_phone
+    data:
+      title: "Alarm gateway: test failed"
+      message: >-
+        Battery: {{ state_attr('sensor.alarm_gateway_test_result', 'battery_reason') or '–' }},
+        LTE: {{ state_attr('sensor.alarm_gateway_test_result', 'lte_reason') or '–' }}
+mode: single
+```
+
+It asks every day, so a day Home Assistant was off is made up for the next one. A test without a result counts as a failure too.
+
 ### A speed test over the backup uplink
 
 Speed tests normally describe the main line: the gateway runs its scheduled tests over whatever uplink is active, and that is the preferred one nearly all the time. To know what the backup delivers, press **"Run speed test over backup uplink"**, by hand or on a schedule:
@@ -576,8 +612,8 @@ On the page, area **Settings**; each setting is a row with its explanation behin
 - Only uplinks the gateway monitors get entities; a configured but unused WAN port has none.
 - The page shows the uplink port's address. Behind another router this is a private address.
 - The page's history starts with the installation and is kept per console in Home Assistant's storage, not in the recorder; a backup of Home Assistant contains it.
-- The only writes are the switch "Enforce backup uplink", the two speed test buttons and, if switched on, the controls of the air quality sensors, and only with the admin opt-in. A speed test runs over the active uplink; the console offers no way to pick one, which is why the backup is measured by switching the preferred uplink off.
-- "Glass break" was built from the fields UniFi Protect sends for the sensor; a real glass break has not been seen yet.
+- The only writes are the switch "Enforce backup uplink", the two speed test buttons, the test of the SuperLink gateway and, if switched on, the controls of the air quality sensors, and only with the admin opt-in. A speed test runs over the active uplink; the console offers no way to pick one, which is why the backup is measured by switching the preferred uplink off.
+- UniFi Protect keeps no time of a gateway's test, so "Last test" and "Test result" know only the tests started from Home Assistant. The reasons of a failure are Protect's own words; none has been seen yet.
 - An air quality sensor's threshold can be changed but not removed from Home Assistant; that is done in UniFi Protect.
 - Remote clients are those the console lists as connected; of VPN servers only Teleport was tested.
 - Discovery covers the Dream Machines only (SSDP, in Home Assistant's network segment) and has not been tried against a real console yet; other consoles are added by their address.
@@ -620,6 +656,9 @@ With the admin opt-in, for administrators and automations only:
 | Binary sensor "Protect connection" (diagnostic) | Whether UniFi Protect answers; only on a console where it was readable once. A rejected login leaves it as it was |
 | Button "Run speed test" | Starts a speed test over the active uplink |
 | Button "Run speed test over backup uplink" | Measures the backup; attribute `in_progress` |
+| Button "Run test", of a SuperLink gateway | Tests its battery and modem, as "Run Test" in UniFi Protect; the press returns with the result. Refuses while Protect does not reach the gateway, while it runs on its battery and while a test is running |
+| Sensor "Test result", of a SuperLink gateway | `passed` or `failed`, of the last test from here; attributes `battery_reason`, `lte_reason` and `lte_state`, as Protect names them |
+| Sensor "Last test", of a SuperLink gateway | When that test ended |
 
 Of an LTE backup device:
 
@@ -642,7 +681,7 @@ Of a SuperLink glass-break sensor in UniFi Protect:
 
 | Entity | What it shows |
 |---|---|
-| Binary sensor "Glass break" | On for five minutes after a glass break came in; attribute `last_break` |
+| Binary sensor "Glass break" | On for five minutes after a glass break came in; attribute `last_break`, which stays after it was acknowledged in Protect |
 
 Of an UP-AirQuality sensor in UniFi Protect, as far as it reports them:
 
@@ -666,7 +705,7 @@ Of an UP-AirQuality sensor in UniFi Protect, as far as it reports them:
 
 ### WebSocket command
 
-`network_plus/overview` (administrators only), optional `entry_id`: the consoles, the chosen one's uplinks, LTE backup, remote clients, the devices in UniFi Protect (`protect`, null without Protect or while it cannot be read) and history. The page reads it every 30 seconds while it is open. `network_plus/about` (administrators only): the integration's `version`, for the line at the bottom of the page. `network_plus/settings` (administrators only), `entry_id`: every setting with `value`, `default`, `min`, `max`, the expected link speed per WAN port, and `entities` (the entity settings, an entity ID or none). `network_plus/start_backup_speedtest` (administrators only), `entry_id`: starts the speed test over the backup uplink as its button does; a refusal comes back as error `refused` with the button's message. The overview carries the running or last test as `backup_test`: the attributes of its drill (below), `started_at`, `ended_at` (none while it runs), `error` (`no_failover`, `no_result`, `no_return`, `cancelled` or `error`) and `message`. `network_plus/save_settings` (administrators only), `entry_id`, `settings` (name → number, or a sensor's entity ID for an entity setting; a speed of 0 or none, or an empty entity, removes it): checks every value against its limits and keeps them; a changed expected link speed or entity loads the console anew. The overview's LTE backup carries `source`, `console_bytes` and `external` (`entity_id`, `reported_at`, `problem`, `total`; none without an entity set).
+`network_plus/overview` (administrators only), optional `entry_id`: the consoles, the chosen one's uplinks, LTE backup, remote clients, the devices in UniFi Protect (`protect`, null without Protect or while it cannot be read) and history. The page reads it every 30 seconds while it is open. `network_plus/about` (administrators only): the integration's `version`, for the line at the bottom of the page. `network_plus/settings` (administrators only), `entry_id`: every setting with `value`, `default`, `min`, `max`, the expected link speed per WAN port, and `entities` (the entity settings, an entity ID or none). `network_plus/start_backup_speedtest` (administrators only), `entry_id`: starts the speed test over the backup uplink as its button does; a refusal comes back as error `refused` with the button's message. `network_plus/test_gateway` (administrators only), `entry_id`, `gateway` (its `id` in `protect`): tests a SuperLink gateway as its button does and answers when it is done, or with error `refused`. The overview carries the running or last test as `backup_test`: the attributes of its drill (below), `started_at`, `ended_at` (none while it runs), `error` (`no_failover`, `no_result`, `no_return`, `cancelled` or `error`) and `message`. `network_plus/save_settings` (administrators only), `entry_id`, `settings` (name → number, or a sensor's entity ID for an entity setting; a speed of 0 or none, or an empty entity, removes it): checks every value against its limits and keeps them; a changed expected link speed or entity loads the console anew. The overview's LTE backup carries `source`, `console_bytes` and `external` (`entity_id`, `reported_at`, `problem`, `total`; none without an entity set).
 
 ## Installation
 

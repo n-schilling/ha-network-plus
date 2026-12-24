@@ -24,6 +24,9 @@
       },
       "run_backup_speedtest": {
         "default": "mdi:speedometer-slow"
+      },
+      "run_test": {
+        "default": "mdi:battery-check"
       }
     },
     "event": {
@@ -155,6 +158,12 @@
       },
       "firmware_version": {
         "default": "mdi:chip"
+      },
+      "test_result": {
+        "default": "mdi:check-circle-outline",
+        "state": {
+          "failed": "mdi:alert-circle-outline"
+        }
       }
     },
     "switch": {

@@ -1,12 +1,16 @@
-"""Buttons "Run speed test" and "Run speed test over backup uplink".
+"""Buttons "Run speed test", "Run speed test over backup uplink" and an alarm gateway's "Run test".
 
 Only with the admin opt-in, like the switch. A speed test runs over the
 uplink that carries the traffic; the second button switches the preferred
 uplink off first, waits for the failover, runs the test, waits for the
-result and switches the uplink on again, whatever happened in between.
+result and switches the uplink on again, whatever happened in between. The
+third tests the battery and the modem of a SuperLink gateway in UniFi Protect.
 """
 
 from __future__ import annotations
+
+from collections.abc import Callable
+from functools import partial
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.const import Platform
@@ -14,11 +18,18 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import NetworkConfigEntry
-from .entity import NetworkPlusEntity, remove_stale_entities
+from .entity import (
+    RUN_TEST,
+    NetworkPlusEntity,
+    ProtectEntity,
+    add_protect_entities,
+    remove_stale_entities,
+)
+from .protect import AlarmGateway, ProtectState
 
 BUTTON_KEYS = ("run_speedtest", "run_backup_speedtest")
 
-# Two buttons per entry, and their writes must not overlap
+# Few buttons per entry, and their writes must not overlap
 PARALLEL_UPDATES = 1
 
 
@@ -28,6 +39,15 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     """Add the buttons, only when admin credentials were given."""
+
+    def _protect(state: ProtectState) -> dict[str, Callable[[], ButtonEntity]]:
+        return {
+            f"{mac}_{RUN_TEST}": partial(AlarmGatewayTestButton, entry, gateway)
+            for mac, gateway in state.gateways.items()
+            if gateway.ident and entry.runtime_data.admin_client is not None
+        }
+
+    add_protect_entities(hass, entry, Platform.BUTTON, async_add_entities, _protect)
     if entry.runtime_data.admin_client is not None:
         async_add_entities([SpeedtestButton(entry), BackupSpeedtestButton(entry)])
         return
@@ -80,3 +100,23 @@ class BackupSpeedtestButton(NetworkPlusEntity, ButtonEntity):
         """Start the measurement, unless that would be unwise."""
         await self.async_require_admin()
         await self.coordinator.async_start_backup_speedtest()
+
+
+class AlarmGatewayTestButton(ProtectEntity[AlarmGateway], ButtonEntity):
+    """Tests the battery and the modem of an alarm gateway, as "Run Test" in Protect does.
+
+    The press returns once the result is there, so an automation can read
+    the sensors "Test result" and "Last test" right after it.
+    """
+
+    _attr_translation_key = RUN_TEST
+
+    def __init__(self, entry: NetworkConfigEntry, gateway: AlarmGateway) -> None:
+        """Initialize the button."""
+        super().__init__(entry, gateway, RUN_TEST)
+
+    async def async_press(self) -> None:
+        """Run the test."""
+        await self.async_require_admin()
+        gateway = self.device
+        await self.coordinator.async_test_gateway(gateway.ident if gateway else None)

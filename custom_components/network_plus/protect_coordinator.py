@@ -8,12 +8,14 @@ application's restart holds up the other.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime
 import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
@@ -26,7 +28,10 @@ from .api import (
     NetworkPermissionError,
 )
 from .const import (
+    CONF_GATEWAY_TESTS,
+    CONF_GLASS_BREAKS,
     DOMAIN,
+    GLASS_BREAKS_LOOK_BACK,
     PROTECT_MAX_AGE,
     PROTECT_RECONNECT_MAX,
     PROTECT_RETRY_INTERVAL,
@@ -35,7 +40,18 @@ from .const import (
     RECONNECT_MIN,
     UPDATE_INTERVAL,
 )
-from .protect import GlassBreakSensor, ProtectState, notice_breaks, parse_protect
+from .protect import (
+    POWER_BATTERY,
+    GatewayTest,
+    GlassBreakSensor,
+    ProtectState,
+    join_breaks,
+    logged_breaks,
+    notice_breaks,
+    parse_gateway_test,
+    parse_protect,
+    reports_glass_break,
+)
 from .protect_updates import decode_update, merge
 
 if TYPE_CHECKING:
@@ -81,6 +97,13 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
         self._read_at: datetime | None = None
         # Every glass-break sensor as last seen, to tell a new glass break
         self._glass_break_known: dict[str, GlassBreakSensor] = {}
+        # The last glass breaks of each sensor by MAC, oldest first
+        self.glass_breaks: dict[str, list[datetime]] = {
+            mac: [at for text in texts if (at := dt_util.parse_datetime(str(text)))]
+            for mac, texts in (entry.data.get(CONF_GLASS_BREAKS) or {}).items()
+        }
+        # Whether Protect's event log was asked for earlier ones
+        self._log_read = False
         # Updates that came in while a read was on its way: its answer may be older
         self._reading = False
         self._meanwhile: list[tuple[str, dict[str, Any]]] = []
@@ -89,6 +112,12 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
         self._write_lock = asyncio.Lock()
         self._next_write = 0.0
         self._newest: dict[tuple[str, str], object] = {}
+        # The last test of each gateway by MAC, and the gateways tested right now
+        kept = entry.data.get(CONF_GATEWAY_TESTS) or {}
+        self.gateway_tests: dict[str, GatewayTest] = {
+            mac: test for mac, data in kept.items() if (test := GatewayTest.from_dict(data))
+        }
+        self.testing: set[str] = set()
 
     async def _async_update_data(self) -> ProtectState | None:
         """Read the devices; a failed read keeps the last ones for ``PROTECT_MAX_AGE``.
@@ -118,7 +147,38 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             self._merge(ident, changes)
         if sensors:
             self._has_sensors.set()
+        if not self._log_read:
+            await self._read_log()
         return self._build()
+
+    async def _read_log(self) -> None:
+        """Take over the glass breaks Protect logged before, or while nobody was reading it.
+
+        Only a history: without it the ones that come in here still count.
+        """
+        self._log_read = True
+        if not any(reports_glass_break(raw) for raw in self._sensors):
+            return
+        now = dt_util.utcnow()
+        try:
+            events = await self.client.get_sensor_alarms(now - GLASS_BREAKS_LOOK_BACK, now)
+        except NetworkError as err:
+            _LOGGER.debug("UniFi Protect's event log is not readable: %s", err)
+            return
+        self._add_breaks(logged_breaks(events, self._sensors))
+
+    def _add_breaks(self, new: dict[str, list[datetime]]) -> None:
+        """Add glass breaks to the last ones of their sensors and keep them."""
+        joined = {
+            mac: join_breaks(self.glass_breaks.get(mac, ()), breaks) for mac, breaks in new.items()
+        }
+        if joined.items() <= self.glass_breaks.items():
+            return
+        self.glass_breaks |= joined
+        self._keep(
+            CONF_GLASS_BREAKS,
+            {mac: [at.isoformat() for at in breaks] for mac, breaks in self.glass_breaks.items()},
+        )
 
     def _not_readable(self, err: NetworkError) -> ProtectState | None:
         if not isinstance(err, NetworkAuthError | NetworkCertificateError):
@@ -136,10 +196,20 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
         state = notice_breaks(
             parse_protect(self._linkstations, self._sensors),
             self._glass_break_known,
+            {mac: breaks[-1] for mac, breaks in self.glass_breaks.items() if breaks},
             dt_util.utcnow(),
         )
         self._glass_break_known.update(state.glass_break)
+        self._add_breaks(
+            {mac: [s.last_break] for mac, s in state.glass_break.items() if s.last_break}
+        )
         return state
+
+    def _keep(self, key: str, value: dict[str, Any]) -> None:
+        """Keep something Protect does not in the config entry, across restarts."""
+        self.hass.config_entries.async_update_entry(
+            self.config_entry, data={**self.config_entry.data, key: value}
+        )
 
     def _merge(self, ident: str, changes: dict[str, Any]) -> bool:
         """Merge changed fields into a sensor; return whether it is known."""
@@ -231,8 +301,6 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
         automation cannot flood the console. Of several waiting values for
         one control only the newest is written.
         """
-        if self._admin_client is None:
-            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_admin")
         token = object()
         self._newest[ident, control] = token
         async with self._write_lock:
@@ -240,21 +308,71 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             if self._newest[ident, control] is not token:
                 return
             try:
-                await self._admin_client.change_protect_sensor(ident, changes)
-            except NetworkPermissionError as err:
-                raise HomeAssistantError(
-                    translation_domain=DOMAIN, translation_key="protect_not_allowed"
-                ) from err
-            except NetworkAuthError as err:
-                raise HomeAssistantError(
-                    translation_domain=DOMAIN, translation_key="admin_login_rejected"
-                ) from err
-            except NetworkError as err:
-                raise HomeAssistantError(
-                    translation_domain=DOMAIN,
-                    translation_key="console_write_failed",
-                    translation_placeholders={"error": str(err)},
-                ) from err
+                async with self._admin_write("console_write_failed") as client:
+                    await client.change_protect_sensor(ident, changes)
             finally:
                 self._next_write = self.hass.loop.time() + PROTECT_WRITE_GAP
             self._apply(ident, changes)
+
+    @asynccontextmanager
+    async def _admin_write(self, failed_key: str) -> AsyncIterator[NetworkClient]:
+        """Give the admin client to a write and turn its errors into readable ones.
+
+        ``failed_key`` names the message for an error that is neither a
+        rejected login nor missing rights.
+        """
+        if self._admin_client is None:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_admin")
+        try:
+            yield self._admin_client
+        except NetworkPermissionError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="protect_not_allowed"
+            ) from err
+        except NetworkAuthError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="admin_login_rejected"
+            ) from err
+        except NetworkError as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN,
+                translation_key=failed_key,
+                translation_placeholders={"error": str(err)},
+            ) from err
+
+    async def async_test_gateway(self, ident: str | None) -> None:
+        """Test a gateway's battery and modem with the admin credentials; wait for the result.
+
+        A test that gives no result is an error and leaves the last one as it
+        is. Protect offers none on battery power, so it is refused then.
+        """
+        gateways = self.data.gateways if self.data else {}
+        gateway = next((g for g in gateways.values() if g.ident == ident), None)
+        if ident is None or gateway is None or not gateway.online:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="gateway_not_reached"
+            )
+        if gateway.power_source == POWER_BATTERY:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="gateway_on_battery"
+            )
+        if gateway.mac in self.testing:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN, translation_key="gateway_test_running"
+            )
+        self.testing.add(gateway.mac)
+        try:
+            async with self._admin_write("gateway_test_no_result") as client:
+                answer = await client.test_linkstation(ident)
+                test = parse_gateway_test(answer, dt_util.utcnow())
+        finally:
+            self.testing.discard(gateway.mac)
+        # A gateway Protect no longer has leaves with the next test
+        self.gateway_tests = {
+            **{mac: kept for mac, kept in self.gateway_tests.items() if mac in gateways},
+            gateway.mac: test,
+        }
+        self._keep(
+            CONF_GATEWAY_TESTS, {mac: kept.as_dict() for mac, kept in self.gateway_tests.items()}
+        )
+        self.async_update_listeners()

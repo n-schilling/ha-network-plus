@@ -85,6 +85,7 @@ class FakeConsole:
         # Whether the console runs UniFi Protect, and whether Protect reaches its gateway
         self.protect = False
         self.alarm_gateway_online = True
+        self.gateway_test_passes = True
         # When glass broke in the kitchen, as Protect keeps it (seconds)
         self.glass_broke_at: int | None = None
         # The same of the garage's sensor, which Protect does not reach
@@ -205,6 +206,7 @@ class FakeConsole:
         """UniFi Protect's gateway of the alarm's sensors."""
         return [
             {
+                "id": "ls-1",
                 "mac": "02000000A001",
                 "name": "Alarm gateway",
                 "marketName": "SuperLink Gateway",
@@ -219,10 +221,30 @@ class FakeConsole:
             }
         ]
 
+    @staticmethod
+    def other_sensors() -> list[dict[str, Any]]:
+        """A door sensor, whose entities are in Home Assistant's own integration."""
+        return [
+            {
+                "id": "entry-1",
+                "mac": "02000000D001",
+                "name": "Front door",
+                "type": "USL-Entry",
+                "marketName": "SuperLink Entry",
+                "firmwareVersion": "1.0.0",
+                "state": "CONNECTED",
+                "mountType": "door",
+                "isOpened": False,
+                "openStatusChangedAt": int(time.time() - 3 * 3600) * 1000,
+                "batteryStatus": {"percentage": 96, "isLow": False},
+            }
+        ]
+
     def alarm_sensors(self) -> list[dict[str, Any]]:
         """Glass-break sensors: one a check breaks, a break long ago, off, out of reach."""
         return [
             {
+                "id": f"glass-{number}",
                 "mac": f"02000000B00{number}",
                 "name": name,
                 "marketName": "SuperLink Glass Break",
@@ -360,6 +382,8 @@ class FakeConsole:
         app.router.add_get(f"{SITE_V2}/trafficroutes", self._routes)
         app.router.add_get(f"{SITE_V2}/clients/history", self._client_history)
         app.router.add_get(f"{PROTECT}/linkstations", self._linkstations)
+        app.router.add_post(f"{PROTECT}/linkstations/{{id}}/backup-test", self._gateway_test)
+        app.router.add_get(f"{PROTECT}/events", self._sensor_alarms)
         app.router.add_get(f"{PROTECT}/sensors", self._alarm_sensors)
         app.router.add_get(f"{PROTECT}/bootstrap", self._bootstrap)
         app.router.add_get("/proxy/protect/ws/updates", self._protect_websocket)
@@ -465,8 +489,38 @@ class FakeConsole:
     async def _linkstations(self, request: web.Request) -> web.Response:
         return self._protect_answer(request, self.linkstations())
 
+    async def _sensor_alarms(self, request: web.Request) -> web.Response:
+        """Two glass breaks of the first sensor, days ago."""
+        return web.json_response(
+            [
+                {
+                    "start": int(time.time() - days * 86400) * 1000,
+                    "metadata": {
+                        "sensorId": {"text": "glass-1"},
+                        "alarmType": {"text": "glassBreak"},
+                    },
+                }
+                for days in (2, 9)
+            ]
+        )
+
+    async def _gateway_test(self, request: web.Request) -> web.Response:
+        if request.cookies.get("TOKEN") != f"token-{ADMIN_USERNAME}":
+            return web.Response(status=403)
+        await asyncio.sleep(1)
+        reason = None if self.gateway_test_passes else "NotReady"
+        return web.json_response(
+            {
+                "passed": self.gateway_test_passes,
+                "battery": {},
+                "lte": {"reason": reason, "networkState": "ready"},
+            }
+        )
+
     async def _alarm_sensors(self, request: web.Request) -> web.Response:
-        return self._protect_answer(request, [*self.alarm_sensors(), *self.air_sensors()])
+        return self._protect_answer(
+            request, [*self.alarm_sensors(), *self.other_sensors(), *self.air_sensors()]
+        )
 
     def _protect_answer(self, request: web.Request, data: list[dict[str, Any]]) -> web.Response:
         if not self._authorized(request):

@@ -49,6 +49,7 @@ from zoneinfo import ZoneInfo
 
 import aiohttp
 from playwright.async_api import Browser, Page, async_playwright
+import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -1400,7 +1401,7 @@ async def check_page(
             await page.locator(f"{PANEL} #sheet").get_by_text(wanted).first.wait_for()
 
         await _goto(page, instance, "protect/overview")
-        expect(await cards.count() == 4, "cards of the gateway, the sensors and two air sensors")
+        expect(await cards.count() == 2, "cards of the gateway and of the sensors")
         gateway = await cards.nth(0).inner_text()
         for part in ("Alarm gateway", "SuperLink Gateway · 1.0.0", "80 % · charging", "PoE"):
             expect(part in gateway, f"{part!r} missing on the gateway's card: {gateway}")
@@ -1411,19 +1412,71 @@ async def check_page(
             *("Online", "No glass break"),
             *("Online", "Detection off"),
             "Offline",
+            *("Online", "Closed"),
+            *("Online", "Outside safe zone"),
+            "Offline",
         ]
         expect(await badges(1) == quiet, f"the sensors' states {await badges(1)}")
-        # The air quality sensors: values, ratings and the safe zone; no value out of reach
-        study = await cards.nth(2).inner_text()
-        for part in ("Study", "1,240 ppm", "≤ 1,000", "4.6 μg/m³", "Outside safe zone", "Poor"):
-            expect(part in study, f"{part!r} missing on the air sensor's card: {study}")
-        hallway = await cards.nth(3).inner_text()
-        expect("600" not in hallway and "ppm" not in hallway, f"old values: {hallway}")
-        expect(await badges(3) == ["Offline"], "the air sensor out of reach")
+        expect("96 %" in await cards.nth(1).inner_text(), "the door sensor's battery")
         if shots is not None:
             await page.screenshot(path=str(shots / "protect.png"))
-            await cards.nth(2).scroll_into_view_if_needed()
+        # A row opens the sensor's own page: values, ratings and the safe zone
+        await page.evaluate("window.__noReload = true")
+        await cards.nth(1).get_by_text("Study").click()
+        await page.wait_for_url("**/protect/overview/air-0*")
+        await cards.nth(1).wait_for()
+        study = await _text(page)
+        for part in ("Study", "1,240 ppm", "≤ 1,000", "4.6 μg/m³", "Outside safe zone", "Poor"):
+            expect(part in study, f"{part!r} missing on the air sensor's page: {study}")
+        if shots is not None:
             await page.screenshot(path=str(shots / "protect-air.png"))
+        await page.locator(f"{PANEL} [data-act=sensors]").click()
+        await page.wait_for_url(re.compile(r"/protect/overview(\?.*)?$"))
+        expect(await page.evaluate("window.__noReload === true"), "the sensor's page reloaded")
+        # With Enter, and by the address; no value of a sensor out of reach
+        await cards.nth(1).locator("tr[data-sensor=entry-1]").press("Enter")
+        await page.wait_for_url("**/protect/overview/entry-1*")
+        door = await _text(page)
+        expect("Closed" in door and "Last opened or closed" in door, f"the door: {door}")
+        await _goto(page, instance, "protect/overview/glass-1")
+        history = page.locator(f"{PANEL} #sheet .item")
+        expect(await history.count() == 3, "the sensor's glass break and those of the event log")
+        await _goto(page, instance, "protect/overview/air-1")
+        hallway = await _text(page)
+        expect("Hallway" in hallway and "600" not in hallway, f"old values: {hallway}")
+        await page.goto(f"{instance.base}/network-plus/protect/overview/gone")
+        await page.locator(f"{PANEL} #sheet ha-alert").wait_for()
+        expect("does not list this sensor" in await _text(page), "no line for a missing sensor")
+        # The gateway's test, passed and failed, and the automation to copy
+        await _goto(page, instance, "protect/overview")
+        expect("none from here yet" in await cards.nth(0).inner_text(), "a test before the first")
+        try:
+            for passes, word in ((True, "Passed"), (False, "Failed")):
+                console.gateway_test_passes = passes
+                await page.locator(f"{PANEL} [data-act=gateway-test]").click()
+                await cards.nth(0).get_by_text("The test is running").wait_for()
+                await cards.nth(0).locator("ha-badge", has_text=word).wait_for()
+            expect("LTE: NotReady" in await cards.nth(0).inner_text(), "the reason")
+            badge = await cards.nth(0).locator("table.kv ha-badge").bounding_box()
+            expect(badge is not None and badge["width"] < 200, f"a stretched badge: {badge}")
+        finally:
+            console.gateway_test_passes = True
+        await cards.nth(0).locator("summary").click()
+        code = yaml.safe_load(await cards.nth(0).locator(".code").inner_text())
+        expect(
+            code["actions"][0]["target"]["entity_id"] == "button.alarm_gateway_run_test",
+            f"the automation: {code}",
+        )
+        result = await api.ws(
+            instance.token,
+            {
+                "type": "validate_config",
+                "triggers": code["triggers"],
+                "conditions": code["conditions"],
+                "actions": code["actions"],
+            },
+        )
+        expect(all(part["valid"] for part in result["result"].values()), f"invalid: {result}")
         try:
             # Glass breaks, then Protect loses its gateway: no old value stays
             console.glass_broke_at = console.garage_broke_at = int(time.time())
@@ -1431,10 +1484,10 @@ async def check_page(
             await shown("UniFi Protect does not reach this gateway")
             gateway = await cards.nth(0).inner_text()
             expect("80 %" not in gateway and "dBm" not in gateway, f"old values: {gateway}")
-            expect(await badges(0) == ["Offline"], "the gateway out of reach")
+            expect(await badges(0) == ["Offline", "Failed"], "the gateway out of reach")
             states = await badges(1)
             expect(states[:2] == ["Online", "Glass break"], "the glass break")
-            expect(states[-2:] == ["Offline", "Glass break"], f"broken, then gone: {states}")
+            expect(states[6:8] == ["Offline", "Glass break"], f"broken, then gone: {states}")
         finally:
             console.glass_broke_at = console.garage_broke_at = None
             console.alarm_gateway_online = True

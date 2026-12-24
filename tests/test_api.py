@@ -694,6 +694,30 @@ async def test_change_protect_sensor() -> None:
         await client.change_protect_sensor("air-1", changes)
 
 
+async def test_get_sensor_alarms() -> None:
+    """The event log is asked for the alarms of sensors in a period."""
+    session = FakeSession()
+    session.login = [FakeResponse(200)]
+    path = (
+        "/proxy/protect/api/events?types=sensorAlarm&orderDirection=DESC"
+        "&withoutDescriptions=false&limit=500&start=1000&end=2000"
+    )
+    session.gets[path] = [FakeResponse(200, [{"id": "e"}])]
+    start, end = (datetime.fromtimestamp(at, UTC) for at in (1, 2))
+    assert await _client(session).get_sensor_alarms(start, end) == [{"id": "e"}]
+
+
+async def test_linkstation() -> None:
+    """The test of a gateway goes out without a body and hands Protect's answer back."""
+    session = FakeSession()
+    session.login = [FakeResponse(200)]
+    path = "/proxy/protect/api/linkstations/ls-1/backup-test"
+    session.puts[path] = [FakeResponse(200, {"passed": True})]
+    assert await _client(session).test_linkstation("ls-1") == {"passed": True}
+    assert session.writes[0][0] == "POST"
+    assert session.writes[0][2] is None
+
+
 async def test_listen_protect() -> None:
     """The updates start after the one the bootstrap names; only binary messages are passed on."""
     session = FakeSession()

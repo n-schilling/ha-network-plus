@@ -115,6 +115,17 @@ CONF_DRILL: Final = "drill"
 # entry: the gateway names the interface only for a while after the test
 CONF_SPEEDTEST_UPLINK: Final = "speedtest_uplink"
 
+# The last test of each alarm gateway by MAC, kept in the entry: Protect tells
+# the result once, in its answer, and keeps no time
+CONF_GATEWAY_TESTS: Final = "gateway_tests"
+
+# The last glass breaks of each sensor by MAC, oldest first, kept in the entry:
+# Protect has only the last one, and drops it when it is acknowledged there
+CONF_GLASS_BREAKS: Final = "glass_breaks"
+GLASS_BREAKS_KEPT: Final = 20
+# How far back Protect's event log is asked for them, once per start
+GLASS_BREAKS_LOOK_BACK: Final = timedelta(days=90)
+
 # After the switch turned the preferred uplink on again, the gateway takes up to
 # two minutes to route over it (live: 15 to 100 s). That long the backup still
 # counts as switched on on purpose; a backup that carries on after it does not

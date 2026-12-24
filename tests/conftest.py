@@ -456,6 +456,13 @@ class FakeConsole:
         self.protect_listen_calls = 0
         self.protect_changes: list[tuple[str, dict[str, Any]]] = []
         self.protect_write_error: Exception | None = None
+        self.sensor_alarms: list[dict[str, Any]] = []
+        self.sensor_alarms_error: Exception | None = None
+        self.sensor_alarm_calls = 0
+        # The test of an alarm gateway: its answer, and what holds it back
+        self.gateway_test: Any = {"passed": True, "battery": {}, "lte": {"networkState": "ready"}}
+        self.gateway_test_gate: asyncio.Event | None = None
+        self.gateway_tests: list[str] = []
         self.clients_error: Exception | None = None
         # Admin features: what the console answers about the user's rights and writes
         self.permissions: dict[str, list[str]] = {"network.management": ["admin"]}
@@ -541,10 +548,24 @@ class FakeConsole:
             await self.protect_gate.wait()
         return answer
 
+    async def get_sensor_alarms(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        self.sensor_alarm_calls += 1
+        if self.sensor_alarms_error:
+            raise self.sensor_alarms_error
+        return copy.deepcopy(self.sensor_alarms)
+
     async def change_protect_sensor(self, ident: str, changes: dict[str, Any]) -> None:
         if self.protect_write_error:
             raise self.protect_write_error
         self.protect_changes.append((ident, changes))
+
+    async def test_linkstation(self, ident: str) -> Any:
+        self.gateway_tests.append(ident)
+        if self.gateway_test_gate is not None:
+            await self.gateway_test_gate.wait()
+        if self.protect_write_error:
+            raise self.protect_write_error
+        return copy.deepcopy(self.gateway_test)
 
     async def listen_protect(
         self, on_packet: Callable[[bytes], None], on_connect: Callable[[], None]

@@ -30,11 +30,13 @@ published API. Every request goes through `NetworkClient._request` in
 | `GET …/rest/networkconf` | The local networks (`purpose` `corporate` or `guest`, `enabled`): name, `internet_access_enabled` and `lte_lan_enabled` (may use the cellular backup). Only these fields are taken over; the objects of uplinks and VPNs hold secrets (PPPoE passwords, VPN keys). Active clients carry `network_id` for the count per network | Every 60 s |
 | `GET …/v2/api/site/<site>/trafficroutes` | Routes with `enabled`, `kill_switch_enabled`, `matching_target` `INTERNET` and `target_devices` of type `NETWORK` or `ALL_CLIENTS` bind those networks to `network_id`, an uplink or a VPN client. 404 on a console without routes: none | Every 60 s |
 | `wss://…/wss/s/<site>/events?clients=v2` | `device:sync` messages with the same runtime objects, about once a second | Continuous |
-| `GET /proxy/protect/api/linkstations`, `GET /proxy/protect/api/sensors` | UniFi Protect: the SuperLink gateway's `power.battery`, `power.powerSource.activeSource`, `cellular.signalPercent` and `signalRsrp`; of sensors whose `featureFlags.alarmTypes` holds `glassBreak`: `glassBreakTriggeredAt` (ms) and `glassBreakSettings.isEnabled`. A gateway's object holds the modem's IMEI and SIM card numbers; only these fields are taken over | Every 60 s; every 5 min until it was readable once |
+| `GET /proxy/protect/api/linkstations`, `GET /proxy/protect/api/sensors` | UniFi Protect: the SuperLink gateway's `power.battery`, `power.powerSource.activeSource`, `cellular.signalPercent` and `signalRsrp`; of sensors whose `featureFlags.alarmTypes` holds `glassBreak`: `glassBreakTriggeredAt` (ms, empty again once it is acknowledged) and `glassBreakSettings.isEnabled`; of every sensor, for the page only, `mountType`, `isOpened`, `openStatusChangedAt`, `batteryStatus`, `isMotionDetected`, `motionDetectedAt`, `leakDetectedAt`, `tamperingDetectedAt` and `alarmTriggeredAt`. A gateway's object holds the modem's IMEI and SIM card numbers; only these fields are taken over | Every 60 s; every 5 min until it was readable once |
 | `sensors` of `type` `UP-AirQuality` in the same list | `airQuality.<reading>.{value,status}`, `airQualitySettings` (`<reading>Settings.{isEnabled,lowThreshold,highThreshold}`, `vapeSensitivitySettings`, `ringLed*`, `nightMode*`), `ledSettings.isEnabled`, `isConnected`, `latestFirmwareVersion`, `fwUpdateState` | Every 60 s |
 | `GET /proxy/protect/api/bootstrap` | Only `lastUpdateId`, the start for the updates; the object also holds secrets of the console | Per websocket connection |
 | `wss://…/proxy/protect/ws/updates?lastUpdateId=…` | Binary packets of two frames (header `>BBBxI`: type, format, deflated, size): the action (`action`, `modelKey`, `id`) and the changed fields | Continuous, once Protect has a sensor |
 | `PATCH /proxy/protect/api/sensors/<id>` | Changed settings of an air quality sensor, with the admin user | On demand, with the controls |
+| `POST /proxy/protect/api/linkstations/<id>/backup-test` | "Run Test" of a SuperLink gateway, with the admin user: `passed`, `battery.reason`, `lte.reason`, `lte.networkState`; Protect keeps no time of it | On pressing |
+| `GET /proxy/protect/api/events?types=sensorAlarm&start&end` | Protect's event log: `start` (ms), `metadata.sensorId.text`, `metadata.alarmType.text` `glassBreak`. The glass breaks before the start | Once per start, with a glass-break sensor |
 | `GET …/stat/sysinfo` | The console's time zone (`timezone`), which the days of its reports are in. Falls back to Home Assistant's | Once, with a billing day |
 | `POST …/stat/report/{daily,monthly}.ap` `{"attrs": ["lte_rxbytes", "lte_txbytes", "time"], "macs": [...], "start", "end"}` | The LTE bytes per day and per month, for a billing day other than the 1st. Rows carry `ap` (MAC) and `time` (ms, midnight in the console's time zone); bytes are floats. Retention by default: daily 90 days, monthly a year (`data_retention_time_in_hours_for_*` in `stat/sysinfo`) | Hourly and on a new day, with a billing day |
 | `GET /api/users/self` | Whether the admin user may change the Network configuration (`permissions["network.management"]` holds `admin`) | Config flow |
@@ -199,6 +201,15 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   clock that differs hides or stretches it. The first read of a sensor after a
   start has nothing to compare with; there the time's age decides. While it is
   on, the sensor stays available even if Protect lost the device.
+- **Glass break history:** the last `GLASS_BREAKS_KEPT` of each sensor are kept
+  in the config entry, since the sensor has only the last one until it is
+  acknowledged. `logged_breaks` adds those of Protect's event log at the start;
+  times within `SAME_BREAK` are one glass break.
+- **Gateway test:** `ProtectCoordinator.async_test_gateway` serves the button and
+  the page. The last result is kept in the config entry, as Protect has none. An
+  answer without `passed` is an error, not a failed test.
+- `ProtectState.listed` holds every sensor for the page; only `devices` get
+  devices and entities, the others have them in Home Assistant's integration.
 - An uplink entity is unavailable while the gateway stops reporting that
   uplink; "offline" is reported only when the gateway says so.
 - Entities are what automations and dashboards need. Details (latency and
@@ -292,8 +303,8 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   (`/protect/overview`) and Settings (`/settings/lines`, `/settings/backup`,
   `/settings/air`, `/settings/keep`); the pages of an area are an `ha-tab-group` below the
   header, which an area with a single page (Protect) does without. Protect
-  shows a card per SuperLink gateway, one table for all sensors of the alarm and
-  a card per air quality sensor; values of a device Protect does not
+  shows a card per SuperLink gateway and one table for all sensors, each with a
+  page of its own (`/protect/overview/<id>`), as a drill has; values of a device Protect does not
   reach are left out, as its entities are unavailable, except a glass break
   that just came in. The addresses of before
   go to their new place by `history.replaceState` (`/events`, `/speedtests`,
@@ -589,13 +600,16 @@ while the websocket was recorded. Observed:
 - The SIM flags in a fault: live, only a healthy SIM was seen (PIN required
   and verified, three tries left). What the console reports with a wrong PIN
   or a missing SIM, and which `lte_state` values exist, is unknown.
-- A real glass break: live, `glassBreakTriggeredAt` was only seen empty.
+- The metadata of a glass break in Protect's event log: the event was seen, its
+  `metadata` is taken from the library Home Assistant uses.
+- A failed test of a SuperLink gateway: its reasons, and the value of
+  `activeSource` on battery power (`battery` is assumed).
+- The fields of door, window, leak and motion sensors, taken from that library.
 - What `failover.backup.checks.hasInternet` of a SuperLink gateway stands for,
   and whether it is checked while the modem is idle; hence it is not read.
 - What Protect answers a user without access to it, or an admin user without
   write access to its sensors (403 is expected).
-- The integration's own connection to Protect's updates; the format is the one
-  the app UP-AirQuality MQTT Bridge reads.
+- The integration's own connection to Protect's updates.
 - The port fields on consoles other than the development one; there, the
   2.5G WAN port reported `speed` 2500, `full_duplex` true, `max_speed` 10000.
 - Clients of VPN servers (WireGuard, OpenVPN, L2TP): only Teleport was

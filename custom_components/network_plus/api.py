@@ -30,6 +30,8 @@ from .const import SITE
 from .model import normalize_mac
 
 TIMEOUT = ClientTimeout(total=15)
+# Protect answers the test of a gateway only when it is finished
+GATEWAY_TEST_TIMEOUT = ClientTimeout(total=60)
 # Seconds between websocket pings; a silent connection is noticed after twice that.
 HEARTBEAT = 30
 # The console protects writes with a token it hands out at login and with answers
@@ -199,6 +201,7 @@ class NetworkClient:
         body: Any = None,
         *,
         renew: bool = True,
+        limit: ClientTimeout = TIMEOUT,
     ) -> Any:
         """Send a request for a JSON document; log in first and once more when the session expired.
 
@@ -217,7 +220,7 @@ class NetworkClient:
                     f"{self._base}{path}",
                     json=body,
                     headers=headers,
-                    timeout=TIMEOUT,
+                    timeout=limit,
                     ssl=self._ssl,
                 ) as resp:
                     if resp.status == 401 and not renew:
@@ -314,6 +317,13 @@ class NetworkClient:
         """Return UniFi Protect's sensors."""
         return await self._get_protect("sensors")
 
+    async def get_sensor_alarms(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        """Return the alarms of sensors in Protect's event log, the newest first."""
+        return await self._get_protect(
+            "events?types=sensorAlarm&orderDirection=DESC&withoutDescriptions=false&limit=500"
+            f"&start={int(start.timestamp() * 1000)}&end={int(end.timestamp() * 1000)}"
+        )
+
     async def _get_protect(self, collection: str) -> list[dict[str, Any]]:
         body = await self._read_protect(collection)
         if not isinstance(body, list):
@@ -337,6 +347,17 @@ class NetworkClient:
     async def change_protect_sensor(self, ident: str, changes: dict[str, Any]) -> None:
         """Write changed settings of one of Protect's sensors; it takes the changed fields alone."""
         await self._request("PATCH", f"/proxy/protect/api/sensors/{ident}", changes)
+
+    async def test_linkstation(self, ident: str) -> Any:
+        """Test the battery and the modem of one of Protect's gateways; return its answer.
+
+        The same test as "Run Test" in Protect. It takes some seconds.
+        """
+        return await self._request(
+            "POST",
+            f"/proxy/protect/api/linkstations/{ident}/backup-test",
+            limit=GATEWAY_TEST_TIMEOUT,
+        )
 
     async def get_timezone(self) -> str | None:
         """Return the console's time zone, for example "Europe/Berlin"; None if not set."""

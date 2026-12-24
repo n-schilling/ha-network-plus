@@ -280,6 +280,9 @@
       },
       "run_backup_speedtest": {
         "name": "Run speed test over backup uplink"
+      },
+      "run_test": {
+        "name": "Run test"
       }
     },
     "event": {
@@ -529,6 +532,27 @@
       },
       "firmware_version": {
         "name": "Firmware version"
+      },
+      "test_result": {
+        "name": "Test result",
+        "state": {
+          "passed": "Passed",
+          "failed": "Failed"
+        },
+        "state_attributes": {
+          "battery_reason": {
+            "name": "Battery reason"
+          },
+          "lte_reason": {
+            "name": "LTE reason"
+          },
+          "lte_state": {
+            "name": "LTE state"
+          }
+        }
+      },
+      "last_test": {
+        "name": "Last test"
       }
     },
     "switch": {
@@ -639,6 +663,18 @@
     },
     "protect_not_allowed": {
       "message": "The admin user may not change devices in UniFi Protect."
+    },
+    "gateway_not_reached": {
+      "message": "UniFi Protect does not reach this gateway, so it cannot be tested."
+    },
+    "gateway_on_battery": {
+      "message": "The gateway runs on its battery; UniFi Protect offers no test then."
+    },
+    "gateway_test_running": {
+      "message": "A test of this gateway is already running."
+    },
+    "gateway_test_no_result": {
+      "message": "The gateway's test gave no result: {error}"
     }
   },
   "issues": {

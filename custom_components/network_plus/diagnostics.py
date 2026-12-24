@@ -21,6 +21,8 @@ from .const import (
     CONF_CERT_FINGERPRINT,
     CONF_DRILL,
     CONF_ENFORCED_AT,
+    CONF_GATEWAY_TESTS,
+    CONF_GLASS_BREAKS,
     CONF_SPEEDTEST_UPLINK,
 )
 from .coordinator import NetworkConfigEntry
@@ -63,6 +65,7 @@ ALARM_GATEWAY_FIELDS = (
     "signal",
     "rsrp",
 )
+GATEWAY_TEST_FIELDS = ("passed", "battery_reason", "lte_reason", "lte_state")
 GLASS_BREAK_FIELDS = ("model", "version", "online", "enabled")
 
 
@@ -90,6 +93,8 @@ async def async_get_config_entry_diagnostics(
                 CONF_ENFORCED_AT,
                 CONF_DRILL,
                 CONF_SPEEDTEST_UPLINK,
+                CONF_GATEWAY_TESTS,
+                CONF_GLASS_BREAKS,
             },
         ),
         "options": dict(entry.options),
@@ -121,7 +126,13 @@ async def async_get_config_entry_diagnostics(
         # The devices in UniFi Protect; None: no Protect, or not readable
         "protect": {
             "gateways": [
-                {field: getattr(gateway, field) for field in ALARM_GATEWAY_FIELDS}
+                {
+                    **{field: getattr(gateway, field) for field in ALARM_GATEWAY_FIELDS},
+                    # Without its time
+                    "test": {field: getattr(test, field) for field in GATEWAY_TEST_FIELDS}
+                    if (test := entry.runtime_data.protect.gateway_tests.get(gateway.mac))
+                    else None,
+                }
                 for gateway in protect.gateways.values()
             ],
             "glass_break": [

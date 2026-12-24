@@ -634,9 +634,11 @@ async def test_page_and_diagnostics(
     """The page gets values and safe zones; the diagnostics neither values nor names."""
     client = await hass_ws_client(hass)
     await client.send_json_auto_id({"type": "network_plus/overview"})
-    (air,) = (await client.receive_json())["result"]["console"]["protect"]["air"]
-    assert air["name"] == "Study"
-    assert air["online"] is True
+    (sensor,) = (await client.receive_json())["result"]["console"]["protect"]["sensors"]
+    assert sensor["name"] == "Study"
+    assert sensor["online"] is True
+    assert sensor["kind"] == "air"
+    air = sensor["air"]
     assert air["readings"][0] == {
         "key": "co2",
         "value": 655,

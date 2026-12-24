@@ -20,6 +20,7 @@ from custom_components.network_plus import async_remove_config_entry_device
 from custom_components.network_plus.api import NetworkAuthError, NetworkError, NetworkServerError
 from custom_components.network_plus.const import (
     DOMAIN,
+    GLASS_BREAKS_KEPT,
     PROTECT_MAX_AGE,
     PROTECT_PREFIX,
     PROTECT_RETRY_INTERVAL,
@@ -111,6 +112,113 @@ async def test_glass_break_is_on_for_a_while(
     assert glass is not None
     assert glass.state == STATE_OFF
     assert glass.attributes["last_break"] == NOW
+
+
+async def test_glass_break_stays_known_after_it_was_acknowledged(
+    hass: HomeAssistant,
+    alarm_entry: MockConfigEntry,
+    console: FakeConsole,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Protect drops the time then: the attribute keeps it, also over a restart."""
+    console.protect_sensors = [glass_break_sensor(last_break=NOW)]
+    await _poll(hass, alarm_entry)
+    console.protect_sensors = [glass_break_sensor()]
+    await _poll(hass, alarm_entry)
+    # Acknowledged at once: it still shows for its five minutes
+    assert _state(hass, GLASS) == STATE_ON
+    first = NOW + timedelta(hours=3)
+    freezer.tick(timedelta(hours=3))
+    for _ in range(2):
+        await _poll(hass, alarm_entry)
+        glass = hass.states.get(GLASS)
+        assert glass is not None
+        assert glass.state == STATE_OFF
+        assert glass.attributes["last_break"] == NOW
+        assert await hass.config_entries.async_reload(alarm_entry.entry_id)
+        await hass.async_block_till_done()
+    # The next ones count as new, and only the newest are kept
+    for minute in range(GLASS_BREAKS_KEPT):
+        at = NOW + timedelta(hours=3, minutes=minute)
+        console.protect_sensors = [glass_break_sensor(last_break=at)]
+        await _poll(hass, alarm_entry)
+        assert _state(hass, GLASS) == STATE_ON
+        kept = alarm_entry.runtime_data.protect.glass_breaks[GLASS_BREAK_MAC]
+        assert (kept[0], kept[-1]) == (NOW if minute < GLASS_BREAKS_KEPT - 1 else first, at)
+
+
+async def test_glass_breaks_of_the_event_log(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    console: FakeConsole,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """Those Protect logged before are in the history, once, and set off nothing."""
+    freezer.move_to(NOW)
+    last = NOW - timedelta(minutes=30)
+
+    def alarm(at: datetime, sensor: str = "s-1", kind: str = "glassBreak") -> dict[str, Any]:
+        return {
+            "start": int(at.timestamp() * 1000),
+            "metadata": {"sensorId": {"text": sensor}, "alarmType": {"text": kind}},
+        }
+
+    console.add_protect()
+    console.sensor_alarms = [
+        alarm(last + timedelta(milliseconds=400)),
+        alarm(NOW - timedelta(days=2)),
+        alarm(NOW - timedelta(days=3), kind="tamper"),
+        alarm(NOW - timedelta(days=4), sensor="gone"),
+        {"start": 1},
+    ]
+    console.protect_sensors = [glass_break_sensor(last_break=last)]
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    breaks = config_entry.runtime_data.protect.glass_breaks[GLASS_BREAK_MAC]
+    assert len(breaks) == 2
+    assert breaks[0] == NOW - timedelta(days=2)
+    assert _state(hass, GLASS) == STATE_OFF
+    # Asked once per start; an unreadable log leaves what is kept
+    await _poll(hass, config_entry)
+    assert console.sensor_alarm_calls == 1
+    console.sensor_alarms_error = NetworkServerError("HTTP 500")
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert console.sensor_alarm_calls == 2
+    assert config_entry.runtime_data.protect.glass_breaks[GLASS_BREAK_MAC] == breaks
+
+
+def test_full_battery_does_not_charge() -> None:
+    """Protect goes on to say "charging" for a full battery."""
+    raw = linkstation(battery=100)
+    raw["power"]["battery"]["state"] = "full"
+    assert parse_protect([raw], []).gateways[PROTECT_GATEWAY_MAC].charging is False
+
+
+def test_every_sensor_is_listed() -> None:
+    """The page lists all sensors by kind, also those without a device here."""
+    base = {"type": "USL-Entry", "marketName": "Entry", "state": "CONNECTED"}
+    door = {
+        **base,
+        "id": "e-1",
+        "mac": "02A1B2C3D4F1",
+        "name": "Front door",
+        "mountType": "door",
+        "isOpened": True,
+        "openStatusChangedAt": 1_700_000_000_000,
+        "batteryStatus": {"percentage": 90, "isLow": False},
+    }
+    leak = {**base, "id": "e-2", "mac": "02A1B2C3D4F2", "mountType": "leak", "isConnected": False}
+    other = {**base, "id": "e-3", "mac": "02A1B2C3D4F3", "mountType": "none"}
+    state = parse_protect([], [door, leak, other, glass_break_sensor(), {"mac": "02A1B2C3D4F4"}])
+    listed = list(state.listed.values())
+    assert [s.kind for s in listed] == ["contact", "leak", "other", "glass_break"]
+    assert (listed[0].opened, listed[0].battery, listed[0].battery_low) == (True, 90, False)
+    assert listed[0].opened_at == datetime.fromtimestamp(1_700_000_000, UTC)
+    assert listed[1].online is False
+    # Only the glass-break sensor has a device here
+    assert list(state.devices) == [GLASS_BREAK_MAC]
 
 
 async def test_glass_break_survives_a_restart(
@@ -329,6 +437,7 @@ async def test_diagnostics(
                 "power_source": "poe",
                 "signal": 60,
                 "rsrp": -95,
+                "test": None,
             }
         ],
         "glass_break": [

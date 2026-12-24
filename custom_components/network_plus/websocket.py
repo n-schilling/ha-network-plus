@@ -7,11 +7,13 @@ command of its own, so the line stays when the overview fails.
 
 from __future__ import annotations
 
+from datetime import datetime
 import math
 from typing import Any
 
 import probatio
 
+from homeassistant.components.button import DOMAIN as BUTTON_DOMAIN
 from homeassistant.components.sensor import DOMAIN as SENSOR_DOMAIN
 from homeassistant.components.websocket_api import (
     ActiveConnection,
@@ -23,6 +25,7 @@ from homeassistant.components.websocket_api import (
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback, valid_entity_id
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import entity_registry as er
 from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
@@ -44,9 +47,10 @@ from .const import (
     setting,
 )
 from .coordinator import NetworkConfigEntry
-from .entity import expected_speed
+from .entity import LAST_TEST, RUN_TEST, TEST_RESULT, expected_speed
 from .model import LanNetwork, LteBackup, NetworkState, Uplink, iso_text
-from .protect import AlarmGateway, GlassBreakSensor, ProtectState
+from .protect import AlarmGateway, GlassBreakSensor, ListedSensor, ProtectState
+from .protect_coordinator import ProtectCoordinator
 from .protect_device import ProtectDevice
 from .sensor import AIR_READINGS
 
@@ -62,6 +66,7 @@ async def async_register_websocket(hass: HomeAssistant) -> None:
     async_register_command(hass, websocket_settings)
     async_register_command(hass, websocket_save_settings)
     async_register_command(hass, websocket_start_backup_speedtest)
+    async_register_command(hass, websocket_test_gateway)
 
 
 @require_admin
@@ -109,7 +114,9 @@ def websocket_overview(
             "title": entry.title,
             **state_dict(entry, runtime.coordinator.data),
             # None without UniFi Protect, or while it cannot be read
-            "protect": None if (protect := runtime.protect.data) is None else _protect(protect),
+            "protect": None
+            if (protect := runtime.protect.data) is None
+            else _protect(hass, runtime.protect, protect),
             "admin": runtime.admin_client is not None,
             "backup_enforced": runtime.coordinator.backup_enforced,
             # The speed test over the backup uplink the page started or shows:
@@ -166,12 +173,13 @@ def state_dict(entry: NetworkConfigEntry, state: NetworkState) -> dict[str, Any]
     }
 
 
-def _protect(protect: ProtectState) -> dict[str, Any]:
-    """Return the alarm's gateways and sensors, and the air quality sensors."""
+def _protect(
+    hass: HomeAssistant, coordinator: ProtectCoordinator, protect: ProtectState
+) -> dict[str, Any]:
+    """Return the alarm's gateways and every sensor."""
     return {
-        "gateways": [_alarm_gateway(gateway) for gateway in protect.gateways.values()],
-        "sensors": [_glass_break(sensor) for sensor in protect.glass_break.values()],
-        "air": [_air(sensor) for sensor in protect.air.values()],
+        "gateways": [_alarm_gateway(hass, coordinator, g) for g in protect.gateways.values()],
+        "sensors": [_sensor(coordinator, protect, sensor) for sensor in protect.listed.values()],
     }
 
 
@@ -184,9 +192,26 @@ def _protect_device(device: ProtectDevice) -> dict[str, Any]:
     }
 
 
-def _alarm_gateway(gateway: AlarmGateway) -> dict[str, Any]:
+def _alarm_gateway(
+    hass: HomeAssistant, coordinator: ProtectCoordinator, gateway: AlarmGateway
+) -> dict[str, Any]:
+    test = coordinator.gateway_tests.get(gateway.mac)
+    registry = er.async_get(hass)
     return {
         **_protect_device(gateway),
+        "id": gateway.ident,
+        "test": test.as_dict() if test else None,
+        "testing": gateway.mac in coordinator.testing,
+        # For the automation the page offers; None without the entity
+        "entities": {
+            key: registry.async_get_entity_id(platform, DOMAIN, f"{gateway.mac}_{key}")
+            for platform, key in (
+                (BUTTON_DOMAIN, RUN_TEST),
+                (SENSOR_DOMAIN, TEST_RESULT),
+                (SENSOR_DOMAIN, LAST_TEST),
+                (SENSOR_DOMAIN, "battery"),
+            )
+        },
         "has_battery": gateway.has_battery,
         "has_lte": gateway.has_lte,
         "battery": gateway.battery,
@@ -197,18 +222,43 @@ def _alarm_gateway(gateway: AlarmGateway) -> dict[str, Any]:
     }
 
 
-def _glass_break(sensor: GlassBreakSensor) -> dict[str, Any]:
+def _sensor(
+    coordinator: ProtectCoordinator, protect: ProtectState, sensor: ListedSensor
+) -> dict[str, Any]:
+    glass_break = protect.glass_break.get(sensor.mac)
+    air = protect.air.get(sensor.mac)
     return {
         **_protect_device(sensor),
+        "id": sensor.ident,
+        "kind": sensor.kind,
+        "mount": sensor.mount,
+        "battery": sensor.battery,
+        "battery_low": sensor.battery_low,
+        "opened": sensor.opened,
+        "opened_at": iso_text(sensor.opened_at),
+        "motion": sensor.motion,
+        "motion_at": iso_text(sensor.motion_at),
+        "leak_at": iso_text(sensor.leak_at),
+        "tampered_at": iso_text(sensor.tampered_at),
+        "alarm_at": iso_text(sensor.alarm_at),
+        "glass_break": _glass_break(glass_break, coordinator.glass_breaks.get(sensor.mac, []))
+        if glass_break
+        else None,
+        "air": _air(air) if air else None,
+    }
+
+
+def _glass_break(sensor: GlassBreakSensor, breaks: list[datetime]) -> dict[str, Any]:
+    return {
         # None while the detection is off in Protect
         "detected": sensor.detected(dt_util.utcnow()),
-        "last_break": iso_text(sensor.last_break),
+        # The last ones, newest first
+        "breaks": [iso_text(at) for at in reversed(breaks)],
     }
 
 
 def _air(sensor: AirSensor) -> dict[str, Any]:
     return {
-        **_protect_device(sensor),
         "update_available": sensor.update_available,
         "vape_detected": sensor.vape_detected,
         "readings": [
@@ -485,6 +535,31 @@ async def websocket_start_backup_speedtest(
         return
     try:
         await entry.runtime_data.coordinator.async_start_backup_speedtest()
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "refused", str(err))
+        return
+    connection.send_result(msg["id"], None)
+
+
+@require_admin
+@websocket_command(
+    {
+        probatio.Required("type"): "network_plus/test_gateway",
+        probatio.Required("entry_id"): str,
+        probatio.Required("gateway"): str,
+    }
+)
+@async_response
+async def websocket_test_gateway(
+    hass: HomeAssistant, connection: ActiveConnection, msg: dict[str, Any]
+) -> None:
+    """Test an alarm gateway's battery and modem, as its button does; answers when it is done."""
+    entry = _loaded_entry(hass, msg["entry_id"])
+    if entry is None:
+        connection.send_error(msg["id"], "not_found", "No such console")
+        return
+    try:
+        await entry.runtime_data.protect.async_test_gateway(msg["gateway"])
     except HomeAssistantError as err:
         connection.send_error(msg["id"], "refused", str(err))
         return

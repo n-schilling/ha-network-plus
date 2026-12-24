@@ -34,6 +34,7 @@ if (!customElements.get("network-plus-panel")) {
     // The areas: mdi:wan, mdi:speedometer, mdi:remote-desktop, mdi:shield-home, mdi:cog
     cog: "M12,15.5A3.5,3.5 0 0,1 8.5,12A3.5,3.5 0 0,1 12,8.5A3.5,3.5 0 0,1 15.5,12A3.5,3.5 0 0,1 12,15.5M19.43,12.97C19.47,12.65 19.5,12.33 19.5,12C19.5,11.67 19.47,11.34 19.43,11L21.54,9.37C21.73,9.22 21.78,8.95 21.66,8.73L19.66,5.27C19.54,5.05 19.27,4.96 19.05,5.05L16.56,6.05C16.04,5.66 15.5,5.32 14.87,5.07L14.5,2.42C14.46,2.18 14.25,2 14,2H10C9.75,2 9.54,2.18 9.5,2.42L9.13,5.07C8.5,5.32 7.96,5.66 7.44,6.05L4.95,5.05C4.73,4.96 4.46,5.05 4.34,5.27L2.34,8.73C2.21,8.95 2.27,9.22 2.46,9.37L4.57,11C4.53,11.34 4.5,11.67 4.5,12C4.5,12.33 4.53,12.65 4.57,12.97L2.46,14.63C2.27,14.78 2.21,15.05 2.34,15.27L4.34,18.73C4.46,18.95 4.73,19.03 4.95,18.95L7.44,17.94C7.96,18.34 8.5,18.68 9.13,18.93L9.5,21.58C9.54,21.82 9.75,22 10,22H14C14.25,22 14.46,21.82 14.5,21.58L14.87,18.93C15.5,18.67 16.04,18.34 16.56,17.94L19.05,18.95C19.27,19.03 19.54,18.95 19.66,18.73L21.66,15.27C21.78,15.05 21.73,14.78 21.54,14.63L19.43,12.97Z",
     // mdi:arrow-left, back to the list
+    back: "M20,11V13H8L13.5,18.5L12.08,19.92L4.16,12L12.08,4.08L13.5,5.5L8,11H20Z",
     // mdi:content-save, the save button
     save: "M15,9H5V5H15M12,19A3,3 0 0,1 9,16A3,3 0 0,1 12,13A3,3 0 0,1 15,16A3,3 0 0,1 12,19M17,3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V7L17,3Z",
     wan: "M12,2A8,8 0 0,0 4,10C4,14.03 7,17.42 11,17.93V19H10A1,1 0 0,0 9,20H2V22H9A1,1 0 0,0 10,23H14A1,1 0 0,0 15,22H22V20H15A1,1 0 0,0 14,19H13V17.93C17,17.43 20,14.03 20,10A8,8 0 0,0 12,2M12,4C12,4 12.74,5.28 13.26,7H10.74C11.26,5.28 12,4 12,4M9.77,4.43C9.5,4.93 9.09,5.84 8.74,7H6.81C7.5,5.84 8.5,4.93 9.77,4.43M14.23,4.44C15.5,4.94 16.5,5.84 17.19,7H15.26C14.91,5.84 14.5,4.93 14.23,4.44M6.09,9H8.32C8.28,9.33 8.25,9.66 8.25,10C8.25,10.34 8.28,10.67 8.32,11H6.09C6.03,10.67 6,10.34 6,10C6,9.66 6.03,9.33 6.09,9M10.32,9H13.68C13.72,9.33 13.75,9.66 13.75,10C13.75,10.34 13.72,10.67 13.68,11H10.32C10.28,10.67 10.25,10.34 10.25,10C10.25,9.66 10.28,9.33 10.32,9M15.68,9H17.91C17.97,9.33 18,9.66 18,10C18,10.34 17.97,10.67 17.91,11H15.68C15.72,10.67 15.75,10.34 15.75,10C15.75,9.66 15.72,9.33 15.68,9M6.81,13H8.74C9.09,14.16 9.5,15.07 9.77,15.56C8.5,15.06 7.5,14.16 6.81,13M10.74,13H13.26C12.74,14.72 12,16 12,16C12,16 11.26,14.72 10.74,13M15.26,13H17.19C16.5,14.16 15.5,15.07 14.23,15.57C14.5,15.07 14.91,14.16 15.26,13Z",
@@ -211,9 +212,19 @@ if (!customElements.get("network-plus-panel")) {
       alarmGatewayHelp: "The gateway of the alarm's sensors as UniFi Protect reports it. LTE signal: RSRP, closer to zero is better. The alarm itself is armed and set up in UniFi Protect.",
       battery: "Battery", charging: "charging", powerSource: "Power source", power_poe: "PoE", power_battery: "Battery",
       lteSignal: "LTE signal", notReached: "UniFi Protect does not reach this gateway, so its values are unknown.",
-      sensors: "Sensors", sensorsHelp: "The glass-break sensors of the alarm. UniFi Protect keeps the time of the last glass break only; the state shows it for five minutes after it came in here.",
-      noSensors: "UniFi Protect knows no glass-break sensor.", connection: "Connection", lastGlassBreak: "Last glass break",
+      sensors: "Sensors", sensorsHelp: "Every sensor UniFi Protect lists, also those whose entities come from Home Assistant's own integration. A glass break shows as state for five minutes; its time stays here, also after it was acknowledged in UniFi Protect.",
+      noSensors: "UniFi Protect lists no sensor.", connection: "Connection",
       glassBreak: "Glass break", noGlassBreak: "No glass break", noBreakYet: "none yet", detectionOff: "Detection off",
+      gwTest: "Run test", gwTesting: "The test is running …", gwLastTest: "Last test", gwPassed: "Passed", gwFailed: "Failed",
+      gwNever: "none from here yet", gwNeedsAdmin: "The test needs the admin features (Reconfigure).",
+      gwTestHelp: "The same test of the battery and the modem as “Run Test” in UniFi Protect. Protect keeps no time of it, so only tests started from Home Assistant count here. It cannot run on battery power.",
+      gwOnBattery: "On battery power UniFi Protect offers no test.",
+      gwAutomation: "As automation", gwAutomationHelp: "Tests the gateway every 7 days and reports only a failure. Paste it into a new automation (Edit in YAML) and change the last action to your own notification.",
+      gwAutoAlias: "Test the alarm gateway every 7 days", gwAutoTitle: "Alarm gateway: test failed",
+      copy: "Copy", copied: "Copied", backToSensors: "All sensors", sensorMissing: "UniFi Protect does not list this sensor.",
+      lastEvents: "Last events", glassBreaks: "Glass breaks", glassBreaksHelp: "The last 20 glass breaks that came in here. UniFi Protect itself has only the last one, until it is acknowledged there.", closed: "Closed", opened: "Open", sinceOpened: "Last opened or closed", motion: "Motion", lastMotion: "Last motion",
+      leak: "Water", dry: "Dry", lastLeak: "Water since", tampered: "Tampered", tamperedSince: "Tampered since", lastAlarm: "Last alarm",
+      vaping: "Vaping detected", batteryLow: "low", mount: "Mounted on", mount_door: "Door", mount_window: "Window", mount_garage: "Garage door", mount_leak: "Floor (water)", openSensor: "Tap a sensor for its details.",
       subAir: "Air quality",
       cardAir: "Readings",
       field_air_interval_seconds: "New value at most every",
@@ -365,9 +376,19 @@ if (!customElements.get("network-plus-panel")) {
       alarmGatewayHelp: "Das Gateway der Alarmsensoren, wie UniFi Protect es meldet. LTE-Empfang: RSRP, näher an null ist besser. Scharfgeschaltet und eingerichtet wird der Alarm in UniFi Protect.",
       battery: "Akku", charging: "lädt", powerSource: "Stromquelle", power_poe: "PoE", power_battery: "Akku",
       lteSignal: "LTE-Empfang", notReached: "UniFi Protect erreicht dieses Gateway nicht, seine Werte sind deshalb unbekannt.",
-      sensors: "Sensoren", sensorsHelp: "Die Glasbruchsensoren des Alarms. UniFi Protect merkt sich nur die Zeit des letzten Glasbruchs; der Zustand zeigt ihn fünf Minuten lang, nachdem er hier angekommen ist.",
-      noSensors: "UniFi Protect kennt keinen Glasbruchsensor.", connection: "Verbindung", lastGlassBreak: "Letzter Glasbruch",
+      sensors: "Sensoren", sensorsHelp: "Alle Sensoren, die UniFi Protect führt, auch die, deren Entitäten aus der eigenen Integration von Home Assistant kommen. Ein Glasbruch steht fünf Minuten im Zustand; seine Zeit bleibt hier, auch wenn er in UniFi Protect bestätigt wurde.",
+      noSensors: "UniFi Protect führt keinen Sensor.", connection: "Verbindung",
       glassBreak: "Glasbruch", noGlassBreak: "Kein Glasbruch", noBreakYet: "noch keiner", detectionOff: "Erkennung aus",
+      gwTest: "Test starten", gwTesting: "Der Test läuft …", gwLastTest: "Letzter Test", gwPassed: "Bestanden", gwFailed: "Fehlgeschlagen",
+      gwNever: "von hier noch keiner", gwNeedsAdmin: "Der Test braucht die Admin-Funktionen (Neu konfigurieren).",
+      gwTestHelp: "Derselbe Test von Akku und Modem wie „Run Test“ in UniFi Protect. Protect merkt sich keine Zeit dazu, deshalb zählen hier nur Tests, die aus Home Assistant gestartet wurden. Im Akkubetrieb geht er nicht.",
+      gwOnBattery: "Im Akkubetrieb bietet UniFi Protect keinen Test an.",
+      gwAutomation: "Als Automation", gwAutomationHelp: "Testet das Gateway alle 7 Tage und meldet nur einen Fehler. In eine neue Automation einfügen (In YAML bearbeiten) und die letzte Aktion durch die eigene Benachrichtigung ersetzen.",
+      gwAutoAlias: "Alarm-Gateway alle 7 Tage testen", gwAutoTitle: "Alarm-Gateway: Test fehlgeschlagen",
+      copy: "Kopieren", copied: "Kopiert", backToSensors: "Alle Sensoren", sensorMissing: "UniFi Protect führt diesen Sensor nicht.",
+      lastEvents: "Letzte Ereignisse", glassBreaks: "Glasbrüche", glassBreaksHelp: "Die letzten 20 Glasbrüche, die hier angekommen sind. UniFi Protect selbst hat nur den letzten, bis er dort bestätigt wird.", closed: "Geschlossen", opened: "Offen", sinceOpened: "Zuletzt geöffnet oder geschlossen", motion: "Bewegung", lastMotion: "Letzte Bewegung",
+      leak: "Wasser", dry: "Trocken", lastLeak: "Wasser seit", tampered: "Manipulation", tamperedSince: "Manipulation seit", lastAlarm: "Letzter Alarm",
+      vaping: "Vapen erkannt", batteryLow: "schwach", mount: "Montiert an", mount_door: "Tür", mount_window: "Fenster", mount_garage: "Garagentor", mount_leak: "Boden (Wasser)", openSensor: "Einen Sensor antippen für seine Details.",
       subAir: "Luftqualität",
       cardAir: "Messwerte",
       field_air_interval_seconds: "Neuer Wert höchstens alle",
@@ -522,8 +543,8 @@ if (!customElements.get("network-plus-panel")) {
       this._href = href;
       this._route = { prefix: PANEL_PATH, path: `/${area[0]}/${parts[1]}` };
       this._tab = parts[1];
-      // A drill's steps: /tests/drills/<start of the drill>
-      this._detail = parts[1] === "drills" && parts[2] ? decodeURIComponent(parts[2]) : null;
+      // A drill's steps: /tests/drills/<start of the drill>; a sensor: /protect/overview/<ID>
+      this._detail = (parts[1] === "drills" || parts[1] === "overview") && parts[2] ? decodeURIComponent(parts[2]) : null;
       if (wanted && wanted !== this._chosen) {
         this._chosen = wanted;
         this._data = null;
@@ -583,6 +604,18 @@ if (!customElements.get("network-plus-panel")) {
     // One drill: its start in the address, so back and reload keep it
     _openDrill(at) {
       navigate(this._path("tests", `drills/${encodeURIComponent(at)}`));
+    }
+
+    // The row of a table that opens its details
+    _openRow(e) {
+      const row = e.target.closest?.("tr.link")?.dataset;
+      if (row?.drill) this._openDrill(row.drill);
+      if (row?.sensor) this._openSensor(row.sensor);
+    }
+
+    // One sensor of UniFi Protect, by its ID; none: back to the list
+    _openSensor(id) {
+      navigate(this._path("protect", id ? `overview/${encodeURIComponent(id)}` : "overview"));
     }
 
     // Fetches the page's data over the WebSocket; refresh calls it again. An answer
@@ -695,12 +728,13 @@ if (!customElements.get("network-plus-panel")) {
         if (this._detail && e.target.closest?.("ha-tab-group-tab")?.getAttribute("panel") === this._tab) {
           navigate(this._path("tests", this._tab));
         }
-        const row = e.target.closest?.("tr[data-drill]");
-        if (row) this._openDrill(row.dataset.drill);
+        if (act === "gateway-test") this._testGateway(e.target.closest("[data-id]").dataset.id);
+        if (act === "sensors") this._openSensor();
+        if (act === "copy") this._copy(e.target.closest("[data-act]"));
+        this._openRow(e);
       });
       root.addEventListener("keydown", (e) => {
-        const row = e.key === "Enter" && e.target.closest?.("tr[data-drill]");
-        if (row) this._openDrill(row.dataset.drill);
+        if (e.key === "Enter") this._openRow(e);
       });
       // Home Assistant's tabs of the pages of an area
       root.addEventListener("wa-tab-show", (e) => {
@@ -819,7 +853,7 @@ if (!customElements.get("network-plus-panel")) {
         case "now": return this._remoteNow(c);
         case "sessions": return this._sessions(c);
         case "devices": return this._known(c);
-        case "overview": return this._protect(c.protect);
+        case "overview": return this._protect(c);
         case "lines":
         case "backup":
         case "air":
@@ -1522,17 +1556,19 @@ if (!customElements.get("network-plus-panel")) {
       return this._card(esc(this._t("subDevices")), body, this._t("knownHelp"));
     }
 
-    // Protect: the SuperLink gateways, the alarm's sensors, then a card per air quality sensor
-    _protect(p) {
+    // Protect: the SuperLink gateways and a table of every sensor, or one sensor's details
+    _protect(c) {
+      const p = c.protect;
       if (!p) return this._alert("info", this._t("protectUnknown"), this._t("protectUnknownWhy"));
+      if (this._detail) return this._sensorDetail(p.sensors.find((s) => s.id === this._detail));
       const gateways = p.gateways.length
-        ? p.gateways.map((g) => this._alarmGateway(g)).join("")
+        ? p.gateways.map((g) => this._alarmGateway(g, c.admin)).join("")
         : this._card("SuperLink", `<div class="muted">${esc(this._t("noAlarmGateway"))}</div>`);
-      return gateways + this._alarmSensors(p.sensors) + p.air.map((a) => this._airSensor(a)).join("");
+      return gateways + this._sensorList(p.sensors);
     }
 
     // What Protect last heard of a gateway it does not reach is no value of now: –
-    _alarmGateway(g) {
+    _alarmGateway(g, admin) {
       const battery = g.online && Number.isFinite(g.battery)
         ? `${this._num(g.battery)} %${g.charging ? ` · ${esc(this._t("charging"))}` : ""}` : "–";
       // Protect's own word for a source without a text here
@@ -1547,32 +1583,180 @@ if (!customElements.get("network-plus-panel")) {
           g.has_battery && [this._t("battery"), battery],
           [this._t("powerSource"), source],
           g.has_lte && [this._t("lteSignal"), signal],
-        ]), this._t("alarmGatewayHelp"));
+          g.id && admin && [this._t("gwLastTest"), this._testResult(g.test)],
+        ]) + this._gatewayTest(g, admin), this._t("alarmGatewayHelp"));
     }
 
-    // One row per sensor, so more of them only make the table longer
-    _alarmSensors(sensors) {
-      const state = (s) => {
-        // Also of a sensor that is gone right after it: torn down, or its link lost
-        if (s.detected) return this._badge(this._t("glassBreak"), "err", "alert");
-        if (!s.online) return "–";
-        if (s.detected == null) return this._badge(this._t("detectionOff"), "unknown", "unknown");
-        return this._badge(this._t("noGlassBreak"), "ok", "ok");
-      };
+    // When the last test was, how it ended and, if it failed, why in Protect's own words
+    _testResult(test) {
+      if (!test) return esc(this._t("gwNever"));
+      const why = test.passed ? [] : [
+        test.battery_reason && `${this._t("battery")}: ${test.battery_reason}`,
+        test.lte_reason && `LTE: ${test.lte_reason}`,
+        test.lte_state && `LTE: ${test.lte_state}`,
+      ].filter(Boolean);
+      return `${this._badge(this._t(test.passed ? "gwPassed" : "gwFailed"), test.passed ? "ok" : "err", test.passed ? "ok" : "alert")} ` +
+        `${esc(this._when(test.at))}${why.length ? `<div class="supporting">${esc([...new Set(why)].join(" · "))}</div>` : ""}`;
+    }
+
+    // The button of the test, and the test as an automation to copy
+    _gatewayTest(g, admin) {
+      if (!g.id) return "";
+      if (!admin) return `<div class="supporting">${esc(this._t("gwNeedsAdmin"))}</div>`;
+      const running = g.testing || this._testing === g.id;
+      const onBattery = g.power_source === "battery";
+      const note = this._testNote?.id === g.id ? this._alert("error", this._testNote.text, this._testNote.detail) : "";
+      const e = g.entities;
+      const code = e.run_test && e.test_result && e.last_test
+        ? `<details><summary>${esc(this._t("gwAutomation"))}</summary><p class="supporting">${esc(this._t("gwAutomationHelp"))}</p>` +
+          `<pre class="code">${esc(this._testAutomation(e))}</pre><ha-button appearance="plain" data-act="copy">${esc(this._t("copy"))}</ha-button></details>` : "";
+      return `${note}<div class="testrow"><ha-button data-act="gateway-test" data-id="${esc(g.id)}"${running || onBattery || !g.online ? " disabled" : ""}>` +
+        `${esc(this._t(running ? "gwTesting" : "gwTest"))}</ha-button>${this._help(this._t("gwTestHelp"))}` +
+        `${onBattery && g.online ? `<span class="muted">${esc(this._t("gwOnBattery"))}</span>` : ""}</div>${code}`;
+    }
+
+    // Asks every day, so a day Home Assistant was off is made up for the next one
+    _testAutomation(e) {
+      const onMains = e.battery ? [
+        "  - condition: template",
+        `    value_template: "{{ not is_state_attr('${e.battery}', 'power_source', 'battery') }}"`,
+      ] : [];
+      return [
+        `alias: "${this._t("gwAutoAlias")}"`,
+        "triggers:",
+        "  - trigger: time",
+        '    at: "10:00:00"',
+        "conditions:",
+        "  - condition: template",
+        "    value_template: >-",
+        `      {% set last = states('${e.last_test}') | as_datetime(none) %}`,
+        "      {{ last is none or now() - last > timedelta(days=6, hours=12) }}",
+        ...onMains,
+        "actions:",
+        "  - action: button.press",
+        "    target:",
+        `      entity_id: ${e.run_test}`,
+        "    continue_on_error: true",
+        "  - condition: template",
+        "    value_template: >-",
+        `      {% set last = states('${e.last_test}') | as_datetime(none) %}`,
+        `      {{ not is_state('${e.test_result}', 'passed')`,
+        "         or last is none or now() - last > timedelta(minutes=5) }}",
+        "  - action: persistent_notification.create",
+        "    data:",
+        `      title: "${this._t("gwAutoTitle")}"`,
+        "      message: >-",
+        `        ${this._t("battery")}: {{ state_attr('${e.test_result}', 'battery_reason') or '–' }},`,
+        `        LTE: {{ state_attr('${e.test_result}', 'lte_reason') or '–' }}`,
+        "mode: single",
+      ].join("\n");
+    }
+
+    async _testGateway(id) {
+      const entryId = this._data?.console?.entry_id;
+      if (!entryId || this._testing) return;
+      this._testing = id;
+      this._testNote = null;
+      this._render();
+      try {
+        await this._hass.callWS({ type: `${DOMAIN}/test_gateway`, entry_id: entryId, gateway: id });
+      } catch (err) {
+        this._testNote = { id, ...this._error(err) };
+      }
+      this._testing = null;
+      this._load();
+    }
+
+    // Without the clipboard (Home Assistant without TLS) the text is selected to be copied by hand
+    async _copy(button) {
+      const code = button.closest("details").querySelector(".code");
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        button.textContent = this._t("copied");
+      } catch {
+        window.getSelection().selectAllChildren(code);
+      }
+    }
+
+    // A sensor's state as a badge; one Protect does not reach has none
+    _sensorState(s) {
+      // Also of a sensor that is gone right after it: torn down, or its link lost
+      if (s.glass_break?.detected) return this._badge(this._t("glassBreak"), "err", "alert");
+      if (!s.online) return "–";
+      if (s.tampered_at) return this._badge(this._t("tampered"), "err", "alert");
+      if (s.leak_at) return this._badge(this._t("leak"), "err", "alert");
+      const ok = (key) => this._badge(this._t(key), "ok", "ok");
+      switch (s.kind) {
+        case "glass_break":
+          return s.glass_break.detected == null ? this._badge(this._t("detectionOff"), "unknown", "unknown") : ok("noGlassBreak");
+        case "air":
+          if (s.air.vape_detected) return this._badge(this._t("vaping"), "err", "alert");
+          return s.air.readings.some((r) => r.outside) ? this._badge(this._t("outsideZone"), "warn", "alert") : ok("rating_safe");
+        case "contact":
+          if (s.opened == null) return "–";
+          return s.opened ? this._badge(this._t("opened"), "warn", "alert") : ok("closed");
+        case "leak": return ok("dry");
+        default: return s.motion ? this._badge(this._t("motion"), "warn", "alert") : "–";
+      }
+    }
+
+    // When what the sensor is there for last happened; of glass breaks the last three
+    _sensorEvents(s) {
+      if (s.kind === "glass_break") {
+        const breaks = s.glass_break.breaks;
+        return breaks.length ? breaks.slice(0, 3).map((at) => this._when(at)) : [this._t("noBreakYet")];
+      }
+      const at = { air: null, contact: s.opened_at, leak: s.leak_at }[s.kind];
+      return [this._when(at === undefined ? s.alarm_at || s.motion_at : at)];
+    }
+
+    _sensorBattery(s) {
+      if (!s.online || (s.battery == null && !s.battery_low)) return "–";
+      return [s.battery != null && `${this._num(s.battery)} %`, s.battery_low && this._t("batteryLow")].filter(Boolean).join(" · ");
+    }
+
+    // One row per sensor, which opens its details
+    _sensorList(sensors) {
       const body = sensors.length
-        ? `<div class="scroll"><table class="data"><tr>${["name", "model", "connection", "state", "lastGlassBreak"].map((key) => `<th>${esc(this._t(key))}</th>`).join("")}</tr>` +
-          sensors.map((s) => `<tr><td>${esc(s.name)}</td><td>${esc(s.model)}</td><td>${this._online(s.online)}</td><td>${state(s)}</td>` +
-            `<td>${esc(s.last_break ? this._when(s.last_break) : this._t("noBreakYet"))}</td></tr>`).join("") + `</table></div>`
+        ? `<div class="scroll"><table class="data"><tr>${["name", "model", "connection", "state", "battery", "lastEvents"].map((key) => `<th>${esc(this._t(key))}</th>`).join("")}</tr>` +
+          sensors.map((s) => `<tr class="link" data-sensor="${esc(s.id)}" tabindex="0" role="link"><td>${esc(s.name)}</td><td>${esc(s.model)}</td><td>${this._online(s.online)}</td>` +
+            `<td>${this._sensorState(s)}</td><td>${esc(this._sensorBattery(s))}</td><td>${this._sensorEvents(s).map(esc).join("<br>")}</td></tr>`).join("") + `</table></div>`
         : `<div class="muted">${esc(this._t("noSensors"))}</div>`;
-      return this._card(esc(this._t("sensors")), body, this._t("sensorsHelp"));
+      return this._card(esc(this._t("sensors")), body, `${this._t("sensorsHelp")} ${this._t("openSensor")}`);
+    }
+
+    // Protect › one sensor: what it reports, and the readings of an air quality sensor
+    _sensorDetail(s) {
+      const back = `<div><ha-button appearance="plain" data-act="sensors"><ha-svg-icon slot="start" path="${MDI.back}"></ha-svg-icon>${esc(this._t("backToSensors"))}</ha-button></div>`;
+      if (!s) return back + this._alert("warning", this._t("sensorMissing"));
+      const at = (key, iso) => iso && [this._t(key), esc(this._when(iso))];
+      const head = `<span>${esc(s.name)}</span> <span class="muted head-note">${esc([s.model, s.version].filter(Boolean).join(" · "))}</span>` +
+        `<span class="badges">${s.air?.update_available ? this._badge(this._t("airUpdate"), "warn") : ""}${this._online(s.online)}</span>`;
+      const battery = this._sensorBattery(s);
+      const card = this._card(head, this._kv([
+        [this._t("state"), this._sensorState(s)],
+        battery !== "–" && [this._t("battery"), esc(battery)],
+        // Protect's own word for a mount without a text here
+        s.mount && s.mount !== "none" && [this._t("mount"), esc(this._texts[`mount_${s.mount}`] || s.mount)],
+        s.kind === "contact" && at("sinceOpened", s.opened_at),
+        at("lastMotion", s.motion_at),
+        at("lastLeak", s.leak_at),
+        at("tamperedSince", s.tampered_at),
+        at("lastAlarm", s.alarm_at),
+      ]));
+      const breaks = s.glass_break && this._card(esc(this._t("glassBreaks")), s.glass_break.breaks.length
+        ? s.glass_break.breaks.map((at) => this._item(this._mark("alert", "alert", this._t("glassBreak")), null, this._when(at))).join("")
+        : `<div class="muted">${esc(this._t("noBreakYet"))}</div>`, this._t("glassBreaksHelp"), s.glass_break.breaks.length ? "list" : "");
+      return back + card + (breaks || "") + (s.air ? this._airReadings(s) : "");
     }
 
     // A reading per row, with Protect's rating and the safe zone where one is set
-    _airSensor(a) {
-      const value = (r) => (a.online && Number.isFinite(r.value)
+    _airReadings(s) {
+      const a = s.air;
+      const value = (r) => (s.online && Number.isFinite(r.value)
         ? `${this._num(r.value, Number.isInteger(r.value) ? 0 : 1)}${r.unit && r.unit !== "idx" ? ` ${esc(r.unit)}` : ""}` : "–");
       const rating = (r) => {
-        if (!a.online) return "–";
+        if (!s.online) return "–";
         if (r.outside) return this._badge(this._t("outsideZone"), "warn", "alert");
         if (!r.status || r.status === "unknown") return "–";
         // Protect's own word for a rating without a text or colour here
@@ -1582,13 +1766,11 @@ if (!customElements.get("network-plus-panel")) {
       const zone = (r) => (r.low == null && r.high == null ? "–"
         : r.low == null ? `≤ ${this._num(r.high)}` : r.high == null ? `≥ ${this._num(r.low)}` : `${this._num(r.low)} – ${this._num(r.high)}`);
       const zones = a.readings.some((r) => r.low != null || r.high != null);
-      const head = `<span>${esc(a.name)}</span> <span class="muted head-note">${esc([a.model, a.version].filter(Boolean).join(" · "))}</span>` +
-        `<span class="badges">${a.update_available ? this._badge(this._t("airUpdate"), "warn") : ""}${this._online(a.online)}</span>`;
       const body = a.readings.length
         ? `<div class="scroll"><table class="data"><tr><th>${esc(this._t("airReading"))}</th><th class="n">${esc(this._t("airValue"))}</th><th>${esc(this._t("airRating"))}</th>${zones ? `<th>${esc(this._t("safeZone"))}</th>` : ""}</tr>` +
           a.readings.map((r) => `<tr><td>${esc(this._t(`air_${r.key}`))}</td><td class="n">${value(r)}</td><td>${rating(r)}</td>${zones ? `<td>${zone(r)}</td>` : ""}</tr>`).join("") + `</table></div>`
         : `<div class="muted">${esc(this._t("noReadings"))}</div>`;
-      return this._card(head, body, this._t("airHelp"));
+      return this._card(esc(this._t("cardAir")), body, this._t("airHelp"));
     }
   }
 
@@ -1643,7 +1825,7 @@ if (!customElements.get("network-plus-panel")) {
     .badges { display: inline-flex; gap: 4px; flex-wrap: wrap; }
     ha-badge { --ha-badge-size: 26px; --ha-badge-icon-size: 16px; vertical-align: middle; }
     /* As wide as its word, not as its column */
-    table.data ha-badge { display: inline-block; }
+    table.data ha-badge, table.kv ha-badge { display: inline-block; }
     .bad { color: var(--error-color, #db4437); }
     .day { margin: 0; padding: 12px 16px 4px; font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);
       color: var(--secondary-text-color); }
@@ -1654,6 +1836,11 @@ if (!customElements.get("network-plus-panel")) {
     .text { display: flex; flex: 1; flex-direction: column; min-width: 0; }
     .headline { line-height: 20px; }
     .supporting { font-size: var(--ha-font-size-s, 12px); line-height: 16px; color: var(--secondary-text-color); margin-top: 2px; }
+    .testrow { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 12px; }
+    details { margin-top: 8px; }
+    summary { cursor: pointer; }
+    .code { margin: 8px 0; padding: 12px; overflow-x: auto; border-radius: var(--ha-border-radius-md, 8px); background: var(--secondary-background-color);
+      font-family: var(--ha-font-family-code, monospace); font-size: var(--ha-font-size-s, 12px); }
     .muted { color: var(--secondary-text-color); }
     .mono { font-family: var(--ha-font-family-code, monospace); font-size: 13px; word-break: break-all; }
     table { border-collapse: collapse; width: 100%; }
