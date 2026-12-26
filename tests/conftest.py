@@ -456,6 +456,7 @@ class FakeConsole:
         self.protect_listen_calls = 0
         self.protect_changes: list[tuple[str, dict[str, Any]]] = []
         self.protect_write_error: Exception | None = None
+        self.glass_break_clears: list[str] = []
         self.sensor_alarms: list[dict[str, Any]] = []
         self.sensor_alarms_error: Exception | None = None
         self.arm_events: list[dict[str, Any]] = []
@@ -567,6 +568,14 @@ class FakeConsole:
         if self.protect_write_error:
             raise self.protect_write_error
         self.protect_changes.append((ident, changes))
+
+    async def clear_glass_break(self, ident: str) -> None:
+        self.glass_break_clears.append(ident)
+        if self.protect_write_error:
+            raise self.protect_write_error
+        for sensor in self.protect_sensors:
+            if sensor["id"] == ident:
+                sensor["glassBreakTriggeredAt"] = None
 
     async def test_linkstation(self, ident: str) -> Any:
         self.gateway_tests.append(ident)

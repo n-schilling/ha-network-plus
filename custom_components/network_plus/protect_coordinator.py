@@ -28,12 +28,20 @@ from .api import (
     NetworkPermissionError,
 )
 from .arm_origin import ArmOrigin, ArmOrigins, follow_exit_delays
-from .arming import ARM_EVENTS, ArmChange, join_arm_changes, parse_arm_changes
+from .arming import (
+    ARM_EVENTS,
+    ArmChange,
+    active_profiles,
+    disarmed_at,
+    join_arm_changes,
+    parse_arm_changes,
+)
 from .const import (
     ARM_CHANGES_KEPT,
     ARM_LOOK_BACK,
     ARM_ORIGINS_KEPT,
     ARM_OVERLAP,
+    CLEAR_GLASS_BREAK_PREFIX,
     CONF_ARM_ORIGINS,
     CONF_GATEWAY_TESTS,
     CONF_GLASS_BREAK_MINUTES,
@@ -138,6 +146,8 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             mac: test for mac, data in kept.items() if (test := GatewayTest.from_dict(data))
         }
         self.testing: set[str] = set()
+        # The glass breaks that could not be acknowledged, to warn once about each
+        self._clear_failed: set[tuple[str, datetime]] = set()
 
     async def _async_update_data(self) -> ProtectState | None:
         """Read the devices; a failed read keeps the last ones for ``PROTECT_MAX_AGE``.
@@ -169,8 +179,50 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             self._has_sensors.set()
         if not self._log_read:
             await self._read_log()
+        # What is open before the alarm's state is read, so that state is the newer one
+        seen = parse_protect([], self._sensors).glass_break
         await self._read_arming()
-        return self._build()
+        state = self._build()
+        # Only now: the glass break is kept, Protect drops its time
+        return self._build() if await self._clear_breaks(seen) else state
+
+    async def _clear_breaks(self, seen: dict[str, GlassBreakSensor]) -> bool:
+        """Acknowledge glass breaks in Protect where that is switched on; return whether any was.
+
+        Only while the alarm is disarmed, and only a glass break from while it
+        was: one that set the alarm off stays for somebody to look at. While
+        the alarm's state is not known nothing is acknowledged.
+        """
+        changes = self.arm_changes
+        if self._admin_client is None or changes is None or active_profiles(changes):
+            return False
+        cleared = False
+        for mac, sensor in seen.items():
+            at = sensor.last_break
+            if (
+                at is None
+                or not self.config_entry.options.get(f"{CLEAR_GLASS_BREAK_PREFIX}{mac}")
+                or not disarmed_at(changes, at)
+            ):
+                continue
+            # A newer one came in meanwhile, or somebody was faster: the next read decides
+            now = parse_protect([], self._sensors).glass_break.get(mac)
+            if now is None or now.last_break != at or sensor.ident is None:
+                continue
+            try:
+                async with self._admin_write("console_write_failed") as client:
+                    await client.clear_glass_break(sensor.ident)
+            except HomeAssistantError as err:
+                if (mac, at) not in self._clear_failed:
+                    self._clear_failed.add((mac, at))
+                    _LOGGER.warning(
+                        "The glass break of %s could not be acknowledged: %s", sensor.name, err
+                    )
+                continue
+            _LOGGER.info("Acknowledged the glass break of %s", sensor.name)
+            self._merge(sensor.ident, {"glassBreakTriggeredAt": None})
+            cleared = True
+        return cleared
 
     @property
     def glass_break_hold(self) -> timedelta:
@@ -312,7 +364,7 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
         action, changes = decoded
         if action["modelKey"] == MODEL_EVENT:
             if changes.get("type") in ARM_EVENTS:
-                self._refresh_soon()
+                self.refresh_soon()
             return
         ident = str(action.get("id"))
         kind = action.get("action")
@@ -321,10 +373,10 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
         elif (kind == "add" and changes.get("type") in (None, SENSOR_TYPE)) or (
             kind == "remove" and any(raw.get("id") == ident for raw in self._sensors)
         ):
-            self._refresh_soon()
+            self.refresh_soon()
 
     @callback
-    def _refresh_soon(self) -> None:
+    def refresh_soon(self) -> None:
         """Read everything again; the coordinator allows that every 10 s at most."""
         self.config_entry.async_create_task(
             self.hass, self.async_request_refresh(), "network_plus protect refresh"
@@ -349,7 +401,7 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
 
             try:
                 # A read after the connection stands leaves no gap before the first update
-                await self.client.listen_protect(_on_packet, self._refresh_soon)
+                await self.client.listen_protect(_on_packet, self.refresh_soon)
             except NetworkAuthError as err:
                 # Not again and again with a login that is refused
                 _LOGGER.debug("Updates of UniFi Protect rejected: %s", err)

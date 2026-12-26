@@ -1373,7 +1373,7 @@ async def check_page(
         await rows.first.wait_for()
         await _helps(page, "settings/protect")
         expect("Show a glass break for" in await rows.nth(0).inner_text(), "the glass break's time")
-        await rows.nth(2).locator("ha-switch, ha-control-switch").first.click()
+        await rows.last.locator("ha-switch, ha-control-switch").first.click()
         save = page.locator(f"{PANEL} #save")
         await save.click()
         await page.locator(f"{PANEL} ha-alert[alert-type=success]").wait_for()
@@ -1561,6 +1561,34 @@ async def check_page(
         expect(await cards.count() == 0, "cards without Protect")
 
     await checks.run("SuperLink: the gateway's test, out of reach, without Protect", superlink)
+
+    async def clear_glass_breaks() -> None:
+        """A switch per glass-break sensor acknowledges what comes in while disarmed."""
+        await _goto(page, instance, "settings/protect")
+        # A switch per glass-break sensor; the first one's glass break is then acknowledged
+        clear = page.locator(
+            f"{PANEL} ha-card", has_text="Acknowledge glass breaks automatically while disarmed"
+        )
+        await clear.wait_for()
+        expect(await clear.locator("ha-settings-row").count() == 4, "a switch per sensor")
+        expect("Kitchen" in await clear.inner_text(), "the sensor's name")
+        # The log never takes "armed" back, so the alarm armed before needs its end
+        console.alarm_disarmed_again = True
+        console.glass_broke_at = int(time.time())
+        await clear.locator("ha-switch, ha-control-switch").first.click()
+        await page.locator(f"{PANEL} #save").click()
+        await page.locator(f"{PANEL} ha-alert[alert-type=success]").wait_for()
+
+        async def acknowledged() -> bool:
+            await poll()
+            return console.glass_broke_at is None
+
+        await _until(acknowledged, "the glass break acknowledged in Protect")
+        await clear.locator("ha-switch, ha-control-switch").first.click()
+        await page.locator(f"{PANEL} #save").click()
+        await page.locator(f"{PANEL} #save").wait_for(state="hidden")
+
+    await checks.run("Settings: glass breaks are acknowledged automatically", clear_glass_breaks)
 
     async def in_app_tabs() -> None:
         # The page's tab and Home Assistant's area tab navigate without a reload

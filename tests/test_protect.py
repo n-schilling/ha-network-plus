@@ -470,6 +470,7 @@ async def test_diagnostics(
                 "online": True,
                 "enabled": True,
                 "has_last_break": True,
+                "clear": False,
             }
         ],
         "air": [],

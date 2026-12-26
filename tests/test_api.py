@@ -694,6 +694,16 @@ async def test_change_protect_sensor() -> None:
         await client.change_protect_sensor("air-1", changes)
 
 
+async def test_clear_glass_break() -> None:
+    """The acknowledgement goes out without a body; Protect's empty answer is fine."""
+    session = FakeSession()
+    session.login = [FakeResponse(200)]
+    session.puts["/proxy/protect/api/sensors/s-1/glass-break/clear"] = [FakeResponse(200, None)]
+    await _client(session).clear_glass_break("s-1")
+    assert session.writes[0][0] == "POST"
+    assert session.writes[0][2] is None
+
+
 async def test_get_sensor_alarms() -> None:
     """The event log is asked for the alarms of sensors in a period."""
     session = FakeSession()

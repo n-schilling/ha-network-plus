@@ -217,6 +217,10 @@ DEFAULT_INTERNET_LOST_MINUTES: Final = 3
 CONF_GLASS_BREAK_MINUTES: Final = "glass_break_minutes"
 DEFAULT_GLASS_BREAK_MINUTES: Final = 5
 
+# Setting per glass-break sensor, by its MAC: acknowledge a glass break in Protect
+# by itself if the alarm was disarmed; needs the admin features on top
+CLEAR_GLASS_BREAK_PREFIX: Final = "clear_glass_break_"
+
 # Setting: seconds between two values of an air quality reading (0: every
 # change); the newest value follows once they have passed
 CONF_AIR_INTERVAL: Final = "air_interval_seconds"

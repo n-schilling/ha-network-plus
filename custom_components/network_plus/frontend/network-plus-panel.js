@@ -66,7 +66,8 @@ if (!customElements.get("network-plus-panel")) {
   // The page with the version line at its bottom: the first of Settings
   const VERSION_PAGE = "lines";
   // The settings of each page of the area Settings, in cards: card title, its (i), the settings
-  // (name, unit, "entity" for an entity picker, "switch" for on or off); the expected link speeds per WAN port join the card "ports"
+  // (name, unit, "entity" for an entity picker, "switch" for on or off); the expected link speeds per WAN port join the card "ports",
+  // a switch per glass-break sensor the card "clearBreaks"
   const SETTING_PAGES = {
     lines: [
       ["cardUnstable", "cardUnstableHelp", [["unstable_outages", ""], ["unstable_window_minutes", "min"], ["stable_after_minutes", "min"]]],
@@ -80,7 +81,7 @@ if (!customElements.get("network-plus-panel")) {
       ["cardExternal", "cardExternalHelp", [["lte_usage_entity", "", "entity"], ["lte_remaining_entity", "", "entity"], ["lte_total_entity", "", "entity"], ["lte_external_max_hours", "h"]]],
       ["cardForecast", "cardForecastHelp", [["lte_forecast_entity", "", "entity"], ["lte_min_remaining_mb", "MB"]]],
     ],
-    protect: [["glassBreaks", "", [["glass_break_minutes", "min"]]], ["cardAirQuality", "", [["air_interval_seconds", "s"]]], ["cardAirControls", "cardAirControlsHelp", [["air_controls", "", "switch"]]]],
+    protect: [["glassBreaks", "", [["glass_break_minutes", "min"]]], ["clearBreaks", "clearBreaksHelp", []], ["cardAirQuality", "", [["air_interval_seconds", "s"]]], ["cardAirControls", "cardAirControlsHelp", [["air_controls", "", "switch"]]]],
     keep: [["cardKeep", "", [["history_days", "d"]]]],
   };
   // What each entity picker offers: data sizes, or a binary sensor for the forecast
@@ -236,6 +237,8 @@ if (!customElements.get("network-plus-panel")) {
       vaping: "Vaping detected", batteryLow: "low", mount: "Mounted on", mount_door: "Door", mount_window: "Window", mount_garage: "Garage door", mount_leak: "Floor (water)", openSensor: "Tap a sensor for its details.",
       field_glass_break_minutes: "Show a glass break for",
       help_glass_break_minutes: "How long “Glass break” stays on after one came in, also when it is acknowledged in UniFi Protect meanwhile. Protect keeps only the time and no state that ends. Default 5 minutes.",
+      clearBreaks: "Acknowledge glass breaks automatically while disarmed",
+      clearBreaksHelp: "For sensors that also hear dishes, for example. A glass break that came in while the alarm in UniFi Protect was disarmed is acknowledged there within about a minute (“Clear Event”); it stays in the history here and in Protect. One that came in while the alarm was armed or arming always stays open. Writes with the admin user, who needs write access to UniFi Protect.",
       cardAir: "Readings", cardAirQuality: "Air quality",
       field_air_interval_seconds: "New value at most every",
       help_air_interval_seconds: "Seconds between two values of a reading in Home Assistant; the newest value follows once they have passed. Some readings change every few seconds and would fill the history. Vape detection, the safe zones and the ratings always show at once. 0: every change. Default 60.",
@@ -408,6 +411,8 @@ if (!customElements.get("network-plus-panel")) {
       vaping: "Vapen erkannt", batteryLow: "schwach", mount: "Montiert an", mount_door: "Tür", mount_window: "Fenster", mount_garage: "Garagentor", mount_leak: "Boden (Wasser)", openSensor: "Einen Sensor antippen für seine Details.",
       field_glass_break_minutes: "Glasbruch anzeigen für",
       help_glass_break_minutes: "Wie lange „Glasbruch“ nach einem Glasbruch an bleibt, auch wenn er inzwischen in UniFi Protect bestätigt wurde. Protect merkt sich nur die Zeit und keinen Zustand, der endet. Standard 5 Minuten.",
+      clearBreaks: "Glasbrüche automatisch bestätigen, wenn unscharf",
+      clearBreaksHelp: "Zum Beispiel für Sensoren, die auch Geschirr hören. Ein Glasbruch, der bei unscharfem Alarm in UniFi Protect ankam, wird dort innerhalb von etwa einer Minute bestätigt („Clear Event“); im Verlauf hier und in Protect bleibt er stehen. Einer bei scharfem oder gerade scharf werdendem Alarm bleibt immer offen. Schreibt mit dem Admin-Benutzer, der dafür Schreibrechte in UniFi Protect braucht.",
       cardAir: "Messwerte", cardAirQuality: "Luftqualität",
       field_air_interval_seconds: "Neuer Wert höchstens alle",
       help_air_interval_seconds: "Sekunden zwischen zwei Werten eines Messwerts in Home Assistant; der neueste folgt, sobald sie vorbei sind. Manche Messwerte ändern sich alle paar Sekunden und würden den Verlauf füllen. Vape-Erkennung, Zielbereiche und Bewertungen erscheinen immer sofort. 0: jede Änderung. Standard 60.",
@@ -1103,11 +1108,13 @@ if (!customElements.get("network-plus-panel")) {
       for (const [title, help, fields] of SETTING_PAGES[this._tab] || []) {
         const rows = title === "ports"
           ? st.speeds.map((f) => this._row(f.key, this._t("field_speed", { u: f.name }), f.value, "Mbit/s", this._t("help_speed")))
+          : title === "clearBreaks"
+          ? st.clear_glass_breaks.map((f) => this._row(f.key, f.name, f.value, "", "", "switch"))
           : fields.map(([name, unit, kind]) => this._row(name, this._t(`field_${name}`),
             kind === "entity" ? st.entities?.[name] : kind === "switch" ? st.switches?.[name] : st.settings[name]?.value, unit, this._t(`help_${name}`), kind));
         if (!rows.length) continue;
         // The controls write to the console, which only the admin features do
-        if (title === "cardAirControls" && !c.admin) rows.splice(0, rows.length, `<div class="muted">${esc(this._t("airNeedsAdmin"))}</div>`);
+        if (["cardAirControls", "clearBreaks"].includes(title) && !c.admin) rows.splice(0, rows.length, `<div class="muted">${esc(this._t("airNeedsAdmin"))}</div>`);
         html += this._card(esc(this._t(title)), rows.join(""), help ? this._t(help) : "", "settings");
       }
       return html;
@@ -1949,6 +1956,8 @@ if (!customElements.get("network-plus-panel")) {
     ha-settings-row .heading { display: inline-flex; align-items: center; gap: 2px; }
     ha-settings-row .haform { width: 180px; max-width: 100%; }
     ha-settings-row .haform.entity { width: 320px; }
+    /* Home Assistant's switch sits at the top of a 56 px high field: down to the middle of the row */
+    ha-settings-row:not([narrow]) .haform.switch { position: relative; top: 16px; }
     ha-settings-row[narrow] .haform { width: 100%; }
     .head-note { font-size: var(--ha-font-size-m, 14px); }
     .badges { display: inline-flex; gap: 4px; flex-wrap: wrap; }

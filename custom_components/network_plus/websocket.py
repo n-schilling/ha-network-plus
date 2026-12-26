@@ -34,6 +34,7 @@ from .air import AirSensor
 from .arming import ArmChange, active_profiles, without_exit_delays
 from .const import (
     ARM_CHANGES_SHOWN,
+    CLEAR_GLASS_BREAK_PREFIX,
     CONF_HISTORY_DAYS,
     CONF_LTE_REMAINING_ENTITY,
     CONF_LTE_TOTAL_ENTITY,
@@ -406,6 +407,15 @@ def _speed_fields(entry: NetworkConfigEntry) -> list[dict[str, Any]]:
     ]
 
 
+def _clear_fields(entry: NetworkConfigEntry) -> list[dict[str, Any]]:
+    """Return the switches that acknowledge glass breaks: one per glass-break sensor."""
+    protect = entry.runtime_data.protect.data
+    return [
+        {"key": f"{CLEAR_GLASS_BREAK_PREFIX}{mac}", "name": sensor.name}
+        for mac, sensor in (protect.glass_break if protect else {}).items()
+    ]
+
+
 def settings_dict(entry: NetworkConfigEntry) -> dict[str, Any]:
     """Return the settings with their limits, and the expected link speed per WAN port."""
     options = entry.options
@@ -425,6 +435,9 @@ def settings_dict(entry: NetworkConfigEntry) -> dict[str, Any]:
         "speeds": [
             {**field, "value": options.get(field["key"]), "max": MAX_EXPECTED_SPEED}
             for field in _speed_fields(entry)
+        ],
+        "clear_glass_breaks": [
+            {**field, "value": bool(options.get(field["key"]))} for field in _clear_fields(entry)
         ],
     }
 
@@ -479,6 +492,7 @@ def websocket_save_settings(
     limits = {key: (minimum, maximum) for key, (_, minimum, maximum) in SETTINGS.items()}
     speeds = {field["key"] for field in _speed_fields(entry)}
     limits.update(dict.fromkeys(speeds, (1, MAX_EXPECTED_SPEED)))
+    clears = {field["key"] for field in _clear_fields(entry)}
     options = dict(entry.options)
     for key, value in msg["settings"].items():
         if key in ENTITY_SETTINGS:
@@ -495,7 +509,7 @@ def websocket_save_settings(
                 connection.send_error(msg["id"], "invalid_format", f"{key}: a {domain}'s entity ID")
                 return
             continue
-        if key in SWITCH_SETTINGS:
+        if key in SWITCH_SETTINGS or key in clears:
             if not isinstance(value, bool):
                 connection.send_error(msg["id"], "invalid_format", f"{key}: true or false")
                 return
@@ -529,6 +543,7 @@ def websocket_save_settings(
             options.get(key) != entry.options.get(key)
             for key in (*speeds, *ENTITY_SETTINGS, *SWITCH_SETTINGS)
         )
+        before = entry.options
         hass.config_entries.async_update_entry(entry, options=options)
         if reload:
             hass.config_entries.async_schedule_reload(entry.entry_id)
@@ -540,6 +555,9 @@ def websocket_save_settings(
             runtime.coordinator.rebuild()
             # The time a glass break shows
             runtime.protect.async_update_listeners()
+            # A glass break that is still open is acknowledged now
+            if any(options.get(key) and not before.get(key) for key in clears):
+                runtime.protect.refresh_soon()
     connection.send_result(msg["id"], settings_dict(entry))
 
 

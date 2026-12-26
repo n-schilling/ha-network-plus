@@ -36,6 +36,7 @@ published API. Every request goes through `NetworkClient._request` in
 | `wss://…/proxy/protect/ws/updates?lastUpdateId=…` | Binary packets of two frames (header `>BBBxI`: type, format, deflated, size): the action (`action`, `modelKey`, `id`) and the changed fields | Continuous, once Protect has a sensor |
 | `PATCH /proxy/protect/api/sensors/<id>` | Changed settings of an air quality sensor, with the admin user | On demand, with the controls |
 | `POST /proxy/protect/api/linkstations/<id>/backup-test` | "Run Test" of a SuperLink gateway, with the admin user: `passed`, `battery.reason`, `lte.reason`, `lte.networkState`; Protect keeps no time of it | On pressing |
+| `POST /proxy/protect/api/sensors/<id>/glass-break/clear` | Acknowledges the glass break of a sensor, as "Clear Event" in Protect; no body. Protect then drops `glassBreakTriggeredAt`; its event log keeps the glass break | With the poll, for a sensor whose switch is on (admin user) |
 | `GET /proxy/protect/api/events?types=sensorAlarm&start&end` | Protect's event log: `start` (ms), `metadata.sensorId.text`, `metadata.alarmType.text` `glassBreak`. The glass breaks before the start | Once per start, with a glass-break sensor |
 | `GET /proxy/protect/api/events?types=arming&types=armed&types=disarmed&start&end` | The same log: `id`, `type`, `start` (ms), `metadata.armProfileId`, `metadata.armProfileName` and `metadata.userName`. Who armed and disarmed the alarm | Every 60 s; the last 90 days at first, then from an hour before the last read |
 | `GET …/stat/sysinfo` | The console's time zone (`timezone`), which the days of its reports are in. Falls back to Home Assistant's | Once, with a billing day |
@@ -206,6 +207,13 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   in the config entry, since the sensor has only the last one until it is
   acknowledged. `logged_breaks` adds those of Protect's event log at the start;
   times within `SAME_BREAK` are one glass break.
+- **Acknowledging glass breaks** (`_clear_breaks`): part of the poll, with an option
+  per sensor (`clear_glass_break_<mac>`). The open ones are noted before the
+  alarm's state is read, so that state is never older than the glass break. A
+  glass break is acknowledged only if every profile was disarmed at its time
+  (`disarmed_at`) and is now: disarming after a real alarm must not hide it. An
+  event log that cannot be read stops it. The state is built before, since
+  Protect drops the time.
 - **Gateway test:** `ProtectCoordinator.async_test_gateway` serves the button and
   the page. The last result is kept in the config entry, as Protect has none. An
   answer without `passed` is an error, not a failed test.

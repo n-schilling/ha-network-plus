@@ -12,6 +12,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from homeassistant.core import HomeAssistant
 
 from custom_components.network_plus.api import NetworkServerError
+from custom_components.network_plus.arming import disarmed_at, join_arm_changes, parse_arm_changes
 from custom_components.network_plus.const import ARM_LOOK_BACK, ARM_OVERLAP
 from custom_components.network_plus.diagnostics import async_get_config_entry_diagnostics
 from custom_components.network_plus.websocket import _protect
@@ -181,3 +182,30 @@ async def test_diagnostics_name_nobody(
     await config_entry.runtime_data.protect.async_refresh()
     result = (await async_get_config_entry_diagnostics(hass, config_entry))["protect"]
     assert result["alarm"] is None
+
+
+def _at(minutes_ago: float) -> datetime:
+    return NOW - timedelta(minutes=minutes_ago)
+
+
+def test_disarmed_at() -> None:
+    """Every profile counts; the time before a profile's first change follows from that change."""
+    changes = join_arm_changes(
+        [],
+        parse_arm_changes(
+            [
+                _event("5", "disarmed", 5),
+                _event("4", "armed", 30),
+                _event("3", "arming", 31),
+                _event("2", "disarmed", 40),
+                _event("1", "armed", 20, "Night"),
+            ]
+        ),
+        10,
+    )
+    assert disarmed_at([], _at(0))
+    assert disarmed_at(changes, _at(35))
+    assert not disarmed_at(changes, _at(30.5))
+    assert not disarmed_at(changes, _at(25))
+    assert not disarmed_at(changes, _at(1))  # Night is armed
+    assert not disarmed_at(changes, _at(50))  # Away was armed before it was disarmed

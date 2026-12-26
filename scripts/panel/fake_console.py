@@ -85,6 +85,7 @@ class FakeConsole:
         # Whether the console runs UniFi Protect, and whether Protect reaches its gateway
         self.protect = False
         self.alarm_armed = False
+        self.alarm_disarmed_again = False
         self.event_log_fails = False
         self.alarm_gateway_online = True
         self.gateway_test_passes = True
@@ -385,6 +386,7 @@ class FakeConsole:
         app.router.add_get(f"{SITE_V2}/clients/history", self._client_history)
         app.router.add_get(f"{PROTECT}/linkstations", self._linkstations)
         app.router.add_post(f"{PROTECT}/linkstations/{{id}}/backup-test", self._gateway_test)
+        app.router.add_post(f"{PROTECT}/sensors/{{id}}/glass-break/clear", self._clear_glass_break)
         app.router.add_get(f"{PROTECT}/events", self._events)
         app.router.add_get(f"{PROTECT}/sensors", self._alarm_sensors)
         app.router.add_get(f"{PROTECT}/bootstrap", self._bootstrap)
@@ -502,6 +504,8 @@ class FakeConsole:
         ]
         if self.alarm_armed:
             changes.insert(0, ("armed", 0.5, "3rd Party"))
+        if self.alarm_disarmed_again:
+            changes.insert(0, ("disarmed", 0.01, "Admin"))
         return [
             {
                 "id": f"{state}-{hours}",
@@ -543,6 +547,13 @@ class FakeConsole:
                 "lte": {"reason": reason, "networkState": "ready"},
             }
         )
+
+    async def _clear_glass_break(self, request: web.Request) -> web.Response:
+        if request.cookies.get("TOKEN") != f"token-{ADMIN_USERNAME}":
+            return web.Response(status=403)
+        if request.match_info["id"] == "glass-0":
+            self.glass_broke_at = None
+        return web.Response()
 
     async def _alarm_sensors(self, request: web.Request) -> web.Response:
         return self._protect_answer(

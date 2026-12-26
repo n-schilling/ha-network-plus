@@ -1,0 +1,221 @@
+"""Tests for acknowledging glass breaks in UniFi Protect while its alarm is disarmed."""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from freezegun.api import FrozenDateTimeFactory
+import pytest
+from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.typing import WebSocketGenerator
+
+from homeassistant.core import HomeAssistant
+
+from custom_components.network_plus.api import NetworkPermissionError, NetworkServerError
+from custom_components.network_plus.const import CLEAR_GLASS_BREAK_PREFIX
+from custom_components.network_plus.diagnostics import async_get_config_entry_diagnostics
+
+from .conftest import GLASS_BREAK_MAC, FakeConsole, glass_break_sensor
+
+NOW = datetime(2024, 1, 1, 12, tzinfo=UTC)
+GLASS = "binary_sensor.window_glass_break"
+OPTION = f"{CLEAR_GLASS_BREAK_PREFIX}{GLASS_BREAK_MAC}"
+
+
+def _alarm(state: str, minutes_ago: float) -> dict[str, Any]:
+    at = NOW - timedelta(minutes=minutes_ago)
+    return {
+        "id": f"{state}-{minutes_ago}",
+        "type": state,
+        "start": int(at.timestamp() * 1000),
+        "metadata": {"armProfileId": "away", "armProfileName": "Away", "userName": "alice"},
+    }
+
+
+@pytest.fixture
+def broken(console: FakeConsole, freezer: FrozenDateTimeFactory) -> FakeConsole:
+    """Protect with a glass break ten minutes ago."""
+    freezer.move_to(NOW)
+    console.add_protect()
+    console.protect_sensors = [glass_break_sensor(last_break=NOW - timedelta(minutes=10))]
+    return console
+
+
+async def _start(hass: HomeAssistant, entry: MockConfigEntry, *, on: bool = True) -> None:
+    entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(entry, options={OPTION: on})
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+
+@pytest.mark.parametrize(
+    ("events", "cleared"),
+    [
+        ([], True),
+        ([_alarm("disarmed", 60)], True),
+        # Armed and disarmed again after the glass broke
+        ([_alarm("disarmed", 1), _alarm("armed", 5), _alarm("disarmed", 60)], True),
+        # A glass break while armed stays, also once somebody disarmed the alarm
+        ([_alarm("disarmed", 5), _alarm("armed", 60)], False),
+        ([_alarm("disarmed", 5), _alarm("arming", 11)], False),
+        ([_alarm("disarmed", 5)], False),
+        # Armed now
+        ([_alarm("armed", 5), _alarm("disarmed", 60)], False),
+    ],
+)
+async def test_only_while_disarmed(
+    hass: HomeAssistant,
+    broken: FakeConsole,
+    admin_entry: MockConfigEntry,
+    events: list[dict[str, Any]],
+    cleared: bool,
+) -> None:
+    """Only a glass break from while every profile was disarmed is acknowledged, once."""
+    broken.arm_events = events
+    await _start(hass, admin_entry)
+    await admin_entry.runtime_data.protect.async_refresh()
+    assert broken.glass_break_clears == (["s-1"] if cleared else [])
+    # It stays in the history either way
+    kept = admin_entry.runtime_data.protect.glass_breaks[GLASS_BREAK_MAC]
+    assert kept == [NOW - timedelta(minutes=10)]
+
+
+async def test_off_by_default(
+    hass: HomeAssistant, broken: FakeConsole, admin_entry: MockConfigEntry
+) -> None:
+    """Without the switch nothing is written."""
+    await _start(hass, admin_entry, on=False)
+    assert broken.glass_break_clears == []
+
+
+async def test_not_without_the_admin_features(
+    hass: HomeAssistant, broken: FakeConsole, config_entry: MockConfigEntry
+) -> None:
+    """The read-only user never writes."""
+    await _start(hass, config_entry)
+    assert broken.glass_break_clears == []
+
+
+async def test_not_while_the_alarm_is_unknown(
+    hass: HomeAssistant, broken: FakeConsole, admin_entry: MockConfigEntry
+) -> None:
+    """An event log that cannot be read may hide an armed alarm."""
+    broken.arm_events_error = NetworkServerError("HTTP 500")
+    await _start(hass, admin_entry)
+    assert broken.glass_break_clears == []
+
+
+async def test_glass_break_still_shows(
+    hass: HomeAssistant, broken: FakeConsole, admin_entry: MockConfigEntry
+) -> None:
+    """The binary sensor stays on for its time although Protect dropped the glass break."""
+    await _start(hass, admin_entry)
+    broken.protect_sensors = [glass_break_sensor(last_break=NOW)]
+    protect = admin_entry.runtime_data.protect
+    await protect.async_refresh()
+    await protect.async_refresh()
+    await hass.async_block_till_done()
+    assert broken.glass_break_clears == ["s-1", "s-1"]
+    state = hass.states.get(GLASS)
+    assert state is not None
+    assert state.state == "on"
+    assert state.attributes["last_break"] == NOW
+
+
+async def test_acknowledged_after_a_restart_is_no_new_glass_break(
+    hass: HomeAssistant, broken: FakeConsole, admin_entry: MockConfigEntry
+) -> None:
+    """The event log's time differs a little from the sensor's; it is the same glass break."""
+    at = NOW - timedelta(minutes=10, milliseconds=300)
+    broken.sensor_alarms = [
+        {
+            "start": int(at.timestamp() * 1000),
+            "metadata": {"sensorId": {"text": "s-1"}, "alarmType": {"text": "glassBreak"}},
+        }
+    ]
+    await _start(hass, admin_entry)
+    assert broken.glass_break_clears == ["s-1"]
+    state = hass.states.get(GLASS)
+    assert state is not None
+    assert state.state == "off"
+
+
+async def test_newer_glass_break_waits(
+    hass: HomeAssistant, broken: FakeConsole, admin_entry: MockConfigEntry
+) -> None:
+    """One that comes in while the alarm's state is read waits for the next read."""
+    await _start(hass, admin_entry, on=False)
+    hass.config_entries.async_update_entry(admin_entry, options={OPTION: True})
+    protect = admin_entry.runtime_data.protect
+    read = broken.get_arm_events
+
+    async def push_meanwhile(start: datetime, end: datetime) -> list[dict[str, Any]]:
+        newer = int(NOW.timestamp() * 1000)
+        broken.protect_sensors[0]["glassBreakTriggeredAt"] = newer
+        protect._apply("s-1", {"glassBreakTriggeredAt": newer})
+        return await read(start, end)
+
+    protect.client.get_arm_events = push_meanwhile
+    await protect.async_refresh()
+    assert broken.glass_break_clears == []
+    protect.client.get_arm_events = read
+    await protect.async_refresh()
+    assert broken.glass_break_clears == ["s-1"]
+
+
+async def test_refused(
+    hass: HomeAssistant,
+    broken: FakeConsole,
+    admin_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A refused write is tried again but warned about once; everything else goes on."""
+    broken.protect_write_error = NetworkPermissionError("HTTP 403")
+    await _start(hass, admin_entry)
+    protect = admin_entry.runtime_data.protect
+    await protect.async_refresh()
+    assert len(broken.glass_break_clears) >= 2
+    assert caplog.text.count("could not be acknowledged") == 1
+    assert protect.last_update_success
+    assert protect.data is not None
+
+
+async def test_setting(
+    hass: HomeAssistant,
+    broken: FakeConsole,
+    setup_admin_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """The page gets a switch per sensor; switched on, the open glass break goes at once."""
+    protect = setup_admin_entry.runtime_data.protect
+    await protect.async_refresh()
+    client = await hass_ws_client(hass)
+
+    async def send(kind: str, **data: Any) -> dict[str, Any]:
+        await client.send_json_auto_id(
+            {"type": f"network_plus/{kind}", "entry_id": setup_admin_entry.entry_id, **data}
+        )
+        return await client.receive_json()
+
+    result = (await send("settings"))["result"]
+    assert result["clear_glass_breaks"] == [{"key": OPTION, "name": "Window", "value": False}]
+    for bad in ({OPTION: 1}, {f"{CLEAR_GLASS_BREAK_PREFIX}02:00:00:00:00:99": True}):
+        assert (await send("save_settings", settings=bad))["error"]["code"] == "invalid_format"
+    response = await send("save_settings", settings={OPTION: True})
+    assert response["result"]["clear_glass_breaks"][0]["value"] is True
+    await hass.async_block_till_done()
+    assert setup_admin_entry.runtime_data.protect is protect
+    # The page's switch asks for a read, which the coordinator may hold back some seconds
+    await protect.async_refresh()
+    assert broken.glass_break_clears == ["s-1"]
+
+
+async def test_diagnostics_without_the_mac(
+    hass: HomeAssistant, broken: FakeConsole, admin_entry: MockConfigEntry
+) -> None:
+    """The option's name holds a MAC, so the diagnostics tell it with the sensor instead."""
+    await _start(hass, admin_entry)
+    data = await async_get_config_entry_diagnostics(hass, admin_entry)
+    assert GLASS_BREAK_MAC not in str(data)
+    assert data["protect"]["glass_break"][0]["clear"] is True

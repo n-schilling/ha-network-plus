@@ -2,6 +2,18 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.0b7] - 2026-12-26
+
+Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.
+
+### Added
+
+- **Acknowledge glass breaks automatically while disarmed**, a switch per glass-break sensor under Settings › Protect, off by default: a glass break that came in while UniFi Protect's alarm was disarmed is acknowledged there within about a minute, so dishes no longer leave "Glass Break Detected" behind. One from while the alarm was armed or arming always stays open. Needs the admin features.
+
+### Fixed
+
+- A glass break acknowledged in Protect could show as a new one after a restart, if the time in Protect's event log differed slightly from the sensor's.
+
 ## [1.0.0b6] - 2026-12-24
 
 Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.

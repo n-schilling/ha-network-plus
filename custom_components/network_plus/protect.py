@@ -90,6 +90,7 @@ class GatewayTest:
 class GlassBreakSensor(ProtectDevice):
     """A glass-break sensor of the alarm."""
 
+    ident: str | None  # Protect's own ID, to acknowledge a glass break
     enabled: bool  # the detection is switched on in Protect
     last_break: datetime | None  # by the console's clock
     # When Home Assistant learned of ``last_break``, by its own clock; None: before its time
@@ -241,7 +242,9 @@ def _noticed_at(
     if before is None:
         recent = abs(now - sensor.last_break) < hold
         return min(sensor.last_break, now) if recent else None
-    return before.noticed_at if sensor.last_break == before.last_break else now
+    if before.last_break is None or abs(sensor.last_break - before.last_break) > SAME_BREAK:
+        return now
+    return before.noticed_at
 
 
 def reports_glass_break(raw: dict[str, Any]) -> bool:
@@ -275,6 +278,7 @@ def _gateway(raw: dict[str, Any]) -> AlarmGateway:
 def _glass_break(raw: dict[str, Any]) -> GlassBreakSensor:
     return GlassBreakSensor(
         **device_fields(raw, "Glass-break sensor"),
+        ident=_text(raw.get("id")),
         enabled=_dict(raw.get("glassBreakSettings")).get("isEnabled") is not False,
         last_break=_timestamp_ms(raw.get("glassBreakTriggeredAt")),
     )

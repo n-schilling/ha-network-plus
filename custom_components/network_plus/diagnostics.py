@@ -17,6 +17,7 @@ from homeassistant.core import HomeAssistant
 
 from .const import (
     ARM_CHANGES_SHOWN,
+    CLEAR_GLASS_BREAK_PREFIX,
     CONF_ADMIN_PASSWORD,
     CONF_ADMIN_USERNAME,
     CONF_ARM_ORIGINS,
@@ -100,7 +101,12 @@ async def async_get_config_entry_diagnostics(
                 CONF_GLASS_BREAKS,
             },
         ),
-        "options": dict(entry.options),
+        # A sensor's MAC is in the name of its switch; "glass_break" below has them
+        "options": {
+            key: value
+            for key, value in entry.options.items()
+            if not key.startswith(CLEAR_GLASS_BREAK_PREFIX)
+        },
         "websocket_connected": coordinator.websocket_connected,
         "last_update_success": coordinator.last_update_success,
         "gateway": {"model": data.gateway.model, "version": data.gateway.version},
@@ -154,6 +160,7 @@ async def async_get_config_entry_diagnostics(
                 {
                     **{field: getattr(sensor, field) for field in GLASS_BREAK_FIELDS},
                     "has_last_break": sensor.last_break is not None,
+                    "clear": bool(entry.options.get(f"{CLEAR_GLASS_BREAK_PREFIX}{sensor.mac}")),
                 }
                 for sensor in protect.glass_break.values()
             ],

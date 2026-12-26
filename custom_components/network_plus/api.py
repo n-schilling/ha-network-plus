@@ -357,6 +357,10 @@ class NetworkClient:
         """Write changed settings of one of Protect's sensors; it takes the changed fields alone."""
         await self._request("PATCH", f"/proxy/protect/api/sensors/{ident}", changes)
 
+    async def clear_glass_break(self, ident: str) -> None:
+        """Acknowledge the glass break of one of Protect's sensors, as "Clear Event" there."""
+        await self._request("POST", f"/proxy/protect/api/sensors/{ident}/glass-break/clear")
+
     async def test_linkstation(self, ident: str) -> Any:
         """Test the battery and the modem of one of Protect's gateways; return its answer.
 
