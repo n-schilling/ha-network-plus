@@ -211,8 +211,9 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   per sensor (`clear_glass_break_<mac>`). The open ones are noted before the
   alarm's state is read, so that state is never older than the glass break. A
   glass break is acknowledged only if every profile was disarmed at its time
-  (`disarmed_at`) and is now: disarming after a real alarm must not hide it. An
-  event log that cannot be read stops it. The state is built before, since
+  (`disarmed_at`) and is now: disarming after a real alarm must not hide it. A
+  profile without a change up to then is unknown and counts as not disarmed, and
+  an event log that cannot be read stops it. The state is built before, since
   Protect drops the time.
 - **Gateway test:** `ProtectCoordinator.async_test_gateway` serves the button and
   the page. The last result is kept in the config entry, as Protect has none. An

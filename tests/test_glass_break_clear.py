@@ -35,10 +35,11 @@ def _alarm(state: str, minutes_ago: float) -> dict[str, Any]:
 
 @pytest.fixture
 def broken(console: FakeConsole, freezer: FrozenDateTimeFactory) -> FakeConsole:
-    """Protect with a glass break ten minutes ago."""
+    """Protect with a glass break ten minutes ago, disarmed for an hour."""
     freezer.move_to(NOW)
     console.add_protect()
     console.protect_sensors = [glass_break_sensor(last_break=NOW - timedelta(minutes=10))]
+    console.arm_events = [_alarm("disarmed", 60)]
     return console
 
 
@@ -52,7 +53,8 @@ async def _start(hass: HomeAssistant, entry: MockConfigEntry, *, on: bool = True
 @pytest.mark.parametrize(
     ("events", "cleared"),
     [
-        ([], True),
+        # Nothing in the log: unknown, not disarmed
+        ([], False),
         ([_alarm("disarmed", 60)], True),
         # Armed and disarmed again after the glass broke
         ([_alarm("disarmed", 1), _alarm("armed", 5), _alarm("disarmed", 60)], True),

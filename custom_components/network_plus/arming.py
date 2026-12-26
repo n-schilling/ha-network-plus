@@ -70,16 +70,18 @@ def active_profiles(changes: list[ArmChange]) -> list[ArmChange]:
 
 
 def disarmed_at(changes: list[ArmChange], at: datetime) -> bool:
-    """Return whether every profile was disarmed at ``at``, given the changes newest first.
+    """Return whether every profile is known to have been disarmed at ``at``.
 
-    A profile whose first known change is later was in the other state until then.
+    A profile without a change up to then is unknown, and so is the alarm
+    without any change: unknown is not disarmed.
     """
     before = [change for change in changes if change.at <= at]
-    if active_profiles(before):
-        return False
     known = {change.profile_id for change in before}
-    first = {change.profile_id: change for change in changes if change.profile_id not in known}
-    return all(change.state != DISARMED for change in first.values())
+    return (
+        bool(known)
+        and not active_profiles(before)
+        and all(change.profile_id in known for change in changes)
+    )
 
 
 def without_exit_delays(changes: list[ArmChange]) -> list[ArmChange]:

@@ -189,7 +189,7 @@ def _at(minutes_ago: float) -> datetime:
 
 
 def test_disarmed_at() -> None:
-    """Every profile counts; the time before a profile's first change follows from that change."""
+    """Every profile counts, and each needs a change up to then: unknown is not disarmed."""
     changes = join_arm_changes(
         [],
         parse_arm_changes(
@@ -199,13 +199,15 @@ def test_disarmed_at() -> None:
                 _event("3", "arming", 31),
                 _event("2", "disarmed", 40),
                 _event("1", "armed", 20, "Night"),
+                _event("0", "disarmed", 45, "Night"),
             ]
         ),
         10,
     )
-    assert disarmed_at([], _at(0))
+    assert not disarmed_at([], _at(0))  # Nothing known
     assert disarmed_at(changes, _at(35))
     assert not disarmed_at(changes, _at(30.5))
     assert not disarmed_at(changes, _at(25))
     assert not disarmed_at(changes, _at(1))  # Night is armed
-    assert not disarmed_at(changes, _at(50))  # Away was armed before it was disarmed
+    assert not disarmed_at(changes, _at(42))  # Away has no change yet
+    assert not disarmed_at(changes, _at(50))  # Neither has one
