@@ -37,6 +37,18 @@ GATEWAY_TEST_TIMEOUT = ClientTimeout(total=60)
 HEARTBEAT = 30
 # The console protects writes with a token it hands out at login and with answers
 CSRF_HEADER = "x-csrf-token"
+# The known categories of UniFi Network's log
+NOTICE_CATEGORIES = [
+    "CLIENT_DEVICES",
+    "INTERNET_AND_WAN",
+    "POWER",
+    "SECURITY",
+    "UNIFI_DEVICES",
+    "SOFTWARE_UPDATES",
+    "UNIFI_ETHERNET_PORTS",
+    "VPN",
+]
+NOTICES_PAGE = 100
 # UniFi Protect's official API takes a key instead of a login
 API_KEY_HEADER = "X-API-KEY"
 # The session cookie; its token lives two hours (seen live), then the console answers 401
@@ -481,6 +493,38 @@ class NetworkClient:
             {"mac": mac, "cmd": "speedtest"},
         )
         _check_accepted(answer, "speedtest: not started")
+
+    async def get_critical_notices(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        """Return the unread critical notices of UniFi Network's log.
+
+        A full page may leave some out, which the caller must not take for all.
+        """
+        path = f"/proxy/network/v2/api/site/{self._site}/system-log/critical"
+        body = await self._request(
+            "POST",
+            path,
+            {
+                "timestampFrom": int(start.timestamp() * 1000),
+                "timestampTo": int(end.timestamp() * 1000),
+                "severities": ["LOW", "MEDIUM", "HIGH", "VERY_HIGH"],
+                "categories": NOTICE_CATEGORIES,
+                "type": "GENERAL",
+                "pageNumber": 0,
+                "pageSize": NOTICES_PAGE,
+                "searchText": "",
+            },
+        )
+        rows = body.get("data") if isinstance(body, dict) else body
+        if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+            raise NetworkError("system-log/critical: unexpected answer")
+        return rows
+
+    async def mark_critical_notices_read(self) -> None:
+        """Mark all critical notices as read, as opening the log in UniFi Network does."""
+        await self._request(
+            "PUT",
+            f"/proxy/network/v2/api/site/{self._site}/system-log/critical/mark-all-as-read",
+        )
 
     async def _get_network(self, path: str, network_id: str) -> dict[str, Any]:
         body = await self._get(path)

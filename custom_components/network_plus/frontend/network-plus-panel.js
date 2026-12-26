@@ -73,6 +73,7 @@ if (!customElements.get("network-plus-panel")) {
       ["cardUnstable", "cardUnstableHelp", [["unstable_outages", ""], ["unstable_window_minutes", "min"], ["stable_after_minutes", "min"]]],
       ["cardLost", "", [["internet_lost_minutes", "min"]]],
       ["cardConsole", "", [["stale_status_minutes", "min"], ["unreachable_minutes", "min"]]],
+      ["cardNotices", "", [["clear_outage_notice", "", "switch"]]],
       ["ports", "cardPortsHelp", []],
     ],
     backup: [
@@ -237,6 +238,9 @@ if (!customElements.get("network-plus-panel")) {
       vaping: "Vaping detected", batteryLow: "low", mount: "Mounted on", mount_door: "Door", mount_window: "Window", mount_garage: "Garage door", mount_leak: "Floor (water)", openSensor: "Tap a sensor for its details.",
       field_glass_break_minutes: "Show a glass break for",
       help_glass_break_minutes: "How long “Glass break” stays on after one came in, also when it is acknowledged in UniFi Protect meanwhile. Protect keeps only the time and no state that ends. Default 5 minutes.",
+      cardNotices: "Notices in UniFi Network",
+      field_clear_outage_notice: "Mark “Multiple Internet Disconnections” as read",
+      help_clear_outage_notice: "Within about a minute; the entry stays in the log of UniFi Network. UniFi Network can only mark all critical notices at once, so nothing is marked while another one is unread. Writes with the admin user.",
       clearBreaks: "Acknowledge glass breaks automatically while disarmed",
       clearBreaksHelp: "For sensors that also hear dishes, for example. A glass break that came in while the alarm in UniFi Protect was disarmed is acknowledged there within about a minute (“Clear Event”); it stays in the history here and in Protect. One from while the alarm was armed or arming stays open, and so does every one while the state cannot be read. Reads the state with the API key of UniFi Protect and writes with the admin user, who needs write access to UniFi Protect.",
       cardAir: "Readings", cardAirQuality: "Air quality",
@@ -412,6 +416,9 @@ if (!customElements.get("network-plus-panel")) {
       vaping: "Vapen erkannt", batteryLow: "schwach", mount: "Montiert an", mount_door: "Tür", mount_window: "Fenster", mount_garage: "Garagentor", mount_leak: "Boden (Wasser)", openSensor: "Einen Sensor antippen für seine Details.",
       field_glass_break_minutes: "Glasbruch anzeigen für",
       help_glass_break_minutes: "Wie lange „Glasbruch“ nach einem Glasbruch an bleibt, auch wenn er inzwischen in UniFi Protect bestätigt wurde. Protect merkt sich nur die Zeit und keinen Zustand, der endet. Standard 5 Minuten.",
+      cardNotices: "Meldungen in UniFi Network",
+      field_clear_outage_notice: "„Multiple Internet Disconnections“ als gelesen markieren",
+      help_clear_outage_notice: "Innerhalb von etwa einer Minute; der Eintrag bleibt im Protokoll von UniFi Network. UniFi Network kann nur alle kritischen Meldungen auf einmal markieren, deshalb bleibt alles offen, solange eine andere ungelesen ist. Schreibt mit dem Admin-Benutzer.",
       clearBreaks: "Glasbrüche automatisch bestätigen, wenn unscharf",
       clearBreaksHelp: "Zum Beispiel für Sensoren, die auch Geschirr hören. Ein Glasbruch, der bei unscharfem Alarm in UniFi Protect ankam, wird dort innerhalb von etwa einer Minute bestätigt („Clear Event“); im Verlauf hier und in Protect bleibt er stehen. Einer bei scharfem oder gerade scharf werdendem Alarm bleibt offen, ebenso jeder, solange der Zustand nicht lesbar ist. Liest den Zustand mit dem API-Key von UniFi Protect und schreibt mit dem Admin-Benutzer, der dafür Schreibrechte in UniFi Protect braucht.",
       cardAir: "Messwerte", cardAirQuality: "Luftqualität",
@@ -1116,8 +1123,8 @@ if (!customElements.get("network-plus-panel")) {
             kind === "entity" ? st.entities?.[name] : kind === "switch" ? st.switches?.[name] : st.settings[name]?.value, unit, this._t(`help_${name}`), kind));
         if (!rows.length) continue;
         // The controls write to the console, which only the admin features do
-        if (["cardAirControls", "clearBreaks"].includes(title) && !c.admin) rows.splice(0, rows.length, `<div class="muted">${esc(this._t("airNeedsAdmin"))}</div>`);
-        else if (title === "clearBreaks" && !st.protect_api_key) rows.splice(0, rows.length, `<div class="muted">${esc(this._t("clearNeedsKey"))}</div>`);
+        if (["cardAirControls", "cardNotices", "clearBreaks"].includes(title) && !c.admin) rows.splice(0, rows.length, `<div class="muted note">${esc(this._t("airNeedsAdmin"))}</div>`);
+        else if (title === "clearBreaks" && !st.protect_api_key) rows.splice(0, rows.length, `<div class="muted note">${esc(this._t("clearNeedsKey"))}</div>`);
         html += this._card(esc(this._t(title)), rows.join(""), help ? this._t(help) : "", "settings");
       }
       return html;
@@ -1951,6 +1958,7 @@ if (!customElements.get("network-plus-panel")) {
     ha-card { display: block; overflow: hidden; }
     ha-card.list .card-content { padding: 0 0 8px; }
     ha-card.settings .card-content { padding: 0 0 8px; }
+    ha-card.settings .note { padding: 0 16px 8px; }
     tr.link { cursor: pointer; }
     tr.link:hover td, tr.link:focus-visible td { background: color-mix(in srgb, var(--primary-color) 8%, transparent); }
     tr.link:focus-visible { outline: 2px solid var(--primary-color); outline-offset: -2px; }

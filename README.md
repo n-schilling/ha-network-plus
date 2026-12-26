@@ -613,6 +613,7 @@ On the page, area **Settings**; each setting is a row with its explanation behin
 | Show a glass break for | 5 min | how long "Glass break" stays on after one came in (1 to 1440); a sensor that is gone shows as unavailable only after it |
 | New value at most every | 60 s | for each reading of an [air quality sensor](#air-quality-sensors) (0 to 3600; 0: every change) |
 | Acknowledge glass breaks automatically while disarmed | off | one switch per glass-break sensor; only for glass breaks while UniFi Protect's alarm is disarmed; needs the [admin features](#admin-features-opt-in) with the API key of UniFi Protect |
+| Mark "Multiple Internet Disconnections" as read | off | the notice on the dashboard of UniFi Network, within about a minute; its entry stays in the log there. Needs the [admin features](#admin-features-opt-in) |
 | Add the controls | off | of the air quality sensors; needs the [admin features](#admin-features-opt-in) |
 | Keep history | 365 days | of the page (1 to 3650) |
 
@@ -621,9 +622,10 @@ On the page, area **Settings**; each setting is a row with its explanation behin
 - Only uplinks the gateway monitors get entities; a configured but unused WAN port has none.
 - The page shows the uplink port's address. Behind another router this is a private address.
 - The page's history starts with the installation and is kept per console in Home Assistant's storage, not in the recorder; a backup of Home Assistant contains it.
-- The only writes are the switch "Enforce backup uplink", the two speed test buttons, the test of the SuperLink gateway and, if switched on, the controls of the air quality sensors and the acknowledgement of glass breaks, and only with the admin opt-in. A speed test runs over the active uplink; the console offers no way to pick one, which is why the backup is measured by switching the preferred uplink off.
+- The only writes are the switch "Enforce backup uplink", the two speed test buttons, the test of the SuperLink gateway and, if switched on, the controls of the air quality sensors the acknowledgement of glass breaks and the marking of the outage notice, and only with the admin opt-in. A speed test runs over the active uplink; the console offers no way to pick one, which is why the backup is measured by switching the preferred uplink off.
 - The state of the alarm on the page comes from the last 90 days of UniFi Protect's event log. It names the user of UniFi Protect that made the change. If that is the one Home Assistant's UniFi Protect integration logs in with, and Home Assistant switched the same profile within 30 seconds of it, the page shows the person behind it instead, or the first automation of the chain. Otherwise the user stays, since another application may have done it. So it stays also for changes from before this version or while the integration was not running, and if the API key of the UniFi Protect integration belongs to another user than its login. A triggered alarm does not show there, only that the alarm is armed.
 - UniFi Protect keeps no time of a gateway's test, so "Last test" and "Test result" know only the tests started from Home Assistant. The reasons of a failure are Protect's own words; none has been seen yet.
+- UniFi Network marks only all critical notices as read at once. So the outage notice stays while another critical one is unread. One that arrives in the moment between reading and marking is marked with it, as is one of a category the integration does not ask for; both stay in the log.
 - An air quality sensor's threshold can be changed but not removed from Home Assistant; that is done in UniFi Protect.
 - Remote clients are those the console lists as connected; of VPN servers only Teleport was tested.
 - Discovery covers the Dream Machines only (SSDP, in Home Assistant's network segment) and has not been tried against a real console yet; other consoles are added by their address.

@@ -56,7 +56,7 @@ async def test_settings(
         "zero_off": True,
     }
     assert result["settings"]["internet_lost_minutes"]["value"] == 3
-    assert result["switches"] == {CONF_AIR_CONTROLS: False}
+    assert result["switches"] == {CONF_AIR_CONTROLS: False, "clear_outage_notice": False}
     # WAN2 is configured, but the gateway does not monitor it; the LTE backup has no port
     assert result["speeds"] == [
         {

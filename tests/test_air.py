@@ -557,7 +557,10 @@ async def test_controls_go_with_the_setting(
         return response
 
     assert (await save(1))["error"]["code"] == "invalid_format"
-    assert (await save(False))["result"]["switches"] == {CONF_AIR_CONTROLS: False}
+    assert (await save(False))["result"]["switches"] == {
+        CONF_AIR_CONTROLS: False,
+        "clear_outage_notice": False,
+    }
     registry = er.async_get(hass)
     for entity_id in (BRIGHTNESS, CO2_HIGH, LED_METRIC, NIGHT_MODE, CO2_EVENTS):
         assert registry.async_get(entity_id) is None

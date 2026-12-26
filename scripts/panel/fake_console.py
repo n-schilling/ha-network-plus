@@ -90,6 +90,8 @@ class FakeConsole:
         self.event_log_fails = False
         self.alarm_gateway_online = True
         self.gateway_test_passes = True
+        # An unread notice about repeated outages
+        self.outage_notice = False
         # When glass broke in the kitchen, as Protect keeps it (seconds)
         self.glass_broke_at: int | None = None
         # The same of the garage's sensor, which Protect does not reach
@@ -384,6 +386,8 @@ class FakeConsole:
         app.router.add_get(f"{SITE_V2}/wan/enriched-configuration", self._wans)
         app.router.add_get(f"{SITE_V2}/clients/active", self._clients)
         app.router.add_get(f"{SITE_V2}/trafficroutes", self._routes)
+        app.router.add_post(f"{SITE_V2}/system-log/critical", self._critical)
+        app.router.add_put(f"{SITE_V2}/system-log/critical/mark-all-as-read", self._mark_read)
         app.router.add_get(f"{SITE_V2}/clients/history", self._client_history)
         app.router.add_get(f"{PROTECT}/linkstations", self._linkstations)
         app.router.add_post(f"{PROTECT}/linkstations/{{id}}/backup-test", self._gateway_test)
@@ -557,6 +561,19 @@ class FakeConsole:
         return web.json_response(
             [{"id": "p-1", "title": "Away", "state": state, "state_set_at": since.isoformat()}]
         )
+
+    async def _critical(self, request: web.Request) -> web.Response:
+        """The unread critical notices: the one about repeated outages, if there is one."""
+        if not self._authorized(request):
+            return web.Response(status=401)
+        notice = {"event": "NETWORK_WAN_FAILED_MULTIPLE_TIMES", "status": "NEW"}
+        return web.json_response([notice] if self.outage_notice else [])
+
+    async def _mark_read(self, request: web.Request) -> web.Response:
+        if request.cookies.get("TOKEN") != f"token-{ADMIN_USERNAME}":
+            return web.Response(status=403)
+        self.outage_notice = False
+        return web.Response(status=204)
 
     async def _clear_glass_break(self, request: web.Request) -> web.Response:
         if request.cookies.get("TOKEN") != f"token-{ADMIN_USERNAME}":

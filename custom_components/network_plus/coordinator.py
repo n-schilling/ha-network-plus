@@ -23,6 +23,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .api import (
+    NOTICES_PAGE,
     NetworkAuthError,
     NetworkCertificateError,
     NetworkClient,
@@ -40,6 +41,7 @@ from .const import (
     AUTH_FAILURES_FOR_REAUTH,
     CLIENT_HISTORY_INTERVAL,
     CONF_AUTO_OFF_MINUTES,
+    CONF_CLEAR_OUTAGE_NOTICE,
     CONF_DRILL,
     CONF_ENFORCED_AT,
     CONF_ENFORCED_WAN_TYPE,
@@ -66,6 +68,7 @@ from .const import (
     ISSUE_STATUS_STALE,
     ISSUE_UNREACHABLE,
     LTE_REPORTS_MAX_AGE,
+    OUTAGE_NOTICE_EVENT,
     RECONNECT_MAX,
     RECONNECT_MIN,
     RESULT_TIMEOUT,
@@ -123,6 +126,9 @@ if TYPE_CHECKING:
     from .stability import Stability
 
 _LOGGER = logging.getLogger(__name__)
+
+# How far back unread notices are looked for
+NOTICES_SPAN = timedelta(days=365)
 
 # Websocket messages with device runtime objects: a sync carries the whole
 # object, an update only the fields that changed
@@ -252,6 +258,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         self._lte_reports: LteReports | None = None
         self._console_zone: tzinfo | None = None
         self._lte_reports_failing = False
+        self._notices_failing = False
 
     async def _async_update_data(self) -> NetworkState:
         self.update_interval = UPDATE_INTERVAL
@@ -360,6 +367,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         }
         await self._async_read_lte_reports()
         await self._async_read_client_history()
+        await self._async_clear_outage_notice()
         state = self._build()
         previous: NetworkState | None = self.data
         if previous is not None and _renamed(previous, state, self._configs):
@@ -385,6 +393,37 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         if isinstance(result, BaseException):
             raise result
         return result  # type: ignore[no-any-return]
+
+    async def _async_clear_outage_notice(self) -> None:
+        """Mark the notice about repeated outages as read, if that is switched on.
+
+        The console only marks all critical notices at once, so nothing is
+        written while any other one is unread, or while there may be more than
+        were read. A failure never fails the poll.
+        """
+        if self.admin_client is None or not self.config_entry.options.get(CONF_CLEAR_OUTAGE_NOTICE):
+            return
+        now = dt_util.utcnow()
+        try:
+            async with self._admin_write("console_write_failed") as client:
+                notices = await client.get_critical_notices(now - NOTICES_SPAN, now)
+                if (
+                    not notices
+                    or len(notices) >= NOTICES_PAGE
+                    or any(notice.get("event") != OUTAGE_NOTICE_EVENT for notice in notices)
+                ):
+                    self._notices_failing = False
+                    return
+                await client.mark_critical_notices_read()
+        except HomeAssistantError as err:
+            if not self._notices_failing:
+                self._notices_failing = True
+                _LOGGER.warning(
+                    "The notice about repeated outages could not be marked as read: %s", err
+                )
+            return
+        self._notices_failing = False
+        _LOGGER.info("Marked the notice about repeated outages as read in UniFi Network")
 
     async def _async_read_client_history(self) -> None:
         """Read the console's client history every quarter of an hour.

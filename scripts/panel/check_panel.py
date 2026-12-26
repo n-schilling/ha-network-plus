@@ -1600,6 +1600,24 @@ async def check_page(
 
     await checks.run("Settings: glass breaks are acknowledged automatically", clear_glass_breaks)
 
+    async def outage_notice() -> None:
+        """The switch marks the notice about repeated outages as read."""
+        await _goto(page, instance, "settings/lines")
+        card = page.locator(f"{PANEL} ha-card", has_text="Notices in UniFi Network")
+        await card.wait_for()
+        console.outage_notice = True
+        await card.locator("ha-switch, ha-control-switch").first.click()
+        await page.locator(f"{PANEL} #save").click()
+        await page.locator(f"{PANEL} ha-alert[alert-type=success]").wait_for()
+
+        async def marked() -> bool:
+            await poll()
+            return not console.outage_notice
+
+        await _until(marked, "the notice marked as read")
+
+    await checks.run("Settings: the outage notice is marked as read", outage_notice)
+
     async def in_app_tabs() -> None:
         # The page's tab and Home Assistant's area tab navigate without a reload
         await page.evaluate("window.__noReload = true")

@@ -2,6 +2,18 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.0b9] - 2026-12-27
+
+Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.
+
+### Added
+
+- **Mark "Multiple Internet Disconnections" as read**, a switch under Settings › Lines, off by default: the notice on the dashboard of UniFi Network goes within about a minute; its entry stays in the log there. While another critical notice is unread, nothing is marked, since UniFi Network can only mark all at once. Needs the admin features.
+
+### Fixed
+
+- The hints under Settings that name a missing requirement stood at the edge of their card.
+
 ## [1.0.0b8] - 2026-12-26
 
 Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.

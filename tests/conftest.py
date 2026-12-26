@@ -420,6 +420,12 @@ class FakeConsole:
             lte_device(),
         ]
         self.configs = wan_configs()
+        # The unread critical notices of UniFi Network
+        self.notices: list[dict[str, Any]] = []
+        self.notices_error: NetworkError | None = None
+        self.notices_mark_error: NetworkError | None = None
+        self.notice_reads = 0
+        self.notice_marks = 0
         self.clients: list[dict[str, Any]] = [
             {"type": "WIRED", "display_name": "Desk", "network_id": "net-lan"},
             {"type": "WIRELESS", "display_name": "Laptop", "network_id": "net-guest"},
@@ -586,6 +592,18 @@ class FakeConsole:
         for sensor in self.protect_sensors:
             if sensor["id"] == ident:
                 sensor["glassBreakTriggeredAt"] = None
+
+    async def get_critical_notices(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
+        self.notice_reads += 1
+        if self.notices_error:
+            raise self.notices_error
+        return copy.deepcopy(self.notices)
+
+    async def mark_critical_notices_read(self) -> None:
+        self.notice_marks += 1
+        if self.notices_mark_error:
+            raise self.notices_mark_error
+        self.notices = []
 
     async def test_linkstation(self, ident: str) -> Any:
         self.gateway_tests.append(ident)

@@ -231,7 +231,12 @@ DEFAULT_AIR_INTERVAL: Final = 60
 # Setting: add the controls of the air quality sensors (LEDs, night mode,
 # thresholds); needs the admin features on top
 CONF_AIR_CONTROLS: Final = "air_controls"
-SWITCH_SETTINGS: Final = (CONF_AIR_CONTROLS,)
+
+# Setting: mark UniFi Network's notice about repeated outages as read by itself;
+# needs the admin features on top
+CONF_CLEAR_OUTAGE_NOTICE: Final = "clear_outage_notice"
+OUTAGE_NOTICE_EVENT: Final = "NETWORK_WAN_FAILED_MULTIPLE_TIMES"
+SWITCH_SETTINGS: Final = (CONF_AIR_CONTROLS, CONF_CLEAR_OUTAGE_NOTICE)
 
 # The settings of the page with their default and their limits (minimum,
 # maximum); the expected link speeds per WAN port come on top. A setting with
