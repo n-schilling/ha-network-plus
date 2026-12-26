@@ -14,6 +14,7 @@ from custom_components.network_plus.api import (
     NetworkAuthError,
     NetworkCertificateError,
     NetworkError,
+    NetworkNotFoundError,
 )
 from custom_components.network_plus.const import (
     CONF_ADMIN_PASSWORD,
@@ -22,6 +23,7 @@ from custom_components.network_plus.const import (
     CONF_ENFORCED_AT,
     CONF_ENFORCED_WAN_TYPE,
     CONF_PIN_CERTIFICATE,
+    CONF_PROTECT_API_KEY,
     CONF_USE_ADMIN,
     DOMAIN,
 )
@@ -369,6 +371,56 @@ async def test_admin_opt_in(hass: HomeAssistant, console: FakeConsole) -> None:
     assert result["data"] == {**ENTRY_DATA, CONF_USE_ADMIN: True, **admin}
     assert console.created_with[-1] == (HOST, "netadmin", "admin-secret")
     assert console.detached == 5  # every check gave its session back
+
+
+async def test_protect_api_key(hass: HomeAssistant, console: FakeConsole) -> None:
+    """The optional key is tried once before it is stored."""
+    admin = {CONF_ADMIN_USERNAME: "netadmin", CONF_ADMIN_PASSWORD: "admin-secret"}
+    result = await _start(hass, {**ENTRY_DATA, CONF_USE_ADMIN: True})
+    for error, shown in (
+        (NetworkAuthError("401"), "invalid_api_key"),
+        (NetworkNotFoundError("404"), "invalid_api_key"),
+        (NetworkError("down"), "cannot_connect"),
+    ):
+        console.arm_profiles_error = error
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**admin, CONF_PROTECT_API_KEY: "key-1"}
+        )
+        assert result["errors"] == {"base": shown}
+        assert "key-1" not in str(result["data_schema"])
+    console.arm_profiles_error = None
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**admin, CONF_PROTECT_API_KEY: " key-1 "}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert console.arm_profile_keys[-1] == "key-1"
+    assert result["data"][CONF_PROTECT_API_KEY] == "key-1"
+    await hass.async_block_till_done()
+
+
+async def test_reconfigure_protect_api_key(
+    hass: HomeAssistant, setup_admin_entry: MockConfigEntry, console: FakeConsole
+) -> None:
+    """Left empty the stored key stays; it goes with the admin features."""
+    entry = setup_admin_entry
+    admin = {CONF_ADMIN_USERNAME: "netadmin", CONF_ADMIN_PASSWORD: "admin-secret"}
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, CONF_PROTECT_API_KEY: "key-1"}
+    )
+    for given, kept in (({}, "key-1"), ({CONF_PROTECT_API_KEY: "key-2"}, "key-2")):
+        result = await entry.start_reconfigure_flow(hass)
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**ENTRY_DATA, CONF_USE_ADMIN: True}
+        )
+        await hass.config_entries.flow.async_configure(result["flow_id"], {**admin, **given})
+        await hass.async_block_till_done()
+        assert entry.data[CONF_PROTECT_API_KEY] == kept
+    result = await entry.start_reconfigure_flow(hass)
+    await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**ENTRY_DATA, CONF_USE_ADMIN: False}
+    )
+    await hass.async_block_till_done()
+    assert CONF_PROTECT_API_KEY not in entry.data
 
 
 async def test_no_opt_in_stores_no_admin_keys(hass: HomeAssistant, console: FakeConsole) -> None:

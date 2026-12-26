@@ -26,6 +26,7 @@ from .const import (
     CONF_ENFORCED_AT,
     CONF_GATEWAY_TESTS,
     CONF_GLASS_BREAKS,
+    CONF_PROTECT_API_KEY,
     CONF_SPEEDTEST_UPLINK,
 )
 from .coordinator import NetworkConfigEntry
@@ -90,6 +91,7 @@ async def async_get_config_entry_diagnostics(
                 CONF_USERNAME,
                 CONF_ADMIN_USERNAME,
                 CONF_ADMIN_PASSWORD,
+                CONF_PROTECT_API_KEY,
                 # Identifies the console as well as its address
                 CONF_CERT_FINGERPRINT,
                 # Times

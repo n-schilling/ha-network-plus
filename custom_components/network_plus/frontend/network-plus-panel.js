@@ -238,7 +238,7 @@ if (!customElements.get("network-plus-panel")) {
       field_glass_break_minutes: "Show a glass break for",
       help_glass_break_minutes: "How long “Glass break” stays on after one came in, also when it is acknowledged in UniFi Protect meanwhile. Protect keeps only the time and no state that ends. Default 5 minutes.",
       clearBreaks: "Acknowledge glass breaks automatically while disarmed",
-      clearBreaksHelp: "For sensors that also hear dishes, for example. A glass break that came in while the alarm in UniFi Protect was disarmed is acknowledged there within about a minute (“Clear Event”); it stays in the history here and in Protect. One that came in while the alarm was armed or arming always stays open, and so does one while its state is unknown, for example because the alarm was never disarmed in the last 90 days. Writes with the admin user, who needs write access to UniFi Protect.",
+      clearBreaksHelp: "For sensors that also hear dishes, for example. A glass break that came in while the alarm in UniFi Protect was disarmed is acknowledged there within about a minute (“Clear Event”); it stays in the history here and in Protect. One from while the alarm was armed or arming stays open, and so does every one while the state cannot be read. Reads the state with the API key of UniFi Protect and writes with the admin user, who needs write access to UniFi Protect.",
       cardAir: "Readings", cardAirQuality: "Air quality",
       field_air_interval_seconds: "New value at most every",
       help_air_interval_seconds: "Seconds between two values of a reading in Home Assistant; the newest value follows once they have passed. Some readings change every few seconds and would fill the history. Vape detection, the safe zones and the ratings always show at once. 0: every change. Default 60.",
@@ -246,6 +246,7 @@ if (!customElements.get("network-plus-panel")) {
       cardAirControlsHelp: "Switches, numbers and a select on each air quality sensor for what is otherwise set in UniFi Protect. They write with the admin user, who needs write access to UniFi Protect.",
       field_air_controls: "Add the controls",
       help_air_controls: "LED brightness and metric, status light, night mode, vape sensitivity, the events of each reading and its thresholds (deactivated at first). Off: those entities are removed.",
+      clearNeedsKey: "Only with the API key of UniFi Protect: enter it with Reconfigure, in the step with the admin credentials.",
       airNeedsAdmin: "Only with the admin features: switch them on with Reconfigure.",
       airHelp: "The readings as UniFi Protect reports and rates them. A safe zone is set in UniFi Protect.",
       airReading: "Reading",
@@ -412,7 +413,7 @@ if (!customElements.get("network-plus-panel")) {
       field_glass_break_minutes: "Glasbruch anzeigen für",
       help_glass_break_minutes: "Wie lange „Glasbruch“ nach einem Glasbruch an bleibt, auch wenn er inzwischen in UniFi Protect bestätigt wurde. Protect merkt sich nur die Zeit und keinen Zustand, der endet. Standard 5 Minuten.",
       clearBreaks: "Glasbrüche automatisch bestätigen, wenn unscharf",
-      clearBreaksHelp: "Zum Beispiel für Sensoren, die auch Geschirr hören. Ein Glasbruch, der bei unscharfem Alarm in UniFi Protect ankam, wird dort innerhalb von etwa einer Minute bestätigt („Clear Event“); im Verlauf hier und in Protect bleibt er stehen. Einer bei scharfem oder gerade scharf werdendem Alarm bleibt immer offen, ebenso einer bei unbekanntem Zustand, etwa weil der Alarm in den letzten 90 Tagen nie unscharf geschaltet wurde. Schreibt mit dem Admin-Benutzer, der dafür Schreibrechte in UniFi Protect braucht.",
+      clearBreaksHelp: "Zum Beispiel für Sensoren, die auch Geschirr hören. Ein Glasbruch, der bei unscharfem Alarm in UniFi Protect ankam, wird dort innerhalb von etwa einer Minute bestätigt („Clear Event“); im Verlauf hier und in Protect bleibt er stehen. Einer bei scharfem oder gerade scharf werdendem Alarm bleibt offen, ebenso jeder, solange der Zustand nicht lesbar ist. Liest den Zustand mit dem API-Key von UniFi Protect und schreibt mit dem Admin-Benutzer, der dafür Schreibrechte in UniFi Protect braucht.",
       cardAir: "Messwerte", cardAirQuality: "Luftqualität",
       field_air_interval_seconds: "Neuer Wert höchstens alle",
       help_air_interval_seconds: "Sekunden zwischen zwei Werten eines Messwerts in Home Assistant; der neueste folgt, sobald sie vorbei sind. Manche Messwerte ändern sich alle paar Sekunden und würden den Verlauf füllen. Vape-Erkennung, Zielbereiche und Bewertungen erscheinen immer sofort. 0: jede Änderung. Standard 60.",
@@ -420,6 +421,7 @@ if (!customElements.get("network-plus-panel")) {
       cardAirControlsHelp: "Schalter, Zahlen und eine Auswahl an jedem Luftqualitätssensor für das, was sonst in UniFi Protect eingestellt wird. Sie schreiben mit dem Admin-Benutzer, der dafür Schreibrechte in UniFi Protect braucht.",
       field_air_controls: "Bedienelemente anlegen",
       help_air_controls: "LED-Helligkeit und -Messwert, Statusleuchte, Nachtmodus, Vape-Empfindlichkeit, die Ereignisse je Messwert und seine Grenzen (zunächst deaktiviert). Aus: Diese Entitäten werden entfernt.",
+      clearNeedsKey: "Nur mit dem API-Key von UniFi Protect: über „Neu konfigurieren“ im Schritt mit den Admin-Zugangsdaten eintragen.",
       airNeedsAdmin: "Nur mit den Admin-Funktionen: über „Neu konfigurieren“ einschalten.",
       airHelp: "Die Messwerte, wie UniFi Protect sie meldet und bewertet. Einen Zielbereich legt man in UniFi Protect fest.",
       airReading: "Messwert",
@@ -1115,6 +1117,7 @@ if (!customElements.get("network-plus-panel")) {
         if (!rows.length) continue;
         // The controls write to the console, which only the admin features do
         if (["cardAirControls", "clearBreaks"].includes(title) && !c.admin) rows.splice(0, rows.length, `<div class="muted">${esc(this._t("airNeedsAdmin"))}</div>`);
+        else if (title === "clearBreaks" && !st.protect_api_key) rows.splice(0, rows.length, `<div class="muted">${esc(this._t("clearNeedsKey"))}</div>`);
         html += this._card(esc(this._t(title)), rows.join(""), help ? this._t(help) : "", "settings");
       }
       return html;

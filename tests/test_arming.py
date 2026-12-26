@@ -12,7 +12,7 @@ from pytest_homeassistant.common import MockConfigEntry
 from homeassistant.core import HomeAssistant
 
 from custom_components.network_plus.api import NetworkServerError
-from custom_components.network_plus.arming import disarmed_at, join_arm_changes, parse_arm_changes
+from custom_components.network_plus.arming import disarmed_since
 from custom_components.network_plus.const import ARM_LOOK_BACK, ARM_OVERLAP
 from custom_components.network_plus.diagnostics import async_get_config_entry_diagnostics
 from custom_components.network_plus.websocket import _protect
@@ -184,30 +184,20 @@ async def test_diagnostics_name_nobody(
     assert result["alarm"] is None
 
 
-def _at(minutes_ago: float) -> datetime:
-    return NOW - timedelta(minutes=minutes_ago)
+def _profile(state: str, at: str | None) -> dict[str, Any]:
+    return {"id": "p", "title": "Away", "state": state, "state_set_at": at}
 
 
-def test_disarmed_at() -> None:
-    """Every profile counts, and each needs a change up to then: unknown is not disarmed."""
-    changes = join_arm_changes(
-        [],
-        parse_arm_changes(
-            [
-                _event("5", "disarmed", 5),
-                _event("4", "armed", 30),
-                _event("3", "arming", 31),
-                _event("2", "disarmed", 40),
-                _event("1", "armed", 20, "Night"),
-                _event("0", "disarmed", 45, "Night"),
-            ]
-        ),
-        10,
+def test_disarmed_since() -> None:
+    """Every profile counts, the one disarmed last sets the time; unknown is not disarmed."""
+    early, late = "2024-01-01T08:00:00.000Z", "2024-01-01T10:00:00.000Z"
+    disarmed = _profile("disarmed", early)
+    assert disarmed_since([disarmed, _profile("disarmed", late)]) == datetime(
+        2024, 1, 1, 10, tzinfo=UTC
     )
-    assert not disarmed_at([], _at(0))  # Nothing known
-    assert disarmed_at(changes, _at(35))
-    assert not disarmed_at(changes, _at(30.5))
-    assert not disarmed_at(changes, _at(25))
-    assert not disarmed_at(changes, _at(1))  # Night is armed
-    assert not disarmed_at(changes, _at(42))  # Away has no change yet
-    assert not disarmed_at(changes, _at(50))  # Neither has one
+    for other in ("arming", "armed", "breaching", "breached", "unknown", "new"):
+        assert disarmed_since([disarmed, _profile(other, early)]) is None
+    for at in (None, "", "no time", "2024-01-01T08:00:00"):
+        assert disarmed_since([disarmed, _profile("disarmed", at)]) is None
+    assert disarmed_since([]) is None
+    assert disarmed_since([{}]) is None

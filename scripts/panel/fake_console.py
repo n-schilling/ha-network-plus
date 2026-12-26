@@ -29,6 +29,8 @@ ADMIN_PASSWORD = "panel-check-console-admin"
 SITE = "/proxy/network/api/s/default"
 SITE_V2 = "/proxy/network/v2/api/site/default"
 PROTECT = "/proxy/protect/api"
+ARM_PROFILES = "/proxy/protect/integration/v1/external/arm-profiles"
+PROTECT_API_KEY = "fake-api-key"
 
 
 def certificate(directory: Path, name: str) -> tuple[ssl.SSLContext, str]:
@@ -85,7 +87,6 @@ class FakeConsole:
         # Whether the console runs UniFi Protect, and whether Protect reaches its gateway
         self.protect = False
         self.alarm_armed = False
-        self.alarm_disarmed_again = False
         self.event_log_fails = False
         self.alarm_gateway_online = True
         self.gateway_test_passes = True
@@ -387,6 +388,7 @@ class FakeConsole:
         app.router.add_get(f"{PROTECT}/linkstations", self._linkstations)
         app.router.add_post(f"{PROTECT}/linkstations/{{id}}/backup-test", self._gateway_test)
         app.router.add_post(f"{PROTECT}/sensors/{{id}}/glass-break/clear", self._clear_glass_break)
+        app.router.add_get(ARM_PROFILES, self._arm_profiles)
         app.router.add_get(f"{PROTECT}/events", self._events)
         app.router.add_get(f"{PROTECT}/sensors", self._alarm_sensors)
         app.router.add_get(f"{PROTECT}/bootstrap", self._bootstrap)
@@ -504,8 +506,6 @@ class FakeConsole:
         ]
         if self.alarm_armed:
             changes.insert(0, ("armed", 0.5, "3rd Party"))
-        if self.alarm_disarmed_again:
-            changes.insert(0, ("disarmed", 0.01, "Admin"))
         return [
             {
                 "id": f"{state}-{hours}",
@@ -546,6 +546,16 @@ class FakeConsole:
                 "battery": {},
                 "lte": {"reason": reason, "networkState": "ready"},
             }
+        )
+
+    async def _arm_profiles(self, request: web.Request) -> web.Response:
+        """The alarm's profile in Protect's official API, which takes a key only."""
+        if request.headers.get("X-API-KEY") != PROTECT_API_KEY:
+            return web.Response(status=401)
+        hours, state = (0.5, "armed") if self.alarm_armed else (2, "disarmed")
+        since = datetime.fromtimestamp(time.time() - hours * 3600, UTC)
+        return web.json_response(
+            [{"id": "p-1", "title": "Away", "state": state, "state_set_at": since.isoformat()}]
         )
 
     async def _clear_glass_break(self, request: web.Request) -> web.Response:

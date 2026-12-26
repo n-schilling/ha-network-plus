@@ -37,6 +37,8 @@ GATEWAY_TEST_TIMEOUT = ClientTimeout(total=60)
 HEARTBEAT = 30
 # The console protects writes with a token it hands out at login and with answers
 CSRF_HEADER = "x-csrf-token"
+# UniFi Protect's official API takes a key instead of a login
+API_KEY_HEADER = "X-API-KEY"
 # The session cookie; its token lives two hours (seen live), then the console answers 401
 # and deletes the cookie with that answer
 TOKEN_COOKIE = "TOKEN"
@@ -360,6 +362,32 @@ class NetworkClient:
     async def clear_glass_break(self, ident: str) -> None:
         """Acknowledge the glass break of one of Protect's sensors, as "Clear Event" there."""
         await self._request("POST", f"/proxy/protect/api/sensors/{ident}/glass-break/clear")
+
+    async def get_arm_profiles(self, api_key: str) -> list[dict[str, Any]]:
+        """Return the profiles of Protect's alarm with their state, from its official API.
+
+        The only request with an API key: it carries no session and needs no login.
+        """
+        path = "/proxy/protect/integration/v1/external/arm-profiles"
+        try:
+            async with self._session.get(
+                f"{self._base}{path}",
+                headers={API_KEY_HEADER: api_key},
+                timeout=TIMEOUT,
+                ssl=self._ssl,
+            ) as resp:
+                if resp.status in (401, 403):
+                    raise NetworkAuthError(f"{path}: API key not accepted (HTTP {resp.status})")
+                _raise_for_status(resp)
+                try:
+                    body = await resp.json(content_type=None)
+                except ValueError as err:
+                    raise NetworkError(f"{path}: no JSON in the answer") from err
+        except (ClientError, TimeoutError) as err:
+            raise _network_error(err) from err
+        if not isinstance(body, list) or not all(isinstance(profile, dict) for profile in body):
+            raise NetworkError(f"{path}: unexpected answer")
+        return body
 
     async def test_linkstation(self, ident: str) -> Any:
         """Test the battery and the modem of one of Protect's gateways; return its answer.

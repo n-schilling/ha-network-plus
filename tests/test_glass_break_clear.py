@@ -13,7 +13,7 @@ from pytest_homeassistant.typing import WebSocketGenerator
 from homeassistant.core import HomeAssistant
 
 from custom_components.network_plus.api import NetworkPermissionError, NetworkServerError
-from custom_components.network_plus.const import CLEAR_GLASS_BREAK_PREFIX
+from custom_components.network_plus.const import CLEAR_GLASS_BREAK_PREFIX, CONF_PROTECT_API_KEY
 from custom_components.network_plus.diagnostics import async_get_config_entry_diagnostics
 
 from .conftest import GLASS_BREAK_MAC, FakeConsole, glass_break_sensor
@@ -23,14 +23,12 @@ GLASS = "binary_sensor.window_glass_break"
 OPTION = f"{CLEAR_GLASS_BREAK_PREFIX}{GLASS_BREAK_MAC}"
 
 
-def _alarm(state: str, minutes_ago: float) -> dict[str, Any]:
+API_KEY = "protect-key"
+
+
+def _profile(state: str, minutes_ago: float) -> dict[str, Any]:
     at = NOW - timedelta(minutes=minutes_ago)
-    return {
-        "id": f"{state}-{minutes_ago}",
-        "type": state,
-        "start": int(at.timestamp() * 1000),
-        "metadata": {"armProfileId": "away", "armProfileName": "Away", "userName": "alice"},
-    }
+    return {"id": state, "title": "Away", "state": state, "state_set_at": at.isoformat()}
 
 
 @pytest.fixture
@@ -39,42 +37,45 @@ def broken(console: FakeConsole, freezer: FrozenDateTimeFactory) -> FakeConsole:
     freezer.move_to(NOW)
     console.add_protect()
     console.protect_sensors = [glass_break_sensor(last_break=NOW - timedelta(minutes=10))]
-    console.arm_events = [_alarm("disarmed", 60)]
+    console.arm_profiles = [_profile("disarmed", 60)]
     return console
 
 
-async def _start(hass: HomeAssistant, entry: MockConfigEntry, *, on: bool = True) -> None:
+async def _start(
+    hass: HomeAssistant, entry: MockConfigEntry, *, on: bool = True, api_key: str = API_KEY
+) -> None:
     entry.add_to_hass(hass)
-    hass.config_entries.async_update_entry(entry, options={OPTION: on})
+    hass.config_entries.async_update_entry(
+        entry, options={OPTION: on}, data={**entry.data, CONF_PROTECT_API_KEY: api_key}
+    )
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
 
 
 @pytest.mark.parametrize(
-    ("events", "cleared"),
+    ("profiles", "cleared"),
     [
-        # Nothing in the log: unknown, not disarmed
-        ([], False),
-        ([_alarm("disarmed", 60)], True),
-        # Armed and disarmed again after the glass broke
-        ([_alarm("disarmed", 1), _alarm("armed", 5), _alarm("disarmed", 60)], True),
+        ([_profile("disarmed", 60)], True),
+        ([_profile("disarmed", 60), _profile("disarmed", 11)], True),
         # A glass break while armed stays, also once somebody disarmed the alarm
-        ([_alarm("disarmed", 5), _alarm("armed", 60)], False),
-        ([_alarm("disarmed", 5), _alarm("arming", 11)], False),
-        ([_alarm("disarmed", 5)], False),
-        # Armed now
-        ([_alarm("armed", 5), _alarm("disarmed", 60)], False),
+        ([_profile("disarmed", 5)], False),
+        ([_profile("disarmed", 60), _profile("disarmed", 5)], False),
+        # Armed now, whenever that was
+        ([_profile("armed", 5)], False),
+        ([_profile("disarmed", 60), _profile("arming", 60)], False),
+        # No profile: unknown, not disarmed
+        ([], False),
     ],
 )
 async def test_only_while_disarmed(
     hass: HomeAssistant,
     broken: FakeConsole,
     admin_entry: MockConfigEntry,
-    events: list[dict[str, Any]],
+    profiles: list[dict[str, Any]],
     cleared: bool,
 ) -> None:
-    """Only a glass break from while every profile was disarmed is acknowledged, once."""
-    broken.arm_events = events
+    """Only if every profile is disarmed since before the glass break it is acknowledged, once."""
+    broken.arm_profiles = profiles
     await _start(hass, admin_entry)
     await admin_entry.runtime_data.protect.async_refresh()
     assert broken.glass_break_clears == (["s-1"] if cleared else [])
@@ -86,9 +87,20 @@ async def test_only_while_disarmed(
 async def test_off_by_default(
     hass: HomeAssistant, broken: FakeConsole, admin_entry: MockConfigEntry
 ) -> None:
-    """Without the switch nothing is written."""
+    """Without the switch nothing is written, nor is the alarm's state asked for."""
     await _start(hass, admin_entry, on=False)
     assert broken.glass_break_clears == []
+    assert broken.arm_profile_keys == []
+
+
+async def test_asked_only_for_an_open_glass_break(
+    hass: HomeAssistant, broken: FakeConsole, admin_entry: MockConfigEntry
+) -> None:
+    """Once it is acknowledged, the official API is left alone."""
+    await _start(hass, admin_entry)
+    assert broken.arm_profile_keys == [API_KEY]
+    await admin_entry.runtime_data.protect.async_refresh()
+    assert broken.arm_profile_keys == [API_KEY]
 
 
 async def test_not_without_the_admin_features(
@@ -99,13 +111,32 @@ async def test_not_without_the_admin_features(
     assert broken.glass_break_clears == []
 
 
-async def test_not_while_the_alarm_is_unknown(
+async def test_not_without_the_api_key(
     hass: HomeAssistant, broken: FakeConsole, admin_entry: MockConfigEntry
 ) -> None:
-    """An event log that cannot be read may hide an armed alarm."""
-    broken.arm_events_error = NetworkServerError("HTTP 500")
-    await _start(hass, admin_entry)
+    """Without the key nothing tells whether the alarm is disarmed."""
+    await _start(hass, admin_entry, api_key="")
     assert broken.glass_break_clears == []
+    assert broken.arm_profile_keys == []
+
+
+async def test_not_while_the_alarm_is_unknown(
+    hass: HomeAssistant,
+    broken: FakeConsole,
+    admin_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """An alarm that cannot be read may be armed; that is warned about once per outage."""
+    broken.arm_profiles_error = NetworkServerError("HTTP 500")
+    await _start(hass, admin_entry)
+    protect = admin_entry.runtime_data.protect
+    await protect.async_refresh()
+    assert broken.glass_break_clears == []
+    assert caplog.text.count("no glass break is acknowledged") == 1
+    assert protect.last_update_success
+    broken.arm_profiles_error = None
+    await protect.async_refresh()
+    assert broken.glass_break_clears == ["s-1"]
 
 
 async def test_glass_break_still_shows(
@@ -150,18 +181,18 @@ async def test_newer_glass_break_waits(
     await _start(hass, admin_entry, on=False)
     hass.config_entries.async_update_entry(admin_entry, options={OPTION: True})
     protect = admin_entry.runtime_data.protect
-    read = broken.get_arm_events
+    read = broken.get_arm_profiles
 
-    async def push_meanwhile(start: datetime, end: datetime) -> list[dict[str, Any]]:
+    async def push_meanwhile(api_key: str) -> list[dict[str, Any]]:
         newer = int(NOW.timestamp() * 1000)
         broken.protect_sensors[0]["glassBreakTriggeredAt"] = newer
         protect._apply("s-1", {"glassBreakTriggeredAt": newer})
-        return await read(start, end)
+        return await read(api_key)
 
-    protect.client.get_arm_events = push_meanwhile
+    broken.get_arm_profiles = push_meanwhile
     await protect.async_refresh()
     assert broken.glass_break_clears == []
-    protect.client.get_arm_events = read
+    broken.get_arm_profiles = read
     await protect.async_refresh()
     assert broken.glass_break_clears == ["s-1"]
 
@@ -192,6 +223,9 @@ async def test_setting(
     """The page gets a switch per sensor; switched on, the open glass break goes at once."""
     protect = setup_admin_entry.runtime_data.protect
     await protect.async_refresh()
+    hass.config_entries.async_update_entry(
+        setup_admin_entry, data={**setup_admin_entry.data, CONF_PROTECT_API_KEY: API_KEY}
+    )
     client = await hass_ws_client(hass)
 
     async def send(kind: str, **data: Any) -> dict[str, Any]:
@@ -201,6 +235,8 @@ async def test_setting(
         return await client.receive_json()
 
     result = (await send("settings"))["result"]
+    assert result["protect_api_key"] is True
+    assert API_KEY not in str(result)
     assert result["clear_glass_breaks"] == [{"key": OPTION, "name": "Window", "value": False}]
     for bad in ({OPTION: 1}, {f"{CLEAR_GLASS_BREAK_PREFIX}02:00:00:00:00:99": True}):
         assert (await send("save_settings", settings=bad))["error"]["code"] == "invalid_format"
@@ -220,4 +256,5 @@ async def test_diagnostics_without_the_mac(
     await _start(hass, admin_entry)
     data = await async_get_config_entry_diagnostics(hass, admin_entry)
     assert GLASS_BREAK_MAC not in str(data)
+    assert API_KEY not in str(data)
     assert data["protect"]["glass_break"][0]["clear"] is True

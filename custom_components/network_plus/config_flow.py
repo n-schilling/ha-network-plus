@@ -32,6 +32,7 @@ from .api import (
     NetworkCertificateError,
     NetworkClient,
     NetworkError,
+    NetworkNotFoundError,
     format_fingerprint,
     normalize_fingerprint,
 )
@@ -41,13 +42,14 @@ from .const import (
     CONF_CERT_FINGERPRINT,
     CONF_ENFORCED_AT,
     CONF_PIN_CERTIFICATE,
+    CONF_PROTECT_API_KEY,
     CONF_USE_ADMIN,
     DOMAIN,
 )
 from .model import Gateway, parse_state
 
 PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
-ADMIN_KEYS = (CONF_USE_ADMIN, CONF_ADMIN_USERNAME, CONF_ADMIN_PASSWORD)
+ADMIN_KEYS = (CONF_USE_ADMIN, CONF_ADMIN_USERNAME, CONF_ADMIN_PASSWORD, CONF_PROTECT_API_KEY)
 
 
 def _is_ip_address(host: str) -> bool:
@@ -74,6 +76,10 @@ class NotAdmin(Exception):
     """The user may not change the Network configuration."""
 
 
+class InvalidApiKey(Exception):
+    """UniFi Protect rejected the API key, or has no alarm profiles to read with it."""
+
+
 class CertificateNotTrusted(Exception):
     """The certificate check failed: no trusted chain, or not the pinned certificate."""
 
@@ -96,6 +102,7 @@ def _admin_schema() -> probatio.Schema:
         {
             probatio.Required(CONF_ADMIN_USERNAME): str,
             probatio.Required(CONF_ADMIN_PASSWORD): PASSWORD_SELECTOR,
+            probatio.Optional(CONF_PROTECT_API_KEY): PASSWORD_SELECTOR,
         }
     )
 
@@ -290,6 +297,8 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         )
         try:
             allowed = await client.can_manage_network()
+            if allowed and (api_key := data.get(CONF_PROTECT_API_KEY)):
+                await self._async_validate_api_key(client, api_key)
         except NetworkAuthError as err:
             raise InvalidAuth from err
         except NetworkError as err:
@@ -298,6 +307,14 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
             client.detach()
         if not allowed:
             raise NotAdmin
+
+    @staticmethod
+    async def _async_validate_api_key(client: NetworkClient, api_key: str) -> None:
+        """Read the alarm's profiles once with the API key."""
+        try:
+            await client.get_arm_profiles(api_key)
+        except (NetworkAuthError, NetworkNotFoundError) as err:
+            raise InvalidApiKey from err
 
     async def async_step_ssdp(self, discovery_info: SsdpServiceInfo) -> ConfigFlowResult:
         """A console announced itself in the network: offer it, with its address filled in.
@@ -361,6 +378,12 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             data = {**self._data, **user_input}
+            if not (api_key := str(data.get(CONF_PROTECT_API_KEY) or "").strip()):
+                # Left empty: the stored one stays
+                api_key = self._stored_api_key()
+            data = {k: v for k, v in data.items() if k != CONF_PROTECT_API_KEY}
+            if api_key:
+                data[CONF_PROTECT_API_KEY] = api_key
             try:
                 await self._async_validate_admin(data)
             except CannotConnect:
@@ -369,6 +392,8 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "admin_invalid_auth"
             except NotAdmin:
                 errors["base"] = "not_admin"
+            except InvalidApiKey:
+                errors["base"] = "invalid_api_key"
             else:
                 self._data = data
                 return self._async_finish()
@@ -376,10 +401,16 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
             step_id="admin",
             data_schema=self.add_suggested_values_to_schema(
                 _admin_schema(),
-                {k: v for k, v in (user_input or {}).items() if k != CONF_ADMIN_PASSWORD},
+                {CONF_ADMIN_USERNAME: (user_input or {}).get(CONF_ADMIN_USERNAME)},
             ),
             errors=errors,
         )
+
+    def _stored_api_key(self) -> str:
+        """Return the API key of the entry being reconfigured; "" if there is none."""
+        if not self._reconfigure:
+            return ""
+        return str(self._get_reconfigure_entry().data.get(CONF_PROTECT_API_KEY) or "")
 
     @callback
     def _async_finish(self) -> ConfigFlowResult:

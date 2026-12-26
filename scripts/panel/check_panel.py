@@ -53,7 +53,14 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from fake_console import ADMIN_PASSWORD, ADMIN_USERNAME, PASSWORD, USERNAME, FakeConsole
+from fake_console import (
+    ADMIN_PASSWORD,
+    ADMIN_USERNAME,
+    PASSWORD,
+    PROTECT_API_KEY,
+    USERNAME,
+    FakeConsole,
+)
 
 ROOT = Path(__file__).resolve().parents[2]
 INTEGRATION = ROOT / "custom_components" / "network_plus"
@@ -518,7 +525,11 @@ class Instance:
         step = await api.post(
             self.token,
             url,
-            {"admin_username": ADMIN_USERNAME, "admin_password": ADMIN_PASSWORD},
+            {
+                "admin_username": ADMIN_USERNAME,
+                "admin_password": ADMIN_PASSWORD,
+                "protect_api_key": PROTECT_API_KEY,
+            },
         )
         if step.get("type") != "create_entry" or step["result"]["state"] != "loaded":
             raise RuntimeError(f"Gateway did not load: {step}")
@@ -1572,8 +1583,7 @@ async def check_page(
         await clear.wait_for()
         expect(await clear.locator("ha-settings-row").count() == 4, "a switch per sensor")
         expect("Kitchen" in await clear.inner_text(), "the sensor's name")
-        # The log never takes "armed" back, so the alarm armed before needs its end
-        console.alarm_disarmed_again = True
+        console.alarm_armed = False
         console.glass_broke_at = int(time.time())
         await clear.locator("ha-switch, ha-control-switch").first.click()
         await page.locator(f"{PANEL} #save").click()

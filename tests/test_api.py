@@ -88,6 +88,8 @@ class FakeSession:
         self.detached = False
         # The Cookie header of every request and websocket, in order
         self.sent_cookies: list[str | None] = []
+        # The API keys sent
+        self.sent_keys: list[str] = []
         # Opens once a request carries the token of the second login
         self.renewed = asyncio.Event()
         self._logins = 0
@@ -123,6 +125,8 @@ class FakeSession:
         self.requests.append((method, url))
         cookie = (kwargs.get("headers") or {}).get("Cookie")
         self.sent_cookies.append(cookie)
+        if key := (kwargs.get("headers") or {}).get("X-API-KEY"):
+            self.sent_keys.append(key)
         if cookie == "TOKEN=token-2":
             self.renewed.set()
         path = url.removeprefix(f"https://{HOST}")
@@ -702,6 +706,34 @@ async def test_clear_glass_break() -> None:
     await _client(session).clear_glass_break("s-1")
     assert session.writes[0][0] == "POST"
     assert session.writes[0][2] is None
+
+
+async def test_get_arm_profiles() -> None:
+    """The official API gets the key and nothing of the session; no login is made for it."""
+    session = FakeSession()
+    path = "/proxy/protect/integration/v1/external/arm-profiles"
+    profiles = [{"id": "p", "state": "disarmed"}]
+    session.gets[path] = [
+        FakeResponse(200, profiles),
+        FakeResponse(401),
+        FakeResponse(403),
+        FakeResponse(404),
+        FakeResponse(200, {"error": "x"}),
+        FakeResponse(200, ["x"]),
+        FakeResponse(200, ValueError("no JSON")),
+        ClientError("gone"),
+    ]
+    client = _client(session)
+    assert await client.get_arm_profiles("key") == profiles
+    for error in (NetworkAuthError, NetworkAuthError, NetworkNotFoundError):
+        with pytest.raises(error):
+            await client.get_arm_profiles("key")
+    for _ in range(4):
+        with pytest.raises(NetworkError):
+            await client.get_arm_profiles("key")
+    assert session.sent_cookies == [None] * 8
+    assert session.sent_keys == ["key"] * 8
+    assert not any(method == "POST" for method, _ in session.requests)
 
 
 async def test_get_sensor_alarms() -> None:

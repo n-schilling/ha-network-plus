@@ -12,6 +12,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
+from homeassistant.util import dt as dt_util
+
 from .air import _text
 from .model import _dict, _timestamp_ms
 
@@ -69,19 +71,19 @@ def active_profiles(changes: list[ArmChange]) -> list[ArmChange]:
     return [change for change in last.values() if change.state != DISARMED]
 
 
-def disarmed_at(changes: list[ArmChange], at: datetime) -> bool:
-    """Return whether every profile is known to have been disarmed at ``at``.
+def disarmed_since(profiles: list[dict[str, Any]]) -> datetime | None:
+    """Return since when every profile of Protect's official API is disarmed.
 
-    A profile without a change up to then is unknown, and so is the alarm
-    without any change: unknown is not disarmed.
+    None: one is not, or it is not known. No profile and a profile without a
+    time count as not known.
     """
-    before = [change for change in changes if change.at <= at]
-    known = {change.profile_id for change in before}
-    return (
-        bool(known)
-        and not active_profiles(before)
-        and all(change.profile_id in known for change in changes)
-    )
+    since = []
+    for profile in profiles:
+        at = dt_util.parse_datetime(str(profile.get("state_set_at")))
+        if profile.get("state") != DISARMED or at is None or at.tzinfo is None:
+            return None
+        since.append(at)
+    return max(since, default=None)
 
 
 def without_exit_delays(changes: list[ArmChange]) -> list[ArmChange]:

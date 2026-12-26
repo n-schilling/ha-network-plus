@@ -28,14 +28,7 @@ from .api import (
     NetworkPermissionError,
 )
 from .arm_origin import ArmOrigin, ArmOrigins, follow_exit_delays
-from .arming import (
-    ARM_EVENTS,
-    ArmChange,
-    active_profiles,
-    disarmed_at,
-    join_arm_changes,
-    parse_arm_changes,
-)
+from .arming import ARM_EVENTS, ArmChange, disarmed_since, join_arm_changes, parse_arm_changes
 from .const import (
     ARM_CHANGES_KEPT,
     ARM_LOOK_BACK,
@@ -46,6 +39,7 @@ from .const import (
     CONF_GATEWAY_TESTS,
     CONF_GLASS_BREAK_MINUTES,
     CONF_GLASS_BREAKS,
+    CONF_PROTECT_API_KEY,
     DOMAIN,
     GLASS_BREAKS_LOOK_BACK,
     PROTECT_MAX_AGE,
@@ -148,6 +142,8 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
         self.testing: set[str] = set()
         # The glass breaks that could not be acknowledged, to warn once about each
         self._clear_failed: set[tuple[str, datetime]] = set()
+        # Whether the alarm's profiles were not readable, to warn once about it
+        self._profiles_failed = False
 
     async def _async_update_data(self) -> ProtectState | None:
         """Read the devices; a failed read keeps the last ones for ``PROTECT_MAX_AGE``.
@@ -189,21 +185,21 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
     async def _clear_breaks(self, seen: dict[str, GlassBreakSensor]) -> bool:
         """Acknowledge glass breaks in Protect where that is switched on; return whether any was.
 
-        Only while the alarm is disarmed, and only a glass break from while it
-        was: one that set the alarm off stays for somebody to look at. While
+        Only if every alarm profile has been disarmed since before the glass
+        break: one that set the alarm off stays for somebody to look at. While
         the alarm's state is not known nothing is acknowledged.
         """
-        changes = self.arm_changes
-        if self._admin_client is None or changes is None or active_profiles(changes):
+        options = self.config_entry.options
+        wanted = {
+            mac: (sensor, at)
+            for mac, sensor in seen.items()
+            if (at := sensor.last_break) and options.get(f"{CLEAR_GLASS_BREAK_PREFIX}{mac}")
+        }
+        if not wanted or (since := await self._read_disarmed_since()) is None:
             return False
         cleared = False
-        for mac, sensor in seen.items():
-            at = sensor.last_break
-            if (
-                at is None
-                or not self.config_entry.options.get(f"{CLEAR_GLASS_BREAK_PREFIX}{mac}")
-                or not disarmed_at(changes, at)
-            ):
+        for mac, (sensor, at) in wanted.items():
+            if at < since:
                 continue
             # A newer one came in meanwhile, or somebody was faster: the next read decides
             now = parse_protect([], self._sensors).glass_break.get(mac)
@@ -223,6 +219,29 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             self._merge(sensor.ident, {"glassBreakTriggeredAt": None})
             cleared = True
         return cleared
+
+    async def _read_disarmed_since(self) -> datetime | None:
+        """Ask Protect's official API since when its alarm is disarmed; None: it is not, or unknown.
+
+        Asked only while a glass break waits to be acknowledged. Needs the
+        admin features and the API key given with them.
+        """
+        api_key = self.config_entry.data.get(CONF_PROTECT_API_KEY)
+        if self._admin_client is None or not api_key:
+            return None
+        try:
+            profiles = await self._admin_client.get_arm_profiles(str(api_key))
+        except NetworkError as err:
+            if not self._profiles_failed:
+                self._profiles_failed = True
+                _LOGGER.warning(
+                    "The state of UniFi Protect's alarm is not readable, "
+                    "so no glass break is acknowledged: %s",
+                    err,
+                )
+            return None
+        self._profiles_failed = False
+        return disarmed_since(profiles)
 
     @property
     def glass_break_hold(self) -> timedelta:

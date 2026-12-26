@@ -39,6 +39,7 @@ from .const import (
     CONF_LTE_REMAINING_ENTITY,
     CONF_LTE_TOTAL_ENTITY,
     CONF_LTE_USAGE_ENTITY,
+    CONF_PROTECT_API_KEY,
     DOMAIN,
     ENTITY_SETTING_DOMAINS,
     ENTITY_SETTINGS,
@@ -436,6 +437,8 @@ def settings_dict(entry: NetworkConfigEntry) -> dict[str, Any]:
             {**field, "value": options.get(field["key"]), "max": MAX_EXPECTED_SPEED}
             for field in _speed_fields(entry)
         ],
+        # Without the key of Protect's API nothing tells whether the alarm is disarmed
+        "protect_api_key": bool(entry.data.get(CONF_PROTECT_API_KEY)),
         "clear_glass_breaks": [
             {**field, "value": bool(options.get(field["key"]))} for field in _clear_fields(entry)
         ],

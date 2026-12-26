@@ -461,6 +461,10 @@ class FakeConsole:
         self.sensor_alarms_error: Exception | None = None
         self.arm_events: list[dict[str, Any]] = []
         self.arm_events_error: Exception | None = None
+        # The alarm's profiles in Protect's official API, and the keys it was asked with
+        self.arm_profiles: list[dict[str, Any]] = []
+        self.arm_profiles_error: Exception | None = None
+        self.arm_profile_keys: list[str] = []
         self.arm_event_starts: list[datetime] = []
         self.sensor_alarm_calls = 0
         # The test of an alarm gateway: its answer, and what holds it back
@@ -563,6 +567,12 @@ class FakeConsole:
         if self.arm_events_error:
             raise self.arm_events_error
         return copy.deepcopy(self.arm_events)
+
+    async def get_arm_profiles(self, api_key: str) -> list[dict[str, Any]]:
+        self.arm_profile_keys.append(api_key)
+        if self.arm_profiles_error:
+            raise self.arm_profiles_error
+        return copy.deepcopy(self.arm_profiles)
 
     async def change_protect_sensor(self, ident: str, changes: dict[str, Any]) -> None:
         if self.protect_write_error:

@@ -8,7 +8,7 @@ Pre-release, offered only with pre-releases switched on for Network Plus in the 
 
 ### Added
 
-- **Acknowledge glass breaks automatically while disarmed**, a switch per glass-break sensor under Settings › Protect, off by default: a glass break that came in while UniFi Protect's alarm was disarmed is acknowledged there within about a minute, so dishes no longer leave "Glass Break Detected" behind. One from while the alarm was armed or arming always stays open, as does one while the alarm's state is unknown. Needs the admin features.
+- **Acknowledge glass breaks automatically while disarmed**, a switch per glass-break sensor under Settings › Protect, off by default: a glass break that came in while UniFi Protect's alarm was disarmed is acknowledged there within about a minute, so dishes no longer leave "Glass Break Detected" behind. One from while the alarm was armed or arming stays open, as does every one while the alarm's state cannot be read. Needs the admin features and, in the same step of Reconfigure, an API key of UniFi Protect (7.4 or later), which tells the state of the alarm.
 
 ### Fixed
 

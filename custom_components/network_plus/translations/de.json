@@ -64,11 +64,13 @@
         "description": "Ein zweiter lokaler Benutzer der Konsole mit der Admin-Rolle für die Network-Anwendung. Er wird nur zum Schalten der bevorzugten Leitung und zum Starten von Speedtests genutzt und getrennt von den Lese-Zugangsdaten gespeichert. Sind die Bedienelemente der Luftqualitätssensoren eingeschaltet, ändert er auch deren Einstellungen und braucht dafür Schreibrechte in UniFi Protect.",
         "data": {
           "admin_username": "Admin-Benutzername",
-          "admin_password": "Admin-Passwort"
+          "admin_password": "Admin-Passwort",
+          "protect_api_key": "API-Key von UniFi Protect (optional)"
         },
         "data_description": {
           "admin_username": "Ein lokaler Benutzer mit Admin-Rolle für Network, kein UI.com-Konto.",
-          "admin_password": "Das Passwort dieses Benutzers."
+          "admin_password": "Das Passwort dieses Benutzers.",
+          "protect_api_key": "Nur zum automatischen Bestätigen von Glasbrüchen: Damit liest die Integration, ob der Alarm in UniFi Protect unscharf ist. Anlegen in der Konsole unter „Integrations“. Bleibt das Feld beim Neukonfigurieren leer, gilt der gespeicherte weiter."
         }
       }
     },
@@ -80,7 +82,8 @@
       "not_admin": "Dieser Benutzer darf die Network-Konfiguration nicht ändern. Er braucht die Admin-Rolle für die Network-Anwendung.",
       "fingerprint_mismatch": "Das ist nicht der Fingerabdruck des Zertifikats, das die Konsole zeigt. Wenn er richtig abgeschrieben ist, antwortet unter dieser Adresse ein anderes Gerät.",
       "backup_enforced": "Die Backup-Leitung ist gerade erzwungen. Schalte „Backup-Leitung erzwingen“ zuerst aus; ohne Admin-Zugang könnte nichts die bevorzugte Leitung wieder einschalten.",
-      "certificate_not_trusted": "Dem Zertifikat der Konsole wird nicht vertraut. Ein Zertifikat, das die Konsole selbst erstellt hat, anpinnen („Zertifikat anpinnen“); sonst den Hostnamen prüfen, für den das Zertifikat gilt."
+      "certificate_not_trusted": "Dem Zertifikat der Konsole wird nicht vertraut. Ein Zertifikat, das die Konsole selbst erstellt hat, anpinnen („Zertifikat anpinnen“); sonst den Hostnamen prüfen, für den das Zertifikat gilt.",
+      "invalid_api_key": "UniFi Protect hat den API-Key nicht angenommen oder kennt keine Alarmprofile (ab Version 7.4)."
     },
     "abort": {
       "already_configured": "Dieses Gateway ist schon eingerichtet.",

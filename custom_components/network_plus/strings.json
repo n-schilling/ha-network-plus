@@ -64,11 +64,13 @@
         "description": "A second local user of the console with the admin role for the Network application. It is used only to switch the preferred uplink and to start speed tests, and is stored apart from the read-only credentials. If the controls of the air quality sensors are switched on, it changes their settings too and then needs write access to UniFi Protect.",
         "data": {
           "admin_username": "Admin username",
-          "admin_password": "Admin password"
+          "admin_password": "Admin password",
+          "protect_api_key": "UniFi Protect API key (optional)"
         },
         "data_description": {
           "admin_username": "A local user with the admin role for Network, not a UI.com account.",
-          "admin_password": "The password of that user."
+          "admin_password": "The password of that user.",
+          "protect_api_key": "Only for acknowledging glass breaks automatically: with it the integration reads whether the alarm in UniFi Protect is disarmed. Create it in the console, under Integrations. Left empty when reconfiguring, the stored one stays."
         }
       }
     },
@@ -80,7 +82,8 @@
       "not_admin": "This user may not change the Network configuration. It needs the admin role for the Network application.",
       "fingerprint_mismatch": "This is not the fingerprint of the certificate the console presents. If you copied it correctly, another device answers at this address.",
       "backup_enforced": "The backup uplink is enforced right now. Switch \"Enforce backup uplink\" off first; without the admin features nothing could switch the preferred uplink on again.",
-      "certificate_not_trusted": "The console's certificate is not trusted. For a certificate the console made itself, pin it (\"Pin the certificate\"); otherwise check the host name the certificate is for."
+      "certificate_not_trusted": "The console's certificate is not trusted. For a certificate the console made itself, pin it (\"Pin the certificate\"); otherwise check the host name the certificate is for.",
+      "invalid_api_key": "UniFi Protect did not accept the API key, or has no alarm profiles of version 7.4 or later."
     },
     "abort": {
       "already_configured": "This gateway is already set up.",
