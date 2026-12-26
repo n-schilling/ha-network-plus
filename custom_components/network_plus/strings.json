@@ -70,7 +70,7 @@
         "data_description": {
           "admin_username": "A local user with the admin role for Network, not a UI.com account.",
           "admin_password": "The password of that user.",
-          "protect_api_key": "Only for acknowledging glass breaks automatically: with it the integration reads whether the alarm in UniFi Protect is disarmed. Create it in the console, under Integrations. Left empty when reconfiguring, the stored one stays."
+          "protect_api_key": "Only for acknowledging glass breaks automatically: with it the integration reads whether the alarm in UniFi Protect is disarmed. Create it in the console, under Integrations. Left empty when reconfiguring, the stored one stays, unless the address or the certificate settings change."
         }
       }
     },

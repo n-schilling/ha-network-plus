@@ -407,10 +407,20 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         )
 
     def _stored_api_key(self) -> str:
-        """Return the API key of the entry being reconfigured; "" if there is none."""
+        """Return the API key of the entry being reconfigured; "" if there is none.
+
+        Only for the same console, checked the same way: at another address or
+        with another certificate it has to be entered again, like the passwords.
+        """
         if not self._reconfigure:
             return ""
-        return str(self._get_reconfigure_entry().data.get(CONF_PROTECT_API_KEY) or "")
+        stored = self._get_reconfigure_entry().data
+        same = (
+            stored.get(CONF_HOST) == self._data.get(CONF_HOST)
+            and stored.get(CONF_CERT_FINGERPRINT) == self._data.get(CONF_CERT_FINGERPRINT)
+            and stored.get(CONF_VERIFY_SSL, True) == self._data.get(CONF_VERIFY_SSL, True)
+        )
+        return str(stored.get(CONF_PROTECT_API_KEY) or "") if same else ""
 
     @callback
     def _async_finish(self) -> ConfigFlowResult:

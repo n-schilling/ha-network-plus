@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.0b8] - 2026-12-26
+
+Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.
+
+### Fixed
+
+- Reconfigure keeps a stored API key of UniFi Protect only for the same address and the same certificate settings; otherwise it has to be entered again, like the passwords. Before, a changed address would have received the stored key.
+
 ## [1.0.0b7] - 2026-12-26
 
 Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.

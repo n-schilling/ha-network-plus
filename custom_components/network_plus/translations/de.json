@@ -70,7 +70,7 @@
         "data_description": {
           "admin_username": "Ein lokaler Benutzer mit Admin-Rolle für Network, kein UI.com-Konto.",
           "admin_password": "Das Passwort dieses Benutzers.",
-          "protect_api_key": "Nur zum automatischen Bestätigen von Glasbrüchen: Damit liest die Integration, ob der Alarm in UniFi Protect unscharf ist. Anlegen in der Konsole unter „Integrations“. Bleibt das Feld beim Neukonfigurieren leer, gilt der gespeicherte weiter."
+          "protect_api_key": "Nur zum automatischen Bestätigen von Glasbrüchen: Damit liest die Integration, ob der Alarm in UniFi Protect unscharf ist. Anlegen in der Konsole unter „Integrations“. Bleibt das Feld beim Neukonfigurieren leer, gilt der gespeicherte weiter, außer Adresse oder Zertifikatseinstellungen ändern sich."
         }
       }
     },

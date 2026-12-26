@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
@@ -420,6 +422,37 @@ async def test_reconfigure_protect_api_key(
         result["flow_id"], {**ENTRY_DATA, CONF_USE_ADMIN: False}
     )
     await hass.async_block_till_done()
+    assert CONF_PROTECT_API_KEY not in entry.data
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [{CONF_HOST: "192.0.2.2"}, {CONF_VERIFY_SSL: False}, {CONF_PIN_CERTIFICATE: True}],
+)
+async def test_stored_api_key_goes_nowhere_else(
+    hass: HomeAssistant,
+    setup_admin_entry: MockConfigEntry,
+    console: FakeConsole,
+    changed: dict[str, Any],
+) -> None:
+    """At another address, or checked in another way, the console does not get the stored key."""
+    entry = setup_admin_entry
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, CONF_VERIFY_SSL: True, CONF_PROTECT_API_KEY: "key-1"}
+    )
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {**ENTRY_DATA, CONF_VERIFY_SSL: True, CONF_USE_ADMIN: True, **changed}
+    )
+    if result["step_id"] == "certificate":
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_CERT_FINGERPRINT: FINGERPRINT}
+        )
+    await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_ADMIN_USERNAME: "netadmin", CONF_ADMIN_PASSWORD: "admin-secret"}
+    )
+    await hass.async_block_till_done()
+    assert console.arm_profile_keys == []
     assert CONF_PROTECT_API_KEY not in entry.data
 
 
