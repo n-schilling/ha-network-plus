@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
 
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 
 from custom_components.network_plus.api import (
     NOTICES_PAGE,
@@ -58,6 +59,18 @@ async def test_only_the_outage_notice(
     await _start(hass, admin_entry)
     await admin_entry.runtime_data.coordinator.async_refresh()
     assert console.notice_marks == marks
+
+
+async def test_one_that_comes_in_meanwhile(
+    hass: HomeAssistant, console: FakeConsole, admin_entry: MockConfigEntry
+) -> None:
+    """The second read sees it, also if the console's clock is fast."""
+    console.notices = [OUTAGE]
+    console.late_notice = OTHER
+    await _start(hass, admin_entry)
+    assert console.notice_marks == 0
+    assert console.notices_until is not None
+    assert console.notices_until > dt_util.utcnow() + timedelta(hours=1)
 
 
 async def test_off_by_default(

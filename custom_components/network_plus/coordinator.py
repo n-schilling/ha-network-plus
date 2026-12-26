@@ -129,6 +129,8 @@ _LOGGER = logging.getLogger(__name__)
 
 # How far back unread notices are looked for
 NOTICES_SPAN = timedelta(days=365)
+# And how far ahead: a console whose clock is fast must not hide a new one
+NOTICES_AHEAD = timedelta(days=1)
 
 # Websocket messages with device runtime objects: a sync carries the whole
 # object, an update only the fields that changed
@@ -406,14 +408,19 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         now = dt_util.utcnow()
         try:
             async with self._admin_write("console_write_failed") as client:
-                notices = await client.get_critical_notices(now - NOTICES_SPAN, now)
-                if (
-                    not notices
-                    or len(notices) >= NOTICES_PAGE
-                    or any(notice.get("event") != OUTAGE_NOTICE_EVENT for notice in notices)
-                ):
-                    self._notices_failing = False
-                    return
+                # Read twice: the second read right before the write leaves
+                # another notice the least time to come in between
+                for _ in range(2):
+                    notices = await client.get_critical_notices(
+                        now - NOTICES_SPAN, now + NOTICES_AHEAD
+                    )
+                    if (
+                        not notices
+                        or len(notices) >= NOTICES_PAGE
+                        or any(notice.get("event") != OUTAGE_NOTICE_EVENT for notice in notices)
+                    ):
+                        self._notices_failing = False
+                        return
                 await client.mark_critical_notices_read()
         except HomeAssistantError as err:
             if not self._notices_failing:

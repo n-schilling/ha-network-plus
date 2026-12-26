@@ -425,6 +425,9 @@ class FakeConsole:
         self.notices_error: NetworkError | None = None
         self.notices_mark_error: NetworkError | None = None
         self.notice_reads = 0
+        self.notices_until: datetime | None = None
+        # One that comes in after the first read
+        self.late_notice: dict[str, Any] | None = None
         self.notice_marks = 0
         self.clients: list[dict[str, Any]] = [
             {"type": "WIRED", "display_name": "Desk", "network_id": "net-lan"},
@@ -595,6 +598,9 @@ class FakeConsole:
 
     async def get_critical_notices(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
         self.notice_reads += 1
+        self.notices_until = end
+        if self.notice_reads == 2 and self.late_notice:
+            self.notices.append(self.late_notice)
         if self.notices_error:
             raise self.notices_error
         return copy.deepcopy(self.notices)
