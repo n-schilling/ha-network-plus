@@ -79,7 +79,7 @@
           "protect_api_key": "Eigener Key"
         },
         "data_description": {
-          "alarm_access": "Lässt sich später über „Neu konfigurieren“ ändern.",
+          "alarm_access": "Lässt sich später über „Neu konfigurieren“ ändern. Ein mit dem Admin-Benutzer angelegter Key wird nicht mehr genutzt, sobald die Admin-Funktionen aus sind; lösche ihn dann in der Konsole.",
           "protect_api_key": "Nur für „Eigenen Key eintragen“. Anlegen in der Konsole unter „Integrations“."
         }
       }
@@ -718,6 +718,7 @@
         "keep": "Gespeicherten Key behalten",
         "own": "Eigenen Key eintragen",
         "create": "Network Plus einmalig einen Key anlegen lassen",
+        "create_admin": "Mit dem Admin-Benutzer anlegen (hat dessen Rechte, zum Lesen nicht nötig)",
         "none": "Ohne Key"
       }
     }

@@ -221,7 +221,9 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   profiles (`/api/v2/alarms/profiles`) is open to its owner only.
 - **The API key** is given or created in the config flow (`async_step_alarm`) and
   nowhere else: only an administrator's choice in that form creates one, once per
-  flow. A rejected key makes the state unknown and is never replaced by itself.
+  user and flow. It is created as the read-only user; the admin user is a choice of
+  its own, offered only after that failed, and its key (`protect_api_key_admin`)
+  leaves the entry with the admin features. A rejected key makes the state unknown and is never replaced by itself.
 - **Acknowledging glass breaks** (`_clear_breaks`): part of the poll, with an option
   per sensor (`clear_glass_break_<mac>`). The open ones are noted before the
   alarm's state is read, so that state is never older than the glass break. A

@@ -29,6 +29,7 @@ from custom_components.network_plus.const import (
     CONF_ENFORCED_WAN_TYPE,
     CONF_PIN_CERTIFICATE,
     CONF_PROTECT_API_KEY,
+    CONF_PROTECT_KEY_ADMIN,
     CONF_USE_ADMIN,
     DOMAIN,
 )
@@ -430,19 +431,57 @@ async def test_without_api_key(hass: HomeAssistant, console: FakeConsole) -> Non
 
 @pytest.mark.parametrize("admin", [False, True])
 async def test_created_api_key(hass: HomeAssistant, console: FakeConsole, admin: bool) -> None:
-    """Only when chosen, one key is created, for the user the form names."""
+    """Only when chosen, one key is created, as the read-only user the form names."""
     console.add_protect()
     result = await _start(hass, {**ENTRY_DATA, CONF_USE_ADMIN: admin})
     if admin:
         result = await hass.config_entries.flow.async_configure(result["flow_id"], ADMIN)
-    user = "netadmin" if admin else "homeassistant"
-    assert result["description_placeholders"]["username"] == user
+    assert result["description_placeholders"]["username"] == "homeassistant"
+    with pytest.raises(InvalidData):
+        await _answer(hass, result, "create_admin")
     assert console.keys_created == []
     result = await _answer(hass, result, "create")
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"][CONF_PROTECT_API_KEY] == "created-key"
+    assert CONF_PROTECT_KEY_ADMIN not in result["data"]
     await hass.async_block_till_done()
-    assert console.keys_created == [(user, f"Network Plus ({hass.config.location_name})")]
+    name = f"Network Plus ({hass.config.location_name})"
+    assert console.keys_created == [("homeassistant", name)]
+
+
+async def test_api_key_of_the_admin_user(hass: HomeAssistant, console: FakeConsole) -> None:
+    """Offered once the read-only user was refused; the key goes with the admin features."""
+    console.add_protect()
+    console.create_key_error = NetworkPermissionError("403")
+    result = await _start(hass, {**ENTRY_DATA, CONF_USE_ADMIN: True})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], ADMIN)
+    result = await _answer(hass, result, "create")
+    assert result["errors"] == {"base": "api_key_not_created"}
+    console.create_key_error = None
+    result = await _answer(hass, result, "create_admin")
+    entry = result["result"]
+    await hass.async_block_till_done()
+    assert [user for user, _ in console.keys_created] == ["netadmin"]
+    for use_admin in (True, False):
+        assert entry.data[CONF_PROTECT_KEY_ADMIN] is True
+        result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": config_entries.SOURCE_RECONFIGURE, "entry_id": entry.entry_id},
+        )
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {**ENTRY_DATA, CONF_USE_ADMIN: use_admin}
+        )
+        if use_admin:
+            result = await hass.config_entries.flow.async_configure(result["flow_id"], ADMIN)
+            await _answer(hass, result, "keep")
+        else:
+            with pytest.raises(InvalidData):
+                await _answer(hass, result, "keep")
+            await _answer(hass, result, "none")
+        await hass.async_block_till_done()
+    assert CONF_PROTECT_API_KEY not in entry.data
+    assert CONF_PROTECT_KEY_ADMIN not in entry.data
+    assert len(console.keys_created) == 1
 
 
 @pytest.mark.parametrize(

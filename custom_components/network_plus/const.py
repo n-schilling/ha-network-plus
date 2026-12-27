@@ -50,6 +50,8 @@ CONF_ADMIN_USERNAME: Final = "admin_username"
 CONF_ADMIN_PASSWORD: Final = "admin_password"
 # A key of UniFi Protect's official API, only to read whether its alarm is armed
 CONF_PROTECT_API_KEY: Final = "protect_api_key"
+# Whether that key was created as the admin user: then it goes with the admin features
+CONF_PROTECT_KEY_ADMIN: Final = "protect_api_key_admin"
 
 # While the backup is enforced: the WAN type to restore and when it started
 CONF_ENFORCED_WAN_TYPE: Final = "enforced_wan_type"

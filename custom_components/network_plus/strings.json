@@ -79,7 +79,7 @@
           "protect_api_key": "Your own key"
         },
         "data_description": {
-          "alarm_access": "Can be changed later with Reconfigure.",
+          "alarm_access": "Can be changed later with Reconfigure. A key created as the admin user is no longer used once the admin features are switched off; delete it in the console then.",
           "protect_api_key": "Only for \"Enter my own key\". Create it in the console, under Integrations."
         }
       }
@@ -718,6 +718,7 @@
         "keep": "Keep the stored key",
         "own": "Enter my own key",
         "create": "Let Network Plus create a key once",
+        "create_admin": "Create one as the admin user (its rights, not needed for reading)",
         "none": "Without a key"
       }
     }

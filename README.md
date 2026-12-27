@@ -299,7 +299,7 @@ sequenceDiagram
 UniFi Protect tells the state of its alarm (version 7.4 or later) only through its official API, which takes an API key and no login. The page shows that state, and [glass breaks](#alarm-gateway-and-glass-break-sensors) are acknowledged automatically only by it. If the console runs UniFi Protect, the setup dialog and *Reconfigure* ask for the key, and you choose:
 
 - **Enter my own key**: create it in the console, under Integrations.
-- **Let Network Plus create a key once**: right then, as the admin user, or without the admin features as the read-only one. The key is named "Network Plus (<name of your home>)" and has that user's rights. It stays valid until you delete it in the console, also after the integration is removed.
+- **Let Network Plus create a key once**: right then, as the read-only user. Only if the console refuses that, and the admin features are on, the dialog also offers the admin user; a key of that user can do more than reading and is dropped here once you switch the admin features off (delete it in the console then). The key is named "Network Plus (<name of your home>)" and has that user's rights. It stays valid until you delete it in the console, also after the integration is removed.
 - **Without a key**: everything else works; the page then says that the state needs the key.
 
 The integration never creates a key without that choice, nor a new one if the console rejects the stored one; the page then says that the state cannot be read. The key is stored in Home Assistant like the passwords and used only to read the alarm profiles. *Reconfigure* offers to keep it, unless the address or the certificate settings change.

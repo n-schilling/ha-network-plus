@@ -51,6 +51,7 @@ from .const import (
     CONF_ENFORCED_AT,
     CONF_PIN_CERTIFICATE,
     CONF_PROTECT_API_KEY,
+    CONF_PROTECT_KEY_ADMIN,
     CONF_USE_ADMIN,
     DOMAIN,
 )
@@ -63,9 +64,16 @@ CONF_ALARM_ACCESS = "alarm_access"
 ACCESS_KEEP = "keep"
 ACCESS_OWN = "own"
 ACCESS_CREATE = "create"
+ACCESS_CREATE_ADMIN = "create_admin"
 ACCESS_NONE = "none"
 # What a reconfigure settles anew; the rest of the entry's data stays
-RECONFIGURED_KEYS = (*ADMIN_KEYS, CONF_CERT_FINGERPRINT, CONF_VERIFY_SSL, CONF_PROTECT_API_KEY)
+RECONFIGURED_KEYS = (
+    *ADMIN_KEYS,
+    CONF_CERT_FINGERPRINT,
+    CONF_VERIFY_SSL,
+    CONF_PROTECT_API_KEY,
+    CONF_PROTECT_KEY_ADMIN,
+)
 
 
 def _is_ip_address(host: str) -> bool:
@@ -118,9 +126,11 @@ def _admin_schema() -> probatio.Schema:
     )
 
 
-def _alarm_schema(stored: bool) -> probatio.Schema:
+def _alarm_schema(stored: bool, admin: bool) -> probatio.Schema:
     """Return the choice of the API key; nothing is preselected but a stored one."""
     options = [ACCESS_OWN, ACCESS_CREATE, ACCESS_NONE]
+    if admin:
+        options.insert(2, ACCESS_CREATE_ADMIN)
     choice = probatio.Required(CONF_ALARM_ACCESS)
     if stored:
         options.insert(0, ACCESS_KEEP)
@@ -159,6 +169,11 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
 
     VERSION = 1
 
+    def __init__(self) -> None:
+        """Initialize the flow."""
+        # The API key created in this flow by choice, so that another try creates no second one
+        self._created_keys: dict[str, str] = {}
+
     _data: dict[str, Any]
     _reconfigure: bool = False
     # The step waiting for the certificate, with its data, and the fingerprint
@@ -169,8 +184,9 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
     _confirmed: tuple[str, str] | None = None
     # The address a console announced itself at, filled into the form
     _discovered_host: str | None = None
-    # The API key created in this flow, so that another try creates no second one
-    _created_key: str = ""
+    # Whether creating the API key as the admin user is offered: only once the
+    # read-only one, whose key can do less, did not get a working key
+    _offer_admin_key: bool = False
 
     async def _async_validate(self, data: dict[str, Any]) -> Gateway:
         """Log in and find the gateway."""
@@ -428,7 +444,7 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         try:
             await client.get_protect_sensors()
         except NetworkError:
-            return self._async_finish(self._stored_api_key())
+            return self._async_finish(self._stored_api_key(), by_admin=self._stored_by_admin())
         finally:
             client.detach()
         return await self.async_step_alarm()
@@ -439,16 +455,21 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         The only place that creates one, once and only if chosen here.
         """
         stored = self._stored_api_key()
-        login = _admin_login(self._data) if self._data.get(CONF_USE_ADMIN) else self._data
         errors: dict[str, str] = {}
         if user_input is not None:
             access = user_input[CONF_ALARM_ACCESS]
             if access == ACCESS_NONE:
                 return self._async_finish()
-            client = create_client(self.hass, login)
+            creating = access in (ACCESS_CREATE, ACCESS_CREATE_ADMIN)
+            by_admin = access == ACCESS_CREATE_ADMIN or (
+                access == ACCESS_KEEP and self._stored_by_admin()
+            )
+            client = create_client(
+                self.hass, _admin_login(self._data) if access == ACCESS_CREATE_ADMIN else self._data
+            )
             try:
-                if access == ACCESS_CREATE:
-                    api_key = await self._async_create_key(client, errors)
+                if creating:
+                    api_key = await self._async_create_key(access, client, errors)
                 elif access == ACCESS_KEEP:
                     api_key = stored
                 elif not (api_key := str(user_input.get(CONF_PROTECT_API_KEY) or "").strip()):
@@ -456,25 +477,25 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
                 if not errors:
                     await client.get_arm_profiles(api_key)
             except NetworkAuthError, NetworkNotFoundError:
-                errors["base"] = (
-                    "created_key_rejected" if access == ACCESS_CREATE else "invalid_api_key"
-                )
+                errors["base"] = "created_key_rejected" if creating else "invalid_api_key"
             except NetworkError:
                 # A key just created is kept all the same, not left behind on the console
-                if access != ACCESS_CREATE:
+                if not creating:
                     errors["base"] = "cannot_connect"
             finally:
                 client.detach()
             if not errors:
-                return self._async_finish(api_key)
+                return self._async_finish(api_key, by_admin=by_admin)
+            if creating and errors["base"] != "api_key_unknown":
+                self._offer_admin_key = bool(self._data.get(CONF_USE_ADMIN))
         return self.async_show_form(
             step_id="alarm",
             data_schema=self.add_suggested_values_to_schema(
-                _alarm_schema(bool(stored)),
+                _alarm_schema(bool(stored), self._offer_admin_key),
                 {k: v for k, v in (user_input or {}).items() if k == CONF_ALARM_ACCESS},
             ),
             description_placeholders={
-                "username": str(login[CONF_USERNAME]),
+                "username": str(self._data[CONF_USERNAME]),
                 "key_name": self._key_name,
             },
             errors=errors,
@@ -485,24 +506,35 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         """Return the name a created key gets on the console."""
         return f"Network Plus ({self.hass.config.location_name})"
 
-    async def _async_create_key(self, client: NetworkClient, errors: dict[str, str]) -> str:
-        """Create an API key, unless this flow did before."""
-        if not self._created_key:
+    async def _async_create_key(
+        self, access: str, client: NetworkClient, errors: dict[str, str]
+    ) -> str:
+        """Create an API key as chosen with ``access``, unless this flow did before."""
+        if access not in self._created_keys:
             try:
-                self._created_key = await client.create_api_key(self._key_name)
+                self._created_keys[access] = await client.create_api_key(self._key_name)
             except NetworkAuthError, NetworkPermissionError, NetworkNotFoundError:
                 errors["base"] = "api_key_not_created"
             except NetworkError:
                 errors["base"] = "api_key_unknown"
-        return self._created_key
+        return self._created_keys.get(access, "")
+
+    def _stored_by_admin(self) -> bool:
+        """Return whether the stored API key was created as the admin user."""
+        return self._reconfigure and bool(
+            self._get_reconfigure_entry().data.get(CONF_PROTECT_KEY_ADMIN)
+        )
 
     def _stored_api_key(self) -> str:
         """Return the API key of the entry being reconfigured; "" if there is none.
 
         Only for the same console, checked the same way: at another address or
         with another certificate it has to be entered again, like the passwords.
+        One created as the admin user goes with the admin features.
         """
-        if not self._reconfigure:
+        if not self._reconfigure or (
+            self._stored_by_admin() and not self._data.get(CONF_USE_ADMIN)
+        ):
             return ""
         stored = self._get_reconfigure_entry().data
         same = (
@@ -513,12 +545,14 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         return str(stored.get(CONF_PROTECT_API_KEY) or "") if same else ""
 
     @callback
-    def _async_finish(self, api_key: str = "") -> ConfigFlowResult:
+    def _async_finish(self, api_key: str = "", *, by_admin: bool = False) -> ConfigFlowResult:
         """Create the entry, or update the one being reconfigured."""
         title = str(self._data.pop("title"))
         data = dict(self._data)
         if api_key:
             data[CONF_PROTECT_API_KEY] = api_key
+            if by_admin:
+                data[CONF_PROTECT_KEY_ADMIN] = True
         if not data.get(CONF_USE_ADMIN):
             data = {k: v for k, v in data.items() if k not in ADMIN_KEYS}
             data[CONF_USE_ADMIN] = False
