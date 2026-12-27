@@ -1,8 +1,7 @@
-"""Who armed and disarmed UniFi Protect's alarm, from Protect's event log.
+"""The state of UniFi Protect's alarm, and who armed and disarmed it.
 
-The profiles themselves are open to the console's owner only. The event log
-names the profile and the user of every change, so the last change of each
-profile is its present state.
+The state comes from the alarm profiles of Protect's official API alone. The
+event log is only a history: it names the user of every change.
 """
 
 from __future__ import annotations
@@ -21,6 +20,17 @@ ARMING = "arming"  # the exit delay runs
 ARMED = "armed"
 DISARMED = "disarmed"
 ARM_EVENTS = (ARMING, ARMED, DISARMED)
+UNKNOWN = "unknown"
+
+
+@dataclass(frozen=True, slots=True)
+class ArmProfile:
+    """A profile of the alarm with its present state."""
+
+    ident: str | None
+    name: str | None
+    state: str  # as Protect names it: one of ``ARM_EVENTS``, "breaching" or "breached"
+    since: datetime | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,27 +73,45 @@ def join_arm_changes(
     return sorted(joined.values(), key=lambda change: change.at, reverse=True)[:keep]
 
 
-def active_profiles(changes: list[ArmChange]) -> list[ArmChange]:
-    """Return the last change of every profile that is armed or about to be."""
-    last: dict[str | None, ArmChange] = {}
-    for change in changes:
-        last.setdefault(change.profile_id, change)
-    return [change for change in last.values() if change.state != DISARMED]
+def parse_arm_profiles(profiles: Iterable[dict[str, Any]]) -> list[ArmProfile]:
+    """Return the profiles of Protect's official API; one without a state is unknown."""
+    parsed = []
+    for raw in profiles:
+        since = dt_util.parse_datetime(str(raw.get("state_set_at")))
+        parsed.append(
+            ArmProfile(
+                ident=_text(raw.get("id")),
+                name=_text(raw.get("title")),
+                state=_text(raw.get("state")) or UNKNOWN,
+                since=since if since and since.tzinfo else None,
+            )
+        )
+    return parsed
 
 
-def disarmed_since(profiles: list[dict[str, Any]]) -> datetime | None:
-    """Return since when every profile of Protect's official API is disarmed.
+def disarmed_since(profiles: list[ArmProfile]) -> datetime | None:
+    """Return since when every profile is disarmed.
 
     None: one is not, or it is not known. No profile and a profile without a
     time count as not known.
     """
     since = []
     for profile in profiles:
-        at = dt_util.parse_datetime(str(profile.get("state_set_at")))
-        if profile.get("state") != DISARMED or at is None or at.tzinfo is None:
+        if profile.state != DISARMED or profile.since is None:
             return None
-        since.append(at)
+        since.append(profile.since)
     return max(since, default=None)
+
+
+def last_change(profile: ArmProfile, changes: list[ArmChange]) -> ArmChange | None:
+    """Return the change that led to the profile's state, from the event log, newest first.
+
+    None if the log does not know it: its last change of the profile must agree.
+    """
+    change = next((c for c in changes if c.profile_id == profile.ident), None)
+    if change is None or (change.state == DISARMED) != (profile.state == DISARMED):
+        return None
+    return change
 
 
 def without_exit_delays(changes: list[ArmChange]) -> list[ArmChange]:

@@ -9,6 +9,13 @@ Pre-release, offered only with pre-releases switched on for Network Plus in the 
 ### Added
 
 - **Mark "Multiple Internet Disconnections" as read**, a switch under Settings › Lines, off by default: the notice on the dashboard of UniFi Network goes within about a minute; its entry stays in the log there. While another critical notice is unread, nothing is marked, since UniFi Network can only mark all at once. Needs the admin features.
+- The page shows a triggered alarm of UniFi Protect.
+
+### Changed
+
+- The state of the alarm on the page comes from UniFi Protect's official API (7.4 or later), as it does for acknowledging glass breaks, no longer from the event log. It needs the API key; without one the page says so and still lists the last changes.
+- Setup and Reconfigure ask for that key in a step of its own, also without the admin features: enter your own, let Network Plus create one once, or go on without. No key is created without that choice.
+- After the console refused the admin user, glass breaks and the outage notice are left alone for an hour instead of being tried every minute.
 
 ### Fixed
 

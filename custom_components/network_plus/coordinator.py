@@ -36,6 +36,7 @@ from .api import (
     find_lte_devices,
     format_fingerprint,
     is_lte_device,
+    refused,
 )
 from .const import (
     AUTH_FAILURES_FOR_REAUTH,
@@ -71,6 +72,7 @@ from .const import (
     OUTAGE_NOTICE_EVENT,
     RECONNECT_MAX,
     RECONNECT_MIN,
+    REFUSED_PAUSE,
     RESULT_TIMEOUT,
     SERVER_ERROR_DELAY,
     SERVER_ERROR_RETRIES,
@@ -260,7 +262,11 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         self._lte_reports: LteReports | None = None
         self._console_zone: tzinfo | None = None
         self._lte_reports_failing = False
+        # Marking the outage notice: whether it failed, to warn once about it, the
+        # task that does it, and until when it is left after a refusal
         self._notices_failing = False
+        self._notices_task: asyncio.Task[None] | None = None
+        self._notices_after: datetime | None = None
 
     async def _async_update_data(self) -> NetworkState:
         self.update_interval = UPDATE_INTERVAL
@@ -369,7 +375,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         }
         await self._async_read_lte_reports()
         await self._async_read_client_history()
-        await self._async_clear_outage_notice()
+        self.clear_outage_notice()
         state = self._build()
         previous: NetworkState | None = self.data
         if previous is not None and _renamed(previous, state, self._configs):
@@ -396,41 +402,50 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
             raise result
         return result  # type: ignore[no-any-return]
 
-    async def _async_clear_outage_notice(self) -> None:
+    @callback
+    def clear_outage_notice(self) -> None:
         """Mark the notice about repeated outages as read, if that is switched on.
+
+        Beside the poll, which must not wait for it.
+        """
+        if (
+            self.admin_client is None
+            or not self.config_entry.options.get(CONF_CLEAR_OUTAGE_NOTICE)
+            or (self._notices_task and not self._notices_task.done())
+            or (self._notices_after and dt_util.utcnow() < self._notices_after)
+        ):
+            return
+        self._notices_task = self.config_entry.async_create_background_task(
+            self.hass, self._async_clear_outage_notice(), f"{DOMAIN} outage notice"
+        )
+
+    async def _async_clear_outage_notice(self) -> None:
+        """Mark the notice as read if no other critical one is unread.
 
         The console only marks all critical notices at once, so nothing is
         written while any other one is unread, or while there may be more than
-        were read. A failure never fails the poll.
+        were read.
         """
-        if self.admin_client is None or not self.config_entry.options.get(CONF_CLEAR_OUTAGE_NOTICE):
-            return
         now = dt_util.utcnow()
         try:
             async with self._admin_write("console_write_failed") as client:
-                # Read twice: the second read right before the write leaves
-                # another notice the least time to come in between
-                for _ in range(2):
-                    notices = await client.get_critical_notices(
-                        now - NOTICES_SPAN, now + NOTICES_AHEAD
-                    )
-                    if (
-                        not notices
-                        or len(notices) >= NOTICES_PAGE
-                        or any(notice.get("event") != OUTAGE_NOTICE_EVENT for notice in notices)
-                    ):
-                        self._notices_failing = False
-                        return
-                await client.mark_critical_notices_read()
+                notices = await client.get_critical_notices(now - NOTICES_SPAN, now + NOTICES_AHEAD)
+                only_outages = 0 < len(notices) < NOTICES_PAGE and all(
+                    notice.get("event") == OUTAGE_NOTICE_EVENT for notice in notices
+                )
+                if only_outages:
+                    await client.mark_critical_notices_read()
+                    _LOGGER.info("Marked the notice about repeated outages as read")
         except HomeAssistantError as err:
             if not self._notices_failing:
                 self._notices_failing = True
                 _LOGGER.warning(
                     "The notice about repeated outages could not be marked as read: %s", err
                 )
+            if refused(err):
+                self._notices_after = now + REFUSED_PAUSE
             return
         self._notices_failing = False
-        _LOGGER.info("Marked the notice about repeated outages as read in UniFi Network")
 
     async def _async_read_client_history(self) -> None:
         """Read the console's client history every quarter of an hour.

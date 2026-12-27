@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from freezegun.api import FrozenDateTimeFactory
 import pytest
 from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.typing import WebSocketGenerator
 
 from homeassistant.core import HomeAssistant
 from homeassistant.util import dt as dt_util
@@ -17,7 +20,11 @@ from custom_components.network_plus.api import (
     NetworkPermissionError,
     NetworkServerError,
 )
-from custom_components.network_plus.const import CONF_CLEAR_OUTAGE_NOTICE, OUTAGE_NOTICE_EVENT
+from custom_components.network_plus.const import (
+    CONF_CLEAR_OUTAGE_NOTICE,
+    OUTAGE_NOTICE_EVENT,
+    REFUSED_PAUSE,
+)
 
 from .conftest import FakeConsole
 from .test_api import FakeResponse, FakeSession, _client
@@ -27,11 +34,23 @@ OTHER = {"event": "THREAT_BLOCKED", "status": "NEW"}
 CRITICAL = "/proxy/network/v2/api/site/default/system-log/critical"
 
 
+async def _done(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    """Wait for the notice's task alone: the websockets' run as long as the entry."""
+    await hass.async_block_till_done()
+    if task := entry.runtime_data.coordinator._notices_task:
+        await task
+
+
 async def _start(hass: HomeAssistant, entry: MockConfigEntry, *, on: bool = True) -> None:
     entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(entry, options={CONF_CLEAR_OUTAGE_NOTICE: on})
     assert await hass.config_entries.async_setup(entry.entry_id)
-    await hass.async_block_till_done()
+    await _done(hass, entry)
+
+
+async def _poll(hass: HomeAssistant, entry: MockConfigEntry) -> None:
+    await entry.runtime_data.coordinator.async_refresh()
+    await _done(hass, entry)
 
 
 @pytest.mark.parametrize(
@@ -57,20 +76,67 @@ async def test_only_the_outage_notice(
     """Only if nothing else is unread, the notice is marked, once."""
     console.notices = notices
     await _start(hass, admin_entry)
-    await admin_entry.runtime_data.coordinator.async_refresh()
+    await _poll(hass, admin_entry)
     assert console.notice_marks == marks
 
 
-async def test_one_that_comes_in_meanwhile(
+async def test_fast_clock(
     hass: HomeAssistant, console: FakeConsole, admin_entry: MockConfigEntry
 ) -> None:
-    """The second read sees it, also if the console's clock is fast."""
-    console.notices = [OUTAGE]
-    console.late_notice = OTHER
+    """Notices are seen also if the console's clock is ahead."""
     await _start(hass, admin_entry)
-    assert console.notice_marks == 0
     assert console.notices_until is not None
     assert console.notices_until > dt_util.utcnow() + timedelta(hours=1)
+
+
+async def test_poll_does_not_wait(
+    hass: HomeAssistant, console: FakeConsole, admin_entry: MockConfigEntry
+) -> None:
+    """A slow answer holds up no poll, and the next one asks no second time."""
+    await _start(hass, admin_entry)
+    gate = asyncio.Event()
+    read, reads = console.get_critical_notices, console.notice_reads
+
+    async def slow(start: datetime, end: datetime) -> list[dict[str, Any]]:
+        answer = await read(start, end)
+        await gate.wait()
+        return answer
+
+    console.get_critical_notices = slow
+    console.notices = [OUTAGE]
+    coordinator = admin_entry.runtime_data.coordinator
+    await coordinator.async_refresh()
+    await asyncio.sleep(0)
+    await coordinator.async_refresh()
+    assert coordinator.last_update_success
+    assert (console.notice_reads, console.notice_marks) == (reads + 1, 0)
+    gate.set()
+    await _done(hass, admin_entry)
+    assert console.notice_marks == 1
+
+
+async def test_switching_on(
+    hass: HomeAssistant,
+    console: FakeConsole,
+    admin_entry: MockConfigEntry,
+    hass_ws_client: WebSocketGenerator,
+) -> None:
+    """The page's switch works at once, without loading the console anew."""
+    console.notices = [OUTAGE]
+    await _start(hass, admin_entry, on=False)
+    coordinator = admin_entry.runtime_data.coordinator
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id(
+        {
+            "type": "network_plus/save_settings",
+            "entry_id": admin_entry.entry_id,
+            "settings": {CONF_CLEAR_OUTAGE_NOTICE: True},
+        }
+    )
+    assert (await client.receive_json())["success"]
+    await _done(hass, admin_entry)
+    assert console.notice_marks == 1
+    assert admin_entry.runtime_data.coordinator is coordinator
 
 
 async def test_off_by_default(
@@ -97,20 +163,24 @@ async def test_failure(
     hass: HomeAssistant,
     console: FakeConsole,
     admin_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
     caplog: pytest.LogCaptureFixture,
     failing: str,
     error: NetworkError,
 ) -> None:
-    """A failure is warned about once and never fails the poll; the next poll tries again."""
+    """Warned about once and never fails the poll; a refused user is left alone for an hour."""
     console.notices = [OUTAGE]
     setattr(console, failing, error)
     await _start(hass, admin_entry)
-    coordinator = admin_entry.runtime_data.coordinator
-    await coordinator.async_refresh()
-    assert coordinator.last_update_success
+    reads = console.notice_reads
+    await _poll(hass, admin_entry)
+    refused = isinstance(error, NetworkPermissionError)
+    assert console.notice_reads == reads + (0 if refused else 1)
+    assert admin_entry.runtime_data.coordinator.last_update_success
     assert caplog.text.count("could not be marked as read") == 1
     setattr(console, failing, None)
-    await coordinator.async_refresh()
+    freezer.tick(REFUSED_PAUSE)
+    await _poll(hass, admin_entry)
     assert console.notices == []
 
 

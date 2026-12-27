@@ -237,6 +237,9 @@ CONF_AIR_CONTROLS: Final = "air_controls"
 CONF_CLEAR_OUTAGE_NOTICE: Final = "clear_outage_notice"
 OUTAGE_NOTICE_EVENT: Final = "NETWORK_WAN_FAILED_MULTIPLE_TIMES"
 SWITCH_SETTINGS: Final = (CONF_AIR_CONTROLS, CONF_CLEAR_OUTAGE_NOTICE)
+# How long nothing is acknowledged by itself after the console refused the admin
+# user: a rejected login counts towards the console's limit
+REFUSED_PAUSE: Final = timedelta(hours=1)
 
 # The settings of the page with their default and their limits (minimum,
 # maximum); the expected link speeds per WAN port come on top. A setting with

@@ -51,6 +51,9 @@ NOTICE_CATEGORIES = [
 NOTICES_PAGE = 100
 # UniFi Protect's official API takes a key instead of a login
 API_KEY_HEADER = "X-API-KEY"
+# The API keys of the user who is logged in, as Home Assistant's UniFi Protect
+# integration creates its own
+API_KEYS = "/proxy/users/api/v2/user/self/keys"
 # The session cookie; its token lives two hours (seen live), then the console answers 401
 # and deletes the cookie with that answer
 TOKEN_COOKIE = "TOKEN"
@@ -94,6 +97,11 @@ class NetworkCertificateError(NetworkError):
         """Initialize the error."""
         super().__init__(message)
         self.fingerprint = fingerprint
+
+
+def refused(err: BaseException) -> bool:
+    """Return whether ``err`` was raised because the console refused the user: login or rights."""
+    return isinstance(err.__cause__, NetworkAuthError | NetworkPermissionError)
 
 
 class NetworkWriteUnknownError(NetworkError):
@@ -249,10 +257,7 @@ class NetworkClient:
                         raise NetworkPermissionError(f"{path}: the user may not write (HTTP 403)")
                     _raise_for_status(resp)
                     self._remember_csrf(resp)
-                    try:
-                        return await resp.json(content_type=None)
-                    except ValueError as err:
-                        raise NetworkError(f"{path}: no JSON in the answer") from err
+                    return await _json(resp, path)
             except (ClientError, TimeoutError) as err:
                 raise _network_error(err) from err
         raise NetworkError("unreachable")  # pragma: no cover
@@ -391,15 +396,34 @@ class NetworkClient:
                 if resp.status in (401, 403):
                     raise NetworkAuthError(f"{path}: API key not accepted (HTTP {resp.status})")
                 _raise_for_status(resp)
-                try:
-                    body = await resp.json(content_type=None)
-                except ValueError as err:
-                    raise NetworkError(f"{path}: no JSON in the answer") from err
+                body = await _json(resp, path)
         except (ClientError, TimeoutError) as err:
             raise _network_error(err) from err
         if not isinstance(body, list) or not all(isinstance(profile, dict) for profile in body):
             raise NetworkError(f"{path}: unexpected answer")
         return body
+
+    async def create_api_key(self, name: str) -> str:
+        """Create an API key for the user and return it; the console shows it this once.
+
+        Only for the config flow, when an administrator chose it there.
+        """
+        try:
+            body = await self._request("POST", API_KEYS, {"name": name})
+        except (
+            NetworkAuthError,
+            NetworkPermissionError,
+            NetworkNotFoundError,
+            NetworkCertificateError,
+        ):
+            raise
+        except NetworkError as err:
+            raise NetworkWriteUnknownError(f"{API_KEYS}: {err}") from err
+        data = body.get("data") if isinstance(body, dict) else None
+        api_key = data.get("full_api_key") if isinstance(data, dict) else None
+        if not isinstance(api_key, str) or not api_key:
+            raise NetworkWriteUnknownError(f"{API_KEYS}: no key in the answer")
+        return api_key
 
     async def test_linkstation(self, ident: str) -> Any:
         """Test the battery and the modem of one of Protect's gateways; return its answer.
@@ -667,6 +691,13 @@ def _check_accepted(answer: Any, what: str) -> None:
     if not isinstance(meta, dict) or meta.get("rc") != "ok":
         detail = meta.get("msg") if isinstance(meta, dict) else "unexpected answer"
         raise NetworkError(f"{what} ({detail})")
+
+
+async def _json(resp: ClientResponse, path: str) -> Any:
+    try:
+        return await resp.json(content_type=None)
+    except ValueError as err:
+        raise NetworkError(f"{path}: no JSON in the answer") from err
 
 
 def _raise_for_status(resp: ClientResponse) -> None:

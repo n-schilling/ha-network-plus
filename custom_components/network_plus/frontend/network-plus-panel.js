@@ -66,15 +66,16 @@ if (!customElements.get("network-plus-panel")) {
   // The page with the version line at its bottom: the first of Settings
   const VERSION_PAGE = "lines";
   // The settings of each page of the area Settings, in cards: card title, its (i), the settings
-  // (name, unit, "entity" for an entity picker, "switch" for on or off); the expected link speeds per WAN port join the card "ports",
-  // a switch per glass-break sensor the card "clearBreaks"
+  // (name, unit, "entity" for an entity picker, "switch" for on or off) or the name of a list the console gives: the expected link speeds
+  // per WAN port, a switch per glass-break sensor; last what the card needs: the features of the
+  // "admin", or the "key" of UniFi Protect as well
   const SETTING_PAGES = {
     lines: [
       ["cardUnstable", "cardUnstableHelp", [["unstable_outages", ""], ["unstable_window_minutes", "min"], ["stable_after_minutes", "min"]]],
       ["cardLost", "", [["internet_lost_minutes", "min"]]],
       ["cardConsole", "", [["stale_status_minutes", "min"], ["unreachable_minutes", "min"]]],
-      ["cardNotices", "", [["clear_outage_notice", "", "switch"]]],
-      ["ports", "cardPortsHelp", []],
+      ["cardNotices", "", [["clear_outage_notice", "", "switch"]], "admin"],
+      ["ports", "cardPortsHelp", "speeds"],
     ],
     backup: [
       ["cardDrill", "", [["auto_off_minutes", "min"], ["lte_limit_percent", "%"]]],
@@ -82,7 +83,7 @@ if (!customElements.get("network-plus-panel")) {
       ["cardExternal", "cardExternalHelp", [["lte_usage_entity", "", "entity"], ["lte_remaining_entity", "", "entity"], ["lte_total_entity", "", "entity"], ["lte_external_max_hours", "h"]]],
       ["cardForecast", "cardForecastHelp", [["lte_forecast_entity", "", "entity"], ["lte_min_remaining_mb", "MB"]]],
     ],
-    protect: [["glassBreaks", "", [["glass_break_minutes", "min"]]], ["clearBreaks", "clearBreaksHelp", []], ["cardAirQuality", "", [["air_interval_seconds", "s"]]], ["cardAirControls", "cardAirControlsHelp", [["air_controls", "", "switch"]]]],
+    protect: [["glassBreaks", "", [["glass_break_minutes", "min"]]], ["clearBreaks", "clearBreaksHelp", "clear_glass_breaks", "key"], ["cardAirQuality", "", [["air_interval_seconds", "s"]]], ["cardAirControls", "cardAirControlsHelp", [["air_controls", "", "switch"]], "admin"]],
     keep: [["cardKeep", "", [["history_days", "d"]]]],
   };
   // What each entity picker offers: data sizes, or a binary sensor for the forecast
@@ -214,9 +215,10 @@ if (!customElements.get("network-plus-panel")) {
       protectDevicesHelp: "Whether UniFi Protect reaches its gateways and sensors. A sensor has a row of its own only while it needs a look: out of reach, a low battery, open, or an alarm of its own.",
       sensorsOnline: "{n} of {all} online", protectUnknown: "UniFi Protect is not readable.",
       protectUnknownWhy: "The console runs no UniFi Protect, it does not answer at the moment, or the user of the integration has no read access to it. It is asked again every five minutes.",
-      alarm: "Alarm", alarmHelp: "The alarm of UniFi Protect, from its event log. By: the user of UniFi Protect that made the change; if Home Assistant did it, the person or the automation there, as far as that is known. An alarm that was triggered does not show here.",
-      alarmUnknown: "The event log of UniFi Protect is not readable, so the state of the alarm is unknown.", alarmNever: "Not armed or disarmed in the last 90 days.",
-      arm_arming: "Arming", arm_armed: "Armed", arm_disarmed: "Disarmed", profile: "Profile", lastProfile: "Last profile",
+      alarm: "Alarm", alarmHelp: "The alarm of UniFi Protect: its state comes from the official API, who made a change from the event log. By: the user of UniFi Protect that made the change; if Home Assistant did it, the person or the automation there, as far as that is known.",
+      alarmUnknown: "The state of the alarm cannot be read from UniFi Protect at the moment. If this stays so, check the API key with Reconfigure.", alarmNever: "UniFi Protect has no alarm profile.",
+      alarmNeedsKey: "The state shows with an API key of UniFi Protect: give one, or have it created, with Reconfigure.",
+      arm_arming: "Arming", arm_armed: "Armed", arm_disarmed: "Disarmed", arm_breaching: "About to trigger", arm_breached: "Triggered", arm_unknown: "Unknown", profile: "Profile", lastProfile: "Last profile",
       alarmSince: "Since", armedBy: "Armed by", disarmedBy: "Disarmed by", by: "By", byAutomation: "Automation “{name}”", armChanges: "Last changes",
       noAlarmGateway: "UniFi Protect knows no SuperLink gateway.",
       alarmGatewayHelp: "The gateway of the alarm's sensors as UniFi Protect reports it. LTE signal: RSRP, closer to zero is better. The alarm itself is armed and set up in UniFi Protect.",
@@ -250,7 +252,7 @@ if (!customElements.get("network-plus-panel")) {
       cardAirControlsHelp: "Switches, numbers and a select on each air quality sensor for what is otherwise set in UniFi Protect. They write with the admin user, who needs write access to UniFi Protect.",
       field_air_controls: "Add the controls",
       help_air_controls: "LED brightness and metric, status light, night mode, vape sensitivity, the events of each reading and its thresholds (deactivated at first). Off: those entities are removed.",
-      clearNeedsKey: "Only with the API key of UniFi Protect: enter it with Reconfigure, in the step with the admin credentials.",
+      clearNeedsKey: "Only with the API key of UniFi Protect: give one, or have it created, with Reconfigure.",
       airNeedsAdmin: "Only with the admin features: switch them on with Reconfigure.",
       airHelp: "The readings as UniFi Protect reports and rates them. A safe zone is set in UniFi Protect.",
       airReading: "Reading",
@@ -392,9 +394,10 @@ if (!customElements.get("network-plus-panel")) {
       protectDevicesHelp: "Ob UniFi Protect seine Gateways und Sensoren erreicht. Ein Sensor hat nur dann eine eigene Zeile, wenn man nach ihm sehen sollte: nicht erreichbar, Batterie schwach, offen oder selbst mit einem Alarm.",
       sensorsOnline: "{n} von {all} online", protectUnknown: "UniFi Protect ist nicht lesbar.",
       protectUnknownWhy: "Auf der Konsole läuft kein UniFi Protect, es antwortet gerade nicht, oder der Benutzer der Integration darf es nicht lesen. Es wird alle fünf Minuten erneut gefragt.",
-      alarm: "Alarmanlage", alarmHelp: "Die Alarmanlage von UniFi Protect, aus dessen Ereignisprotokoll. Von: der Benutzer in UniFi Protect, der geschaltet hat; hat Home Assistant geschaltet, die Person oder die Automation dort, soweit das bekannt ist. Ein ausgelöster Alarm steht hier nicht.",
-      alarmUnknown: "Das Ereignisprotokoll von UniFi Protect ist nicht lesbar, der Zustand der Alarmanlage ist deshalb unbekannt.", alarmNever: "In den letzten 90 Tagen weder scharf noch unscharf geschaltet.",
-      arm_arming: "Wird scharf", arm_armed: "Scharf", arm_disarmed: "Unscharf", profile: "Profil", lastProfile: "Letztes Profil",
+      alarm: "Alarmanlage", alarmHelp: "Die Alarmanlage von UniFi Protect: der Zustand kommt aus der offiziellen API, wer geschaltet hat, aus dem Ereignisprotokoll. Von: der Benutzer in UniFi Protect, der geschaltet hat; hat Home Assistant geschaltet, die Person oder die Automation dort, soweit das bekannt ist.",
+      alarmUnknown: "Der Zustand der Alarmanlage ist gerade nicht aus UniFi Protect lesbar. Bleibt das so, den API-Key über „Neu konfigurieren“ prüfen.", alarmNever: "UniFi Protect hat kein Alarmprofil.",
+      alarmNeedsKey: "Den Zustand gibt es mit einem API-Key von UniFi Protect: über „Neu konfigurieren“ eintragen oder anlegen lassen.",
+      arm_arming: "Wird scharf", arm_armed: "Scharf", arm_disarmed: "Unscharf", arm_breaching: "Löst gleich aus", arm_breached: "Ausgelöst", arm_unknown: "Unbekannt", profile: "Profil", lastProfile: "Letztes Profil",
       alarmSince: "Seit", armedBy: "Scharf geschaltet von", disarmedBy: "Unscharf geschaltet von", by: "Von", byAutomation: "Automation „{name}“", armChanges: "Letzte Änderungen",
       noAlarmGateway: "UniFi Protect kennt kein SuperLink-Gateway.",
       alarmGatewayHelp: "Das Gateway der Alarmsensoren, wie UniFi Protect es meldet. LTE-Empfang: RSRP, näher an null ist besser. Scharfgeschaltet und eingerichtet wird der Alarm in UniFi Protect.",
@@ -428,7 +431,7 @@ if (!customElements.get("network-plus-panel")) {
       cardAirControlsHelp: "Schalter, Zahlen und eine Auswahl an jedem Luftqualitätssensor für das, was sonst in UniFi Protect eingestellt wird. Sie schreiben mit dem Admin-Benutzer, der dafür Schreibrechte in UniFi Protect braucht.",
       field_air_controls: "Bedienelemente anlegen",
       help_air_controls: "LED-Helligkeit und -Messwert, Statusleuchte, Nachtmodus, Vape-Empfindlichkeit, die Ereignisse je Messwert und seine Grenzen (zunächst deaktiviert). Aus: Diese Entitäten werden entfernt.",
-      clearNeedsKey: "Nur mit dem API-Key von UniFi Protect: über „Neu konfigurieren“ im Schritt mit den Admin-Zugangsdaten eintragen.",
+      clearNeedsKey: "Nur mit dem API-Key von UniFi Protect: über „Neu konfigurieren“ eintragen oder anlegen lassen.",
       airNeedsAdmin: "Nur mit den Admin-Funktionen: über „Neu konfigurieren“ einschalten.",
       airHelp: "Die Messwerte, wie UniFi Protect sie meldet und bewertet. Einen Zielbereich legt man in UniFi Protect fest.",
       airReading: "Messwert",
@@ -1114,18 +1117,18 @@ if (!customElements.get("network-plus-panel")) {
       }
       if (st.failed) return this._alert("error", st.failed.text, st.failed.detail);
       let html = this._saveNote ? this._alert(this._saveNote.kind, this._saveNote.text, this._saveNote.detail) : "";
-      for (const [title, help, fields] of SETTING_PAGES[this._tab] || []) {
-        const rows = title === "ports"
+      for (const [title, help, fields, needs] of SETTING_PAGES[this._tab] || []) {
+        const rows = fields === "speeds"
           ? st.speeds.map((f) => this._row(f.key, this._t("field_speed", { u: f.name }), f.value, "Mbit/s", this._t("help_speed")))
-          : title === "clearBreaks"
+          : fields === "clear_glass_breaks"
           ? st.clear_glass_breaks.map((f) => this._row(f.key, f.name, f.value, "", "", "switch"))
           : fields.map(([name, unit, kind]) => this._row(name, this._t(`field_${name}`),
             kind === "entity" ? st.entities?.[name] : kind === "switch" ? st.switches?.[name] : st.settings[name]?.value, unit, this._t(`help_${name}`), kind));
         if (!rows.length) continue;
-        // The controls write to the console, which only the admin features do
-        if (["cardAirControls", "cardNotices", "clearBreaks"].includes(title) && !c.admin) rows.splice(0, rows.length, `<div class="muted note">${esc(this._t("airNeedsAdmin"))}</div>`);
-        else if (title === "clearBreaks" && !st.protect_api_key) rows.splice(0, rows.length, `<div class="muted note">${esc(this._t("clearNeedsKey"))}</div>`);
-        html += this._card(esc(this._t(title)), rows.join(""), help ? this._t(help) : "", "settings");
+        // Both write to the console, which only the admin features do
+        const missing = needs && !c.admin ? "airNeedsAdmin" : needs === "key" && !st.protect_api_key ? "clearNeedsKey" : "";
+        const body = missing ? `<div class="muted note">${esc(this._t(missing))}</div>` : rows.join("");
+        html += this._card(esc(this._t(title)), body, help ? this._t(help) : "", "settings");
       }
       return html;
     }
@@ -1656,13 +1659,17 @@ if (!customElements.get("network-plus-panel")) {
     // Whether the alarm is armed, with which profile, since when and by whom
     _alarm(p) {
       const card = (body) => this._card(esc(this._t("alarm")), body, this._t("alarmHelp"), "alarm");
-      if (!p.alarm) return card(this._alert("info", this._t("alarmUnknown")));
-      const { active, changes } = p.alarm;
+      const { has_key: hasKey, profiles, changes } = p.alarm;
       // A console with sensors but no use of the alarm gets no card
-      if (!changes.length) return p.gateways.length ? card(`<div class="muted">${esc(this._t("alarmNever"))}</div>`) : "";
-      return card((active.length ? active : changes.slice(0, 1)).map((a) => {
-        const color = STATE_COLOR[{ armed: "ok", arming: "warn" }[a.state] || "unknown"];
-        return this._hero(color, "shield", this._t(`arm_${a.state}`), `${this._t("alarmSince")} ${this._when(a.at)}`) +
+      if (!profiles?.length && !changes.length && !p.gateways.length) return "";
+      if (!hasKey) return card(this._alert("info", this._t("alarmNeedsKey")));
+      if (!profiles) return card(this._alert("info", this._t("alarmUnknown")));
+      if (!profiles.length) return card(`<div class="muted">${esc(this._t("alarmNever"))}</div>`);
+      const active = profiles.filter((a) => a.state !== "disarmed");
+      const last = [...profiles].sort((a, b) => (time(b.at) || 0) - (time(a.at) || 0)).slice(0, 1);
+      return card((active.length ? active : last).map((a) => {
+        const color = STATE_COLOR[{ armed: "ok", arming: "warn", breaching: "warn", breached: "err" }[a.state] || "unknown"];
+        return this._hero(color, "shield", this._armState(a.state), a.at ? `${this._t("alarmSince")} ${this._when(a.at)}` : "") +
           this._kv([
             [this._t(active.length ? "profile" : "lastProfile"), esc(a.profile || "–")],
             [this._t(active.length ? "armedBy" : "disarmedBy"), esc(this._armBy(a))],
@@ -1670,12 +1677,17 @@ if (!customElements.get("network-plus-panel")) {
       }).join(""));
     }
 
+    // Protect's own word for a state without a text here
+    _armState(state) {
+      return this._texts[`arm_${state}`] || state;
+    }
+
     // The last changes of the alarm
     _armChanges(p) {
-      const changes = p.alarm?.changes || [];
+      const { changes } = p.alarm;
       if (!changes.length) return "";
       return this._card(esc(this._t("armChanges")), `<div class="scroll"><table class="data"><tr>${["time", "state", "profile", "by"].map((key) => `<th>${esc(this._t(key))}</th>`).join("")}</tr>` +
-        changes.map((a) => `<tr><td>${esc(this._when(a.at))}</td><td>${esc(this._t(`arm_${a.state}`))}</td><td>${esc(a.profile || "–")}</td><td>${esc(this._armBy(a))}</td></tr>`).join("") + "</table></div>", "", "changes");
+        changes.map((a) => `<tr><td>${esc(this._when(a.at))}</td><td>${esc(this._armState(a.state))}</td><td>${esc(a.profile || "–")}</td><td>${esc(this._armBy(a))}</td></tr>`).join("") + "</table></div>", "", "changes");
     }
 
     // What Protect last heard of a gateway it does not reach is no value of now: –

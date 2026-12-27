@@ -26,9 +26,18 @@ from .api import (
     NetworkClient,
     NetworkError,
     NetworkPermissionError,
+    refused,
 )
 from .arm_origin import ArmOrigin, ArmOrigins, follow_exit_delays
-from .arming import ARM_EVENTS, ArmChange, disarmed_since, join_arm_changes, parse_arm_changes
+from .arming import (
+    ARM_EVENTS,
+    ArmChange,
+    ArmProfile,
+    disarmed_since,
+    join_arm_changes,
+    parse_arm_changes,
+    parse_arm_profiles,
+)
 from .const import (
     ARM_CHANGES_KEPT,
     ARM_LOOK_BACK,
@@ -48,6 +57,7 @@ from .const import (
     PROTECT_WRITE_GAP,
     RECONNECT_MAX,
     RECONNECT_MIN,
+    REFUSED_PAUSE,
     UPDATE_INTERVAL,
     setting,
 )
@@ -140,10 +150,13 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             mac: test for mac, data in kept.items() if (test := GatewayTest.from_dict(data))
         }
         self.testing: set[str] = set()
-        # The glass breaks that could not be acknowledged, to warn once about each
-        self._clear_failed: set[tuple[str, datetime]] = set()
-        # Whether the alarm's profiles were not readable, to warn once about it
-        self._profiles_failed = False
+        # The alarm's profiles; None while they are not known
+        self.arm_profiles: list[ArmProfile] | None = None
+        # Whether they were not readable, to warn once about it
+        self._profiles_failing = False
+        # The same for acknowledging glass breaks, and until when it is left after a refusal
+        self._clear_failing = False
+        self._clear_after: datetime | None = None
 
     async def _async_update_data(self) -> ProtectState | None:
         """Read the devices; a failed read keeps the last ones for ``PROTECT_MAX_AGE``.
@@ -159,6 +172,7 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             )
         except NetworkError as err:
             _LOGGER.debug("UniFi Protect not readable: %s", err)
+            self.arm_profiles = None
             return self._not_readable(err)
         finally:
             self._reading = False
@@ -177,7 +191,7 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             await self._read_log()
         # What is open before the alarm's state is read, so that state is the newer one
         seen = parse_protect([], self._sensors).glass_break
-        await self._read_arming()
+        await asyncio.gather(self._read_arming(), self._read_profiles())
         state = self._build()
         # Only now: the glass break is kept, Protect drops its time
         return self._build() if await self._clear_breaks(seen) else state
@@ -189,59 +203,59 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
         break: one that set the alarm off stays for somebody to look at. While
         the alarm's state is not known nothing is acknowledged.
         """
-        options = self.config_entry.options
-        wanted = {
-            mac: (sensor, at)
-            for mac, sensor in seen.items()
-            if (at := sensor.last_break) and options.get(f"{CLEAR_GLASS_BREAK_PREFIX}{mac}")
-        }
-        if not wanted or (since := await self._read_disarmed_since()) is None:
+        now = dt_util.utcnow()
+        if self._admin_client is None or (self._clear_after and now < self._clear_after):
             return False
+        since = disarmed_since(self.arm_profiles or [])
+        if since is None:
+            return False
+        options = self.config_entry.options
         cleared = False
-        for mac, (sensor, at) in wanted.items():
-            if at < since:
+        for mac, sensor in seen.items():
+            at = sensor.last_break
+            if not options.get(f"{CLEAR_GLASS_BREAK_PREFIX}{mac}") or at is None or at < since:
                 continue
             # A newer one came in meanwhile, or somebody was faster: the next read decides
-            now = parse_protect([], self._sensors).glass_break.get(mac)
-            if now is None or now.last_break != at or sensor.ident is None:
+            present = parse_protect([], self._sensors).glass_break.get(mac)
+            if present is None or present.last_break != at or sensor.ident is None:
                 continue
             try:
                 async with self._admin_write("console_write_failed") as client:
                     await client.clear_glass_break(sensor.ident)
             except HomeAssistantError as err:
-                if (mac, at) not in self._clear_failed:
-                    self._clear_failed.add((mac, at))
+                if not self._clear_failing:
+                    self._clear_failing = True
                     _LOGGER.warning(
                         "The glass break of %s could not be acknowledged: %s", sensor.name, err
                     )
+                if refused(err):
+                    self._clear_after = now + REFUSED_PAUSE
+                    break
                 continue
+            self._clear_failing = False
             _LOGGER.info("Acknowledged the glass break of %s", sensor.name)
             self._merge(sensor.ident, {"glassBreakTriggeredAt": None})
             cleared = True
         return cleared
 
-    async def _read_disarmed_since(self) -> datetime | None:
-        """Ask Protect's official API since when its alarm is disarmed; None: it is not, or unknown.
+    async def _read_profiles(self) -> None:
+        """Read the state of the alarm from Protect's official API, if its key was given.
 
-        Asked only while a glass break waits to be acknowledged. Needs the
-        admin features and the API key given with them.
+        The one source for everything that depends on the state. A failed read
+        makes it unknown: an old state must not pass for the present one.
         """
         api_key = self.config_entry.data.get(CONF_PROTECT_API_KEY)
-        if self._admin_client is None or not api_key:
-            return None
+        if not api_key:
+            return
         try:
-            profiles = await self._admin_client.get_arm_profiles(str(api_key))
+            self.arm_profiles = parse_arm_profiles(await self.client.get_arm_profiles(api_key))
         except NetworkError as err:
-            if not self._profiles_failed:
-                self._profiles_failed = True
-                _LOGGER.warning(
-                    "The state of UniFi Protect's alarm is not readable, "
-                    "so no glass break is acknowledged: %s",
-                    err,
-                )
-            return None
-        self._profiles_failed = False
-        return disarmed_since(profiles)
+            self.arm_profiles = None
+            if not self._profiles_failing:
+                self._profiles_failing = True
+                _LOGGER.warning("The state of UniFi Protect's alarm is not readable: %s", err)
+            return
+        self._profiles_failing = False
 
     @property
     def glass_break_hold(self) -> timedelta:
@@ -250,14 +264,13 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
 
     @property
     def arm_changes(self) -> list[ArmChange] | None:
-        """Return who armed and disarmed the alarm, newest first; None while it is not known."""
+        """Return who armed and disarmed the alarm, newest first; None: the log is not readable."""
         return self._arm_changes if self._arm_readable else None
 
     async def _read_arming(self) -> None:
         """Read from Protect's event log who armed and disarmed the alarm.
 
-        An old state must not pass for the present one, so a failed read makes
-        it unknown; the next one asks from the last successful one on.
+        After a failed read the next one asks from the last successful one on.
         """
         now = dt_util.utcnow()
         start = self._arm_read_at - ARM_OVERLAP if self._arm_read_at else now - ARM_LOOK_BACK

@@ -410,6 +410,11 @@ def sync(raw: dict[str, Any], message: str = "device:sync") -> dict[str, Any]:
     return {"meta": {"message": message}, "data": [raw]}
 
 
+def arm_profile(state: str, at: str | None, name: str = "Away") -> dict[str, Any]:
+    """Return a profile of the alarm as Protect's official API has it."""
+    return {"id": name.lower(), "title": name, "state": state, "state_set_at": at}
+
+
 class FakeConsole:
     """Behaves like NetworkClient, as far as the integration uses it."""
 
@@ -426,8 +431,6 @@ class FakeConsole:
         self.notices_mark_error: NetworkError | None = None
         self.notice_reads = 0
         self.notices_until: datetime | None = None
-        # One that comes in after the first read
-        self.late_notice: dict[str, Any] | None = None
         self.notice_marks = 0
         self.clients: list[dict[str, Any]] = [
             {"type": "WIRED", "display_name": "Desk", "network_id": "net-lan"},
@@ -474,6 +477,9 @@ class FakeConsole:
         self.arm_profiles: list[dict[str, Any]] = []
         self.arm_profiles_error: Exception | None = None
         self.arm_profile_keys: list[str] = []
+        # API keys created for a user, by its login name
+        self.keys_created: list[tuple[str, str]] = []
+        self.create_key_error: Exception | None = None
         self.arm_event_starts: list[datetime] = []
         self.sensor_alarm_calls = 0
         # The test of an alarm gateway: its answer, and what holds it back
@@ -583,6 +589,12 @@ class FakeConsole:
             raise self.arm_profiles_error
         return copy.deepcopy(self.arm_profiles)
 
+    async def create_api_key(self, name: str) -> str:
+        if self.create_key_error:
+            raise self.create_key_error
+        self.keys_created.append((self.created_with[-1][1], name))
+        return "created-key"
+
     async def change_protect_sensor(self, ident: str, changes: dict[str, Any]) -> None:
         if self.protect_write_error:
             raise self.protect_write_error
@@ -599,8 +611,6 @@ class FakeConsole:
     async def get_critical_notices(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
         self.notice_reads += 1
         self.notices_until = end
-        if self.notice_reads == 2 and self.late_notice:
-            self.notices.append(self.late_notice)
         if self.notices_error:
             raise self.notices_error
         return copy.deepcopy(self.notices)

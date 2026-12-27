@@ -31,10 +31,11 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util.hass_dict import HassKey
 
 from .air import AirSensor
-from .arming import ArmChange, active_profiles, without_exit_delays
+from .arming import ArmChange, ArmProfile, last_change, without_exit_delays
 from .const import (
     ARM_CHANGES_SHOWN,
     CLEAR_GLASS_BREAK_PREFIX,
+    CONF_AIR_CONTROLS,
     CONF_HISTORY_DAYS,
     CONF_LTE_REMAINING_ENTITY,
     CONF_LTE_TOTAL_ENTITY,
@@ -181,16 +182,17 @@ def _protect(
     hass: HomeAssistant, coordinator: ProtectCoordinator, protect: ProtectState
 ) -> dict[str, Any]:
     """Return the alarm's state, its gateways and every sensor."""
-    changes = coordinator.arm_changes
     return {
-        # None while Protect's event log cannot be read
-        "alarm": None
-        if changes is None
-        else {
-            "active": [_arm_change(coordinator, change) for change in active_profiles(changes)],
+        "alarm": {
+            "has_key": bool(coordinator.config_entry.data.get(CONF_PROTECT_API_KEY)),
+            # None while the state is not known
+            "profiles": None
+            if coordinator.arm_profiles is None
+            else [_arm_profile(coordinator, profile) for profile in coordinator.arm_profiles],
+            # Who made the last changes; none while Protect's event log cannot be read
             "changes": [
                 _arm_change(coordinator, change)
-                for change in without_exit_delays(changes)[:ARM_CHANGES_SHOWN]
+                for change in without_exit_delays(coordinator.arm_changes or [])[:ARM_CHANGES_SHOWN]
             ],
         },
         "gateways": [_alarm_gateway(hass, coordinator, g) for g in protect.gateways.values()],
@@ -198,13 +200,29 @@ def _protect(
     }
 
 
+def _arm_profile(coordinator: ProtectCoordinator, profile: ArmProfile) -> dict[str, Any]:
+    change = last_change(profile, coordinator.arm_changes or [])
+    return {
+        "at": iso_text(profile.since),
+        "state": profile.state,
+        "profile": profile.name,
+        **_by(coordinator, change),
+    }
+
+
 def _arm_change(coordinator: ProtectCoordinator, change: ArmChange) -> dict[str, Any]:
-    origin = coordinator.arm_origins.get(change.ident)
     return {
         "at": iso_text(change.at),
         "state": change.state,
         "profile": change.profile,
-        "user": change.user,
+        **_by(coordinator, change),
+    }
+
+
+def _by(coordinator: ProtectCoordinator, change: ArmChange | None) -> dict[str, Any]:
+    origin = coordinator.arm_origins.get(change.ident) if change else None
+    return {
+        "user": change.user if change else None,
         # Who in Home Assistant made the change; None: it did not, or it is not known
         "origin": origin.as_dict() if origin else None,
     }
@@ -482,7 +500,7 @@ def websocket_save_settings(
     of 0 or none removes it; one for a port the gateway does not report now
     keeps its value. An entity setting takes a sensor's entity ID; none or an
     empty one removes it. Only a change of the expected speeds, of an entity
-    or of a switch loads the console anew (entities are added or removed or
+    or of the air controls loads the console anew (entities are added or removed or
     followed, the usage sensor's state class follows); every other setting is
     read where it is used and applies at once.
     """
@@ -544,7 +562,7 @@ def websocket_save_settings(
     if options != entry.options:
         reload = any(
             options.get(key) != entry.options.get(key)
-            for key in (*speeds, *ENTITY_SETTINGS, *SWITCH_SETTINGS)
+            for key in (*speeds, *ENTITY_SETTINGS, CONF_AIR_CONTROLS)
         )
         before = entry.options
         hass.config_entries.async_update_entry(entry, options=options)
@@ -558,6 +576,8 @@ def websocket_save_settings(
             runtime.coordinator.rebuild()
             # The time a glass break shows
             runtime.protect.async_update_listeners()
+            # A notice that is still unread is marked now
+            runtime.coordinator.clear_outage_notice()
             # A glass break that is still open is acknowledged now
             if any(options.get(key) and not before.get(key) for key in clears):
                 runtime.protect.refresh_soon()

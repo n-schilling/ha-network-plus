@@ -449,6 +449,7 @@ async def test_diagnostics(
     await _poll(hass, alarm_entry)
     result = await async_get_config_entry_diagnostics(hass, alarm_entry)
     assert result["protect"] == {
+        "alarm_state": None,
         "alarm": [],
         "gateways": [
             {

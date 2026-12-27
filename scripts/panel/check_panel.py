@@ -53,14 +53,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from fake_console import (
-    ADMIN_PASSWORD,
-    ADMIN_USERNAME,
-    PASSWORD,
-    PROTECT_API_KEY,
-    USERNAME,
-    FakeConsole,
-)
+from fake_console import ADMIN_PASSWORD, ADMIN_USERNAME, PASSWORD, USERNAME, FakeConsole
 
 ROOT = Path(__file__).resolve().parents[2]
 INTEGRATION = ROOT / "custom_components" / "network_plus"
@@ -528,14 +521,19 @@ class Instance:
             {
                 "admin_username": ADMIN_USERNAME,
                 "admin_password": ADMIN_PASSWORD,
-                "protect_api_key": PROTECT_API_KEY,
             },
         )
+        if step.get("step_id") != "alarm" or gateway.keys_created:
+            raise RuntimeError(f"not asked for the API key: {step}, {gateway.keys_created}")
+        step = await api.post(self.token, url, {"alarm_access": "create"})
+        if gateway.keys_created != 1:
+            raise RuntimeError(f"API keys created: {gateway.keys_created}")
         if step.get("type") != "create_entry" or step["result"]["state"] != "loaded":
             raise RuntimeError(f"Gateway did not load: {step}")
         self.entry_ids[gateway.name] = step["result"]["entry_id"]
         self.flow_checks.append("pinning: the certificate step shows the console's fingerprint")
         self.flow_checks.append("pinning: a wrong fingerprint is refused")
+        self.flow_checks.append("API key: one is created, once it was chosen")
 
         flow = await api.post(self.token, flows, {"handler": "network_plus"})
         url = f"{flows}/{flow['flow_id']}"
@@ -544,6 +542,10 @@ class Instance:
         if step.get("errors") != {"base": "certificate_not_trusted"}:
             raise RuntimeError(f"an untrusted certificate was taken: {step}")
         step = await api.post(self.token, url, {**office_data, "verify_ssl": False})
+        if step.get("step_id") == "alarm":
+            step = await api.post(self.token, url, {"alarm_access": "none"})
+        if office.keys_created:
+            raise RuntimeError("an API key was created without being asked for")
         if step.get("type") != "create_entry" or step["result"]["state"] != "loaded":
             raise RuntimeError(f"Office did not load: {step}")
         self.entry_ids[office.name] = step["result"]["entry_id"]
@@ -1408,9 +1410,14 @@ async def check_page(
         return [text.strip() for text in texts]
 
     async def shown(wanted: str) -> None:
-        await poll()
-        await page.locator(f"{PANEL} #refresh").click()
-        await page.locator(f"{PANEL} #sheet").get_by_text(wanted).first.wait_for()
+        # Protect is asked every 10 s at most, so the first poll may come too early
+        async def there() -> bool:
+            await poll()
+            await page.locator(f"{PANEL} #refresh").click()
+            await page.wait_for_timeout(500)
+            return bool(await page.locator(f"{PANEL} #sheet").get_by_text(wanted).count())
+
+        await _until(there, f"{wanted!r} on the page", 30)
 
     async def protect() -> None:
         await _goto(page, instance, "protect/superlink")
@@ -1465,11 +1472,18 @@ async def check_page(
                     kind,
                 )
                 expect(named == wanted, f"who armed it: {named}")
+            # The state does not depend on the event log, which only tells by whom
             console.event_log_fails = True
-            await shown("The event log of UniFi Protect is not readable")
+            console.alarm_triggered = "breached"
+            await shown("Triggered")
+            state = await alarm.locator("table.kv").inner_text()
+            expect("3rd Party" not in state, f"who, without the log: {state}")
+            console.alarm_state_fails = True
+            await shown("The state of the alarm cannot be read")
             expect(await alarm.locator(".hero").count() == 0, "an old state of the alarm")
         finally:
-            console.alarm_armed = console.event_log_fails = False
+            console.alarm_armed = console.event_log_fails = console.alarm_state_fails = False
+            console.alarm_triggered = ""
         # The gateway's row opens its page
         await _goto(page, instance, "protect/overview")
         await cards.nth(0).get_by_text("Alarm gateway").click()
@@ -2592,6 +2606,8 @@ async def main() -> int:
             and "network_plus" in line
             # Home Assistant says this of every custom integration
             and "has not been tested by Home Assistant" not in line
+            # The check lets the alarm's state fail on purpose
+            and "alarm is not readable" not in line
         ]
         if (directory / "config" / "home-assistant.log").exists()
         else []

@@ -37,7 +37,8 @@ published API. Every request goes through `NetworkClient._request` in
 | `PATCH /proxy/protect/api/sensors/<id>` | Changed settings of an air quality sensor, with the admin user | On demand, with the controls |
 | `POST /proxy/protect/api/linkstations/<id>/backup-test` | "Run Test" of a SuperLink gateway, with the admin user: `passed`, `battery.reason`, `lte.reason`, `lte.networkState`; Protect keeps no time of it | On pressing |
 | `POST /proxy/protect/api/sensors/<id>/glass-break/clear` | Acknowledges the glass break of a sensor, as "Clear Event" in Protect; no body. Protect then drops `glassBreakTriggeredAt`; its event log keeps the glass break | With the poll, for a sensor whose switch is on (admin user) |
-| `GET /proxy/protect/integration/v1/external/arm-profiles` | Protect's official API, with the header `X-API-KEY` and no session: per alarm profile `state` (`disarmed`, `arming`, `armed`, `breaching`, `breached`) and `state_set_at` (ISO 8601). Protect 7.4 or later. Fields as in the library of Home Assistant's UniFi Protect integration | With the poll, only while a glass break waits to be acknowledged; config flow |
+| `GET /proxy/protect/integration/v1/external/arm-profiles` | Protect's official API, with the header `X-API-KEY` and no session: per alarm profile `id`, `title`, `state` (`disarmed`, `arming`, `armed`, `breaching`, `breached`) and `state_set_at` (ISO 8601). Protect 7.4 or later. Fields as in the library of Home Assistant's UniFi Protect integration | With the poll, once the key was given; config flow |
+| `POST /proxy/users/api/v2/user/self/keys` `{"name"}` | Creates an API key for the user who is logged in, as Home Assistant's UniFi Protect integration does; `data.full_api_key`, shown this once | Config flow only, when chosen there |
 | `GET /proxy/protect/api/events?types=sensorAlarm&start&end` | Protect's event log: `start` (ms), `metadata.sensorId.text`, `metadata.alarmType.text` `glassBreak`. The glass breaks before the start | Once per start, with a glass-break sensor |
 | `GET /proxy/protect/api/events?types=arming&types=armed&types=disarmed&start&end` | The same log: `id`, `type`, `start` (ms), `metadata.armProfileId`, `metadata.armProfileName` and `metadata.userName`. Who armed and disarmed the alarm | Every 60 s; the last 90 days at first, then from an hour before the last read |
 | `GET …/stat/sysinfo` | The console's time zone (`timezone`), which the days of its reports are in. Falls back to Home Assistant's | Once, with a billing day |
@@ -210,24 +211,28 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   in the config entry, since the sensor has only the last one until it is
   acknowledged. `logged_breaks` adds those of Protect's event log at the start;
   times within `SAME_BREAK` are one glass break.
+- **State of the alarm** (`arming.py`): `ProtectCoordinator.arm_profiles`, read with
+  every poll from Protect's official API, is the one source for the page and for
+  acknowledging glass breaks. Without the key or an answer it is unknown, never
+  the last one and never guessed from the event log. The log only tells who made
+  the last changes; `last_change` names somebody only if the log agrees with the
+  profile. A new event that Protect pushes asks for a read. An exit delay that
+  ended armed is not listed as a change of its own. The console's own list of
+  profiles (`/api/v2/alarms/profiles`) is open to its owner only.
+- **The API key** is given or created in the config flow (`async_step_alarm`) and
+  nowhere else: only an administrator's choice in that form creates one, once per
+  flow. A rejected key makes the state unknown and is never replaced by itself.
 - **Acknowledging glass breaks** (`_clear_breaks`): part of the poll, with an option
   per sensor (`clear_glass_break_<mac>`). The open ones are noted before the
   alarm's state is read, so that state is never older than the glass break. A
   glass break is acknowledged only if every profile has been disarmed since
   before it (`disarmed_since`): disarming after a real alarm must not hide it. The
-  profiles come from Protect's official API, asked only while such a glass break
-  is open. Without the key, an answer or a profile nothing is acknowledged. The
-  event log is not used for it: it holds changes, not the state. The state of the
-  sensors is built before, since Protect drops the time.
+  state of the sensors is built before, since Protect drops the time. After the
+  console refused the admin user it is left for `REFUSED_PAUSE`, as is the
+  outage notice.
 - **Gateway test:** `ProtectCoordinator.async_test_gateway` serves the button and
   the page. The last result is kept in the config entry, as Protect has none. An
   answer without `passed` is an error, not a failed test.
-- **State of the alarm** (`arming.py`): the last change of each profile in
-  Protect's event log is its state. The console's own list of profiles
-  (`/api/v2/alarms/profiles`) names no user and is open to its owner only. While
-  the log cannot be read the state is unknown, never the last one. A new event
-  that Protect pushes asks for a read. An exit delay that ended armed is not
-  listed as a change of its own.
 - **Who in Home Assistant armed it** (`arm_origin.py`): `ArmOrigins` notes the
   contexts of actions by a user and of triggered automations, and every change
   of a profile's `alarm_control_panel` of the UniFi Protect integration. An

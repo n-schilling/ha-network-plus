@@ -13,10 +13,14 @@ from pytest_homeassistant.typing import WebSocketGenerator
 from homeassistant.core import HomeAssistant
 
 from custom_components.network_plus.api import NetworkPermissionError, NetworkServerError
-from custom_components.network_plus.const import CLEAR_GLASS_BREAK_PREFIX, CONF_PROTECT_API_KEY
+from custom_components.network_plus.const import (
+    CLEAR_GLASS_BREAK_PREFIX,
+    CONF_PROTECT_API_KEY,
+    REFUSED_PAUSE,
+)
 from custom_components.network_plus.diagnostics import async_get_config_entry_diagnostics
 
-from .conftest import GLASS_BREAK_MAC, FakeConsole, glass_break_sensor
+from .conftest import GLASS_BREAK_MAC, FakeConsole, arm_profile, glass_break_sensor
 
 NOW = datetime(2024, 1, 1, 12, tzinfo=UTC)
 GLASS = "binary_sensor.window_glass_break"
@@ -27,8 +31,7 @@ API_KEY = "protect-key"
 
 
 def _profile(state: str, minutes_ago: float) -> dict[str, Any]:
-    at = NOW - timedelta(minutes=minutes_ago)
-    return {"id": state, "title": "Away", "state": state, "state_set_at": at.isoformat()}
+    return arm_profile(state, (NOW - timedelta(minutes=minutes_ago)).isoformat())
 
 
 @pytest.fixture
@@ -87,20 +90,9 @@ async def test_only_while_disarmed(
 async def test_off_by_default(
     hass: HomeAssistant, broken: FakeConsole, admin_entry: MockConfigEntry
 ) -> None:
-    """Without the switch nothing is written, nor is the alarm's state asked for."""
+    """Without the switch nothing is written."""
     await _start(hass, admin_entry, on=False)
     assert broken.glass_break_clears == []
-    assert broken.arm_profile_keys == []
-
-
-async def test_asked_only_for_an_open_glass_break(
-    hass: HomeAssistant, broken: FakeConsole, admin_entry: MockConfigEntry
-) -> None:
-    """Once it is acknowledged, the official API is left alone."""
-    await _start(hass, admin_entry)
-    assert broken.arm_profile_keys == [API_KEY]
-    await admin_entry.runtime_data.protect.async_refresh()
-    assert broken.arm_profile_keys == [API_KEY]
 
 
 async def test_not_without_the_admin_features(
@@ -132,7 +124,7 @@ async def test_not_while_the_alarm_is_unknown(
     protect = admin_entry.runtime_data.protect
     await protect.async_refresh()
     assert broken.glass_break_clears == []
-    assert caplog.text.count("no glass break is acknowledged") == 1
+    assert caplog.text.count("alarm is not readable") == 1
     assert protect.last_update_success
     broken.arm_profiles_error = None
     await protect.async_refresh()
@@ -197,21 +189,33 @@ async def test_newer_glass_break_waits(
     assert broken.glass_break_clears == ["s-1"]
 
 
+@pytest.mark.parametrize(
+    ("error", "again"),
+    [(NetworkPermissionError("HTTP 403"), False), (NetworkServerError("500"), True)],
+)
 async def test_refused(
     hass: HomeAssistant,
     broken: FakeConsole,
     admin_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
     caplog: pytest.LogCaptureFixture,
+    error: Exception,
+    again: bool,
 ) -> None:
-    """A refused write is tried again but warned about once; everything else goes on."""
-    broken.protect_write_error = NetworkPermissionError("HTTP 403")
+    """A refused user is left alone for an hour, a failure tried again; warned about once."""
+    broken.protect_write_error = error
     await _start(hass, admin_entry)
     protect = admin_entry.runtime_data.protect
     await protect.async_refresh()
-    assert len(broken.glass_break_clears) >= 2
+    tries = len(broken.glass_break_clears)
+    assert tries >= 2 if again else tries == 1
     assert caplog.text.count("could not be acknowledged") == 1
     assert protect.last_update_success
     assert protect.data is not None
+    broken.protect_write_error = None
+    freezer.tick(REFUSED_PAUSE)
+    await protect.async_refresh()
+    assert len(broken.glass_break_clears) == tries + 1
 
 
 async def test_setting(

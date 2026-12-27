@@ -87,6 +87,10 @@ class FakeConsole:
         # Whether the console runs UniFi Protect, and whether Protect reaches its gateway
         self.protect = False
         self.alarm_armed = False
+        # A state only the official API knows, for example "breached"; and that API failing
+        self.alarm_triggered = ""
+        self.alarm_state_fails = False
+        self.keys_created = 0
         self.event_log_fails = False
         self.alarm_gateway_online = True
         self.gateway_test_passes = True
@@ -393,6 +397,7 @@ class FakeConsole:
         app.router.add_post(f"{PROTECT}/linkstations/{{id}}/backup-test", self._gateway_test)
         app.router.add_post(f"{PROTECT}/sensors/{{id}}/glass-break/clear", self._clear_glass_break)
         app.router.add_get(ARM_PROFILES, self._arm_profiles)
+        app.router.add_post("/proxy/users/api/v2/user/self/keys", self._create_key)
         app.router.add_get(f"{PROTECT}/events", self._events)
         app.router.add_get(f"{PROTECT}/sensors", self._alarm_sensors)
         app.router.add_get(f"{PROTECT}/bootstrap", self._bootstrap)
@@ -556,11 +561,26 @@ class FakeConsole:
         """The alarm's profile in Protect's official API, which takes a key only."""
         if request.headers.get("X-API-KEY") != PROTECT_API_KEY:
             return web.Response(status=401)
-        hours, state = (0.5, "armed") if self.alarm_armed else (2, "disarmed")
-        since = datetime.fromtimestamp(time.time() - hours * 3600, UTC)
+        if self.alarm_state_fails:
+            return web.Response(status=500)
+        last = self.arm_events()[0]
         return web.json_response(
-            [{"id": "p-1", "title": "Away", "state": state, "state_set_at": since.isoformat()}]
+            [
+                {
+                    "id": last["metadata"]["armProfileId"],
+                    "title": last["metadata"]["armProfileName"],
+                    "state": self.alarm_triggered or last["type"],
+                    "state_set_at": datetime.fromtimestamp(last["start"] / 1000, UTC).isoformat(),
+                }
+            ]
         )
+
+    async def _create_key(self, request: web.Request) -> web.Response:
+        """Create the API key for the user who is logged in, and count it."""
+        if not self._authorized(request):
+            return web.Response(status=401)
+        self.keys_created += 1
+        return web.json_response({"data": {"full_api_key": PROTECT_API_KEY}})
 
     async def _critical(self, request: web.Request) -> web.Response:
         """The unread critical notices: the one about repeated outages, if there is one."""

@@ -64,13 +64,23 @@
         "description": "A second local user of the console with the admin role for the Network application. It is used only to switch the preferred uplink and to start speed tests, and is stored apart from the read-only credentials. If the controls of the air quality sensors are switched on, it changes their settings too and then needs write access to UniFi Protect.",
         "data": {
           "admin_username": "Admin username",
-          "admin_password": "Admin password",
-          "protect_api_key": "UniFi Protect API key (optional)"
+          "admin_password": "Admin password"
         },
         "data_description": {
           "admin_username": "A local user with the admin role for Network, not a UI.com account.",
-          "admin_password": "The password of that user.",
-          "protect_api_key": "Only for acknowledging glass breaks automatically: with it the integration reads whether the alarm in UniFi Protect is disarmed. Create it in the console, under Integrations. Left empty when reconfiguring, the stored one stays, unless the address or the certificate settings change."
+          "admin_password": "The password of that user."
+        }
+      },
+      "alarm": {
+        "title": "API key of UniFi Protect",
+        "description": "Tells whether the alarm is armed, for the page and for acknowledging glass breaks automatically. Needs UniFi Protect 7.4 or later.\n\nIf you let Network Plus create the key, it does so once, now, as the user {username}: the key is named \"{key_name}\", has that user's rights and stays valid until you delete it in the console under Integrations, also after Network Plus is removed. No key is ever created without this choice.",
+        "data": {
+          "alarm_access": "API key",
+          "protect_api_key": "Your own key"
+        },
+        "data_description": {
+          "alarm_access": "Can be changed later with Reconfigure.",
+          "protect_api_key": "Only for \"Enter my own key\". Create it in the console, under Integrations."
         }
       }
     },
@@ -83,7 +93,11 @@
       "fingerprint_mismatch": "This is not the fingerprint of the certificate the console presents. If you copied it correctly, another device answers at this address.",
       "backup_enforced": "The backup uplink is enforced right now. Switch \"Enforce backup uplink\" off first; without the admin features nothing could switch the preferred uplink on again.",
       "certificate_not_trusted": "The console's certificate is not trusted. For a certificate the console made itself, pin it (\"Pin the certificate\"); otherwise check the host name the certificate is for.",
-      "invalid_api_key": "UniFi Protect did not accept the API key, or has no alarm profiles of version 7.4 or later."
+      "invalid_api_key": "UniFi Protect did not accept the API key, or has no alarm profiles (version 7.4 or later).",
+      "api_key_missing": "Enter the key, or choose another option.",
+      "api_key_not_created": "The console did not let this user create an API key. Enter your own key, or go on without one.",
+      "api_key_unknown": "The console gave no clear answer. Look there under Integrations whether the key was created, and delete it before you try again.",
+      "created_key_rejected": "The key was created, but UniFi Protect does not accept it or has no alarm profiles (version 7.4 or later). Delete it in the console under Integrations and choose another option."
     },
     "abort": {
       "already_configured": "This gateway is already set up.",
@@ -696,6 +710,16 @@
     "uplink_status_stale": {
       "title": "{title}: status of {name} stuck",
       "description": "The console reports {name} as offline although it works: the gateway routed traffic over it, or the backup device is connected, ready and within its data limit. The console does this after the data limit of a cellular backup was reached, also once the limit was raised. Restart the console in UniFi OS to clear it; until then the sensor of {name} stays off. This issue goes away once the console reports the uplink online again."
+    }
+  },
+  "selector": {
+    "alarm_access": {
+      "options": {
+        "keep": "Keep the stored key",
+        "own": "Enter my own key",
+        "create": "Let Network Plus create a key once",
+        "none": "Without a key"
+      }
     }
   }
 }

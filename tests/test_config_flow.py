@@ -10,14 +10,17 @@ from pytest_homeassistant.common import MockConfigEntry
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, CONF_VERIFY_SSL
 from homeassistant.core import HomeAssistant
-from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.data_entry_flow import FlowResultType, InvalidData
 
 from custom_components.network_plus.api import (
     NetworkAuthError,
     NetworkCertificateError,
     NetworkError,
     NetworkNotFoundError,
+    NetworkPermissionError,
+    NetworkWriteUnknownError,
 )
+from custom_components.network_plus.config_flow import CONF_ALARM_ACCESS
 from custom_components.network_plus.const import (
     CONF_ADMIN_PASSWORD,
     CONF_ADMIN_USERNAME,
@@ -49,10 +52,10 @@ async def test_user_creates_entry(hass: HomeAssistant, console: FakeConsole) -> 
     assert result["data"] == {**ENTRY_DATA, CONF_USE_ADMIN: False}
     assert result["result"].unique_id == MAC
     assert console.created_with[0] == (HOST, "homeassistant", "secret")
-    # The flow's session is given back; the entry's own session was created after it
-    assert console.detached == 1
+    # The flow's sessions are given back; the entry's own session was created after them
+    assert console.detached == 2
     # Without asking for it nothing is pinned: the certificate check decides
-    assert console.pinned == [None, None]
+    assert set(console.pinned) == {None}
 
 
 async def test_verify_ssl_defaults_to_on(hass: HomeAssistant, console: FakeConsole) -> None:
@@ -143,7 +146,7 @@ async def test_user_errors(
     console.error = None
     result = await hass.config_entries.flow.async_configure(result["flow_id"], ENTRY_DATA)
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert console.detached == 2
+    assert console.detached == 3
 
 
 async def test_user_no_gateway(hass: HomeAssistant, console: FakeConsole) -> None:
@@ -372,57 +375,151 @@ async def test_admin_opt_in(hass: HomeAssistant, console: FakeConsole) -> None:
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["data"] == {**ENTRY_DATA, CONF_USE_ADMIN: True, **admin}
     assert console.created_with[-1] == (HOST, "netadmin", "admin-secret")
-    assert console.detached == 5  # every check gave its session back
+    assert console.detached == 6  # every check gave its session back
 
 
-async def test_protect_api_key(hass: HomeAssistant, console: FakeConsole) -> None:
-    """The optional key is tried once before it is stored."""
-    admin = {CONF_ADMIN_USERNAME: "netadmin", CONF_ADMIN_PASSWORD: "admin-secret"}
-    result = await _start(hass, {**ENTRY_DATA, CONF_USE_ADMIN: True})
+ADMIN = {CONF_ADMIN_USERNAME: "netadmin", CONF_ADMIN_PASSWORD: "admin-secret"}
+
+
+async def _answer(hass: HomeAssistant, result: dict, access: str, **data: str) -> dict:
+    assert result["step_id"] == "alarm"
+    return await hass.config_entries.flow.async_configure(
+        result["flow_id"], {CONF_ALARM_ACCESS: access, **data}
+    )
+
+
+async def test_own_api_key(hass: HomeAssistant, console: FakeConsole) -> None:
+    """A key of one's own is tried once before it is stored; none is created."""
+    console.add_protect()
+    result = await _start(hass, ENTRY_DATA)
+    result = await _answer(hass, result, "own")
+    assert result["errors"] == {CONF_PROTECT_API_KEY: "api_key_missing"}
     for error, shown in (
         (NetworkAuthError("401"), "invalid_api_key"),
         (NetworkNotFoundError("404"), "invalid_api_key"),
         (NetworkError("down"), "cannot_connect"),
     ):
         console.arm_profiles_error = error
-        result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {**admin, CONF_PROTECT_API_KEY: "key-1"}
-        )
+        result = await _answer(hass, result, "own", protect_api_key="key-1")
         assert result["errors"] == {"base": shown}
         assert "key-1" not in str(result["data_schema"])
     console.arm_profiles_error = None
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {**admin, CONF_PROTECT_API_KEY: " key-1 "}
-    )
+    result = await _answer(hass, result, "own", protect_api_key=" key-1 ")
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert console.arm_profile_keys[-1] == "key-1"
-    assert result["data"][CONF_PROTECT_API_KEY] == "key-1"
+    assert result["data"] == {
+        **ENTRY_DATA,
+        CONF_USE_ADMIN: False,
+        CONF_PROTECT_API_KEY: "key-1",
+    }
+    assert console.keys_created == []
     await hass.async_block_till_done()
 
 
-async def test_reconfigure_protect_api_key(
+async def test_without_api_key(hass: HomeAssistant, console: FakeConsole) -> None:
+    """Going on without a key is always possible, and nothing is preselected."""
+    console.add_protect()
+    result = await _start(hass, ENTRY_DATA)
+    with pytest.raises(InvalidData):
+        await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    result = await _answer(hass, result, "none")
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert CONF_PROTECT_API_KEY not in result["data"]
+    await hass.async_block_till_done()
+    assert console.keys_created == []
+
+
+@pytest.mark.parametrize("admin", [False, True])
+async def test_created_api_key(hass: HomeAssistant, console: FakeConsole, admin: bool) -> None:
+    """Only when chosen, one key is created, for the user the form names."""
+    console.add_protect()
+    result = await _start(hass, {**ENTRY_DATA, CONF_USE_ADMIN: admin})
+    if admin:
+        result = await hass.config_entries.flow.async_configure(result["flow_id"], ADMIN)
+    user = "netadmin" if admin else "homeassistant"
+    assert result["description_placeholders"]["username"] == user
+    assert console.keys_created == []
+    result = await _answer(hass, result, "create")
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"][CONF_PROTECT_API_KEY] == "created-key"
+    await hass.async_block_till_done()
+    assert console.keys_created == [(user, f"Network Plus ({hass.config.location_name})")]
+
+
+@pytest.mark.parametrize(
+    ("error", "shown"),
+    [
+        (NetworkAuthError("401"), "api_key_not_created"),
+        (NetworkPermissionError("403"), "api_key_not_created"),
+        (NetworkWriteUnknownError("timeout"), "api_key_unknown"),
+    ],
+)
+async def test_api_key_not_created(
+    hass: HomeAssistant, console: FakeConsole, error: NetworkError, shown: str
+) -> None:
+    """The form comes back, and another way can be chosen."""
+    console.add_protect()
+    console.create_key_error = error
+    result = await _answer(hass, await _start(hass, ENTRY_DATA), "create")
+    assert result["errors"] == {"base": shown}
+    result = await _answer(hass, result, "none")
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+
+
+async def test_created_api_key_is_created_once(hass: HomeAssistant, console: FakeConsole) -> None:
+    """A key Protect rejects is not followed by another; one that could not be tried is kept."""
+    console.add_protect()
+    console.arm_profiles_error = NetworkNotFoundError("404")
+    result = await _start(hass, ENTRY_DATA)
+    for _ in range(2):
+        result = await _answer(hass, result, "create")
+        assert result["errors"] == {"base": "created_key_rejected"}
+    console.arm_profiles_error = NetworkError("down")
+    result = await _answer(hass, result, "create")
+    assert result["data"][CONF_PROTECT_API_KEY] == "created-key"
+    assert len(console.keys_created) == 1
+    await hass.async_block_till_done()
+
+
+async def test_reconfigure_api_key(
     hass: HomeAssistant, setup_admin_entry: MockConfigEntry, console: FakeConsole
 ) -> None:
-    """Left empty the stored key stays; it goes with the admin features."""
+    """The stored key is kept, replaced or dropped as chosen, also without the admin features."""
     entry = setup_admin_entry
-    admin = {CONF_ADMIN_USERNAME: "netadmin", CONF_ADMIN_PASSWORD: "admin-secret"}
+    console.add_protect()
     hass.config_entries.async_update_entry(
         entry, data={**entry.data, CONF_PROTECT_API_KEY: "key-1"}
     )
-    for given, kept in (({}, "key-1"), ({CONF_PROTECT_API_KEY: "key-2"}, "key-2")):
+    for access, given, kept in (
+        ("keep", {}, "key-1"),
+        ("own", {CONF_PROTECT_API_KEY: "key-2"}, "key-2"),
+        ("none", {}, None),
+    ):
         result = await entry.start_reconfigure_flow(hass)
         result = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {**ENTRY_DATA, CONF_USE_ADMIN: True}
+            result["flow_id"], {**ENTRY_DATA, CONF_USE_ADMIN: False}
         )
-        await hass.config_entries.flow.async_configure(result["flow_id"], {**admin, **given})
+        await _answer(hass, result, access, **given)
         await hass.async_block_till_done()
-        assert entry.data[CONF_PROTECT_API_KEY] == kept
+        assert entry.data.get(CONF_PROTECT_API_KEY) == kept
+    assert console.keys_created == []
+
+
+async def test_reconfigure_while_protect_is_down(
+    hass: HomeAssistant, setup_admin_entry: MockConfigEntry, console: FakeConsole
+) -> None:
+    """Nothing is asked then, and the stored key stays."""
+    entry = setup_admin_entry
+    hass.config_entries.async_update_entry(
+        entry, data={**entry.data, CONF_PROTECT_API_KEY: "key-1"}
+    )
     result = await entry.start_reconfigure_flow(hass)
-    await hass.config_entries.flow.async_configure(
+    result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {**ENTRY_DATA, CONF_USE_ADMIN: False}
     )
+    assert result["reason"] == "reconfigure_successful"
     await hass.async_block_till_done()
-    assert CONF_PROTECT_API_KEY not in entry.data
+    assert entry.data[CONF_PROTECT_API_KEY] == "key-1"
 
 
 @pytest.mark.parametrize(
@@ -437,6 +534,7 @@ async def test_stored_api_key_goes_nowhere_else(
 ) -> None:
     """At another address, or checked in another way, the console does not get the stored key."""
     entry = setup_admin_entry
+    console.add_protect()
     hass.config_entries.async_update_entry(
         entry, data={**entry.data, CONF_VERIFY_SSL: True, CONF_PROTECT_API_KEY: "key-1"}
     )
@@ -448,9 +546,10 @@ async def test_stored_api_key_goes_nowhere_else(
         result = await hass.config_entries.flow.async_configure(
             result["flow_id"], {CONF_CERT_FINGERPRINT: FINGERPRINT}
         )
-    await hass.config_entries.flow.async_configure(
-        result["flow_id"], {CONF_ADMIN_USERNAME: "netadmin", CONF_ADMIN_PASSWORD: "admin-secret"}
-    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], ADMIN)
+    with pytest.raises(InvalidData):
+        await _answer(hass, result, "keep")
+    await _answer(hass, result, "none")
     await hass.async_block_till_done()
     assert console.arm_profile_keys == []
     assert CONF_PROTECT_API_KEY not in entry.data

@@ -18,7 +18,14 @@ from homeassistant.config_entries import (
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_USERNAME, CONF_VERIFY_SSL
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import format_mac
-from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from homeassistant.helpers.selector import (
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
 from homeassistant.helpers.service_info.ssdp import (
     ATTR_UPNP_FRIENDLY_NAME,
     ATTR_UPNP_MODEL_DESCRIPTION,
@@ -33,6 +40,7 @@ from .api import (
     NetworkClient,
     NetworkError,
     NetworkNotFoundError,
+    NetworkPermissionError,
     format_fingerprint,
     normalize_fingerprint,
 )
@@ -49,7 +57,15 @@ from .const import (
 from .model import Gateway, parse_state
 
 PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
-ADMIN_KEYS = (CONF_USE_ADMIN, CONF_ADMIN_USERNAME, CONF_ADMIN_PASSWORD, CONF_PROTECT_API_KEY)
+ADMIN_KEYS = (CONF_USE_ADMIN, CONF_ADMIN_USERNAME, CONF_ADMIN_PASSWORD)
+# How the integration gets the API key of UniFi Protect; asked, never stored
+CONF_ALARM_ACCESS = "alarm_access"
+ACCESS_KEEP = "keep"
+ACCESS_OWN = "own"
+ACCESS_CREATE = "create"
+ACCESS_NONE = "none"
+# What a reconfigure settles anew; the rest of the entry's data stays
+RECONFIGURED_KEYS = (*ADMIN_KEYS, CONF_CERT_FINGERPRINT, CONF_VERIFY_SSL, CONF_PROTECT_API_KEY)
 
 
 def _is_ip_address(host: str) -> bool:
@@ -76,10 +92,6 @@ class NotAdmin(Exception):
     """The user may not change the Network configuration."""
 
 
-class InvalidApiKey(Exception):
-    """UniFi Protect rejected the API key, or has no alarm profiles to read with it."""
-
-
 class CertificateNotTrusted(Exception):
     """The certificate check failed: no trusted chain, or not the pinned certificate."""
 
@@ -102,9 +114,38 @@ def _admin_schema() -> probatio.Schema:
         {
             probatio.Required(CONF_ADMIN_USERNAME): str,
             probatio.Required(CONF_ADMIN_PASSWORD): PASSWORD_SELECTOR,
+        }
+    )
+
+
+def _alarm_schema(stored: bool) -> probatio.Schema:
+    """Return the choice of the API key; nothing is preselected but a stored one."""
+    options = [ACCESS_OWN, ACCESS_CREATE, ACCESS_NONE]
+    choice = probatio.Required(CONF_ALARM_ACCESS)
+    if stored:
+        options.insert(0, ACCESS_KEEP)
+        choice = probatio.Required(CONF_ALARM_ACCESS, default=ACCESS_KEEP)
+    return probatio.Schema(
+        {
+            choice: SelectSelector(
+                SelectSelectorConfig(
+                    options=options,
+                    mode=SelectSelectorMode.LIST,
+                    translation_key=CONF_ALARM_ACCESS,
+                )
+            ),
             probatio.Optional(CONF_PROTECT_API_KEY): PASSWORD_SELECTOR,
         }
     )
+
+
+def _admin_login(data: Mapping[str, Any]) -> dict[str, Any]:
+    """Return ``data`` with the admin user in place of the read-only one."""
+    return {
+        **data,
+        CONF_USERNAME: data[CONF_ADMIN_USERNAME],
+        CONF_PASSWORD: data[CONF_ADMIN_PASSWORD],
+    }
 
 
 class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -128,6 +169,8 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
     _confirmed: tuple[str, str] | None = None
     # The address a console announced itself at, filled into the form
     _discovered_host: str | None = None
+    # The API key created in this flow, so that another try creates no second one
+    _created_key: str = ""
 
     async def _async_validate(self, data: dict[str, Any]) -> Gateway:
         """Log in and find the gateway."""
@@ -223,14 +266,12 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
             entry = self._get_reconfigure_entry()
             # What the entry remembers while the backup is enforced stays
             kept = {
-                k: v
-                for k, v in entry.data.items()
-                if k not in data and k not in (*ADMIN_KEYS, CONF_CERT_FINGERPRINT, CONF_VERIFY_SSL)
+                k: v for k, v in entry.data.items() if k not in data and k not in RECONFIGURED_KEYS
             }
             self._data = {**kept, **data, "title": entry.title}
         if data.get(CONF_USE_ADMIN):
             return await self.async_step_admin(), {}
-        return self._async_finish(), {}
+        return await self._async_ask_alarm(), {}
 
     async def async_step_certificate(
         self, user_input: dict[str, Any] | None = None
@@ -287,18 +328,9 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
 
     async def _async_validate_admin(self, data: dict[str, Any]) -> None:
         """Log in with the admin credentials and check that they may write."""
-        client: NetworkClient = create_client(
-            self.hass,
-            {
-                **data,
-                CONF_USERNAME: data[CONF_ADMIN_USERNAME],
-                CONF_PASSWORD: data[CONF_ADMIN_PASSWORD],
-            },
-        )
+        client: NetworkClient = create_client(self.hass, _admin_login(data))
         try:
             allowed = await client.can_manage_network()
-            if allowed and (api_key := data.get(CONF_PROTECT_API_KEY)):
-                await self._async_validate_api_key(client, api_key)
         except NetworkAuthError as err:
             raise InvalidAuth from err
         except NetworkError as err:
@@ -307,14 +339,6 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
             client.detach()
         if not allowed:
             raise NotAdmin
-
-    @staticmethod
-    async def _async_validate_api_key(client: NetworkClient, api_key: str) -> None:
-        """Read the alarm's profiles once with the API key."""
-        try:
-            await client.get_arm_profiles(api_key)
-        except (NetworkAuthError, NetworkNotFoundError) as err:
-            raise InvalidApiKey from err
 
     async def async_step_ssdp(self, discovery_info: SsdpServiceInfo) -> ConfigFlowResult:
         """A console announced itself in the network: offer it, with its address filled in.
@@ -378,12 +402,6 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         errors: dict[str, str] = {}
         if user_input is not None:
             data = {**self._data, **user_input}
-            if not (api_key := str(data.get(CONF_PROTECT_API_KEY) or "").strip()):
-                # Left empty: the stored one stays
-                api_key = self._stored_api_key()
-            data = {k: v for k, v in data.items() if k != CONF_PROTECT_API_KEY}
-            if api_key:
-                data[CONF_PROTECT_API_KEY] = api_key
             try:
                 await self._async_validate_admin(data)
             except CannotConnect:
@@ -392,11 +410,9 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "admin_invalid_auth"
             except NotAdmin:
                 errors["base"] = "not_admin"
-            except InvalidApiKey:
-                errors["base"] = "invalid_api_key"
             else:
                 self._data = data
-                return self._async_finish()
+                return await self._async_ask_alarm()
         return self.async_show_form(
             step_id="admin",
             data_schema=self.add_suggested_values_to_schema(
@@ -405,6 +421,80 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
             errors=errors,
         )
+
+    async def _async_ask_alarm(self) -> ConfigFlowResult:
+        """Go on with the API key of UniFi Protect; without Protect there is nothing to ask."""
+        client = create_client(self.hass, self._data)
+        try:
+            await client.get_protect_sensors()
+        except NetworkError:
+            return self._async_finish(self._stored_api_key())
+        finally:
+            client.detach()
+        return await self.async_step_alarm()
+
+    async def async_step_alarm(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """Ask where the API key of UniFi Protect comes from, which tells the alarm's state.
+
+        The only place that creates one, once and only if chosen here.
+        """
+        stored = self._stored_api_key()
+        login = _admin_login(self._data) if self._data.get(CONF_USE_ADMIN) else self._data
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            access = user_input[CONF_ALARM_ACCESS]
+            if access == ACCESS_NONE:
+                return self._async_finish()
+            client = create_client(self.hass, login)
+            try:
+                if access == ACCESS_CREATE:
+                    api_key = await self._async_create_key(client, errors)
+                elif access == ACCESS_KEEP:
+                    api_key = stored
+                elif not (api_key := str(user_input.get(CONF_PROTECT_API_KEY) or "").strip()):
+                    errors[CONF_PROTECT_API_KEY] = "api_key_missing"
+                if not errors:
+                    await client.get_arm_profiles(api_key)
+            except NetworkAuthError, NetworkNotFoundError:
+                errors["base"] = (
+                    "created_key_rejected" if access == ACCESS_CREATE else "invalid_api_key"
+                )
+            except NetworkError:
+                # A key just created is kept all the same, not left behind on the console
+                if access != ACCESS_CREATE:
+                    errors["base"] = "cannot_connect"
+            finally:
+                client.detach()
+            if not errors:
+                return self._async_finish(api_key)
+        return self.async_show_form(
+            step_id="alarm",
+            data_schema=self.add_suggested_values_to_schema(
+                _alarm_schema(bool(stored)),
+                {k: v for k, v in (user_input or {}).items() if k == CONF_ALARM_ACCESS},
+            ),
+            description_placeholders={
+                "username": str(login[CONF_USERNAME]),
+                "key_name": self._key_name,
+            },
+            errors=errors,
+        )
+
+    @property
+    def _key_name(self) -> str:
+        """Return the name a created key gets on the console."""
+        return f"Network Plus ({self.hass.config.location_name})"
+
+    async def _async_create_key(self, client: NetworkClient, errors: dict[str, str]) -> str:
+        """Create an API key, unless this flow did before."""
+        if not self._created_key:
+            try:
+                self._created_key = await client.create_api_key(self._key_name)
+            except NetworkAuthError, NetworkPermissionError, NetworkNotFoundError:
+                errors["base"] = "api_key_not_created"
+            except NetworkError:
+                errors["base"] = "api_key_unknown"
+        return self._created_key
 
     def _stored_api_key(self) -> str:
         """Return the API key of the entry being reconfigured; "" if there is none.
@@ -423,10 +513,12 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         return str(stored.get(CONF_PROTECT_API_KEY) or "") if same else ""
 
     @callback
-    def _async_finish(self) -> ConfigFlowResult:
+    def _async_finish(self, api_key: str = "") -> ConfigFlowResult:
         """Create the entry, or update the one being reconfigured."""
         title = str(self._data.pop("title"))
         data = dict(self._data)
+        if api_key:
+            data[CONF_PROTECT_API_KEY] = api_key
         if not data.get(CONF_USE_ADMIN):
             data = {k: v for k, v in data.items() if k not in ADMIN_KEYS}
             data[CONF_USE_ADMIN] = False

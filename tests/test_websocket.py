@@ -141,7 +141,7 @@ async def test_overview_protect(
     await client.send_json_auto_id({"type": "network_plus/overview"})
     protect = (await client.receive_json())["result"]["console"]["protect"]
     assert protect == {
-        "alarm": {"active": [], "changes": []},
+        "alarm": {"has_key": False, "profiles": None, "changes": []},
         "gateways": [
             {
                 "name": "Alarm gateway",

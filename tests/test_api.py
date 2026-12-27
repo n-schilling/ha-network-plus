@@ -708,6 +708,29 @@ async def test_clear_glass_break() -> None:
     assert session.writes[0][2] is None
 
 
+async def test_create_api_key() -> None:
+    """The key is read from the answer; without a clear one it may exist all the same."""
+    session = FakeSession()
+    session.login = [FakeResponse(200)]
+    path = "/proxy/users/api/v2/user/self/keys"
+    session.puts[path] = [
+        FakeResponse(200, {"data": {"full_api_key": "new"}}),
+        FakeResponse(403),
+        FakeResponse(404),
+        FakeResponse(500),
+        TimeoutError(),
+        FakeResponse(200, {"data": {}}),
+        FakeResponse(200, []),
+    ]
+    client = _client(session)
+    assert await client.create_api_key("Home") == "new"
+    assert session.writes[0][0] == "POST"
+    assert session.writes[0][2] == {"name": "Home"}
+    for error in (NetworkPermissionError, NetworkNotFoundError, *[NetworkWriteUnknownError] * 4):
+        with pytest.raises(error):
+            await client.create_api_key("Home")
+
+
 async def test_get_arm_profiles() -> None:
     """The official API gets the key and nothing of the session; no login is made for it."""
     session = FakeSession()

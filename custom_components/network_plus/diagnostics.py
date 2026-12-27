@@ -136,8 +136,15 @@ async def async_get_config_entry_diagnostics(
         "protect_connected": entry.runtime_data.protect.connected,
         # The devices in UniFi Protect; None: no Protect, or not readable
         "protect": {
-            # The last changes, newest first, without who, when and the profile's name;
+            # The state of each profile of the alarm; None while it is not known.
+            # Below the last changes, newest first, without who, when and the profile's name;
             # None while the event log cannot be read
+            "alarm_state": None
+            if (profiles := entry.runtime_data.protect.arm_profiles) is None
+            else [
+                {"state": profile.state, "has_time": profile.since is not None}
+                for profile in profiles
+            ],
             "alarm": None
             if (changes := entry.runtime_data.protect.arm_changes) is None
             else [
