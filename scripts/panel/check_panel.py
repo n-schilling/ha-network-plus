@@ -949,7 +949,7 @@ async def check_page(
 
     async def status() -> None:
         text = await _text(page)
-        for part in ("Gateway", "WAN", "LTE Failover WAN", "LTE backup", "198.51.100.23"):
+        for part in ("Gateway", "WAN", "LTE Failover WAN"):
             expect(part in text, f"{part!r} missing on Uplinks: Status")
         missing = await page.evaluate(
             f"() => {json.dumps(ELEMENTS)}.filter((n) => !customElements.get(n))"
@@ -986,13 +986,23 @@ async def check_page(
         )
         expect(flagged == ["Guest"], f"networks without backup {flagged}")
         expect("with backup" in marks, f"a network with backup unmarked {marks}")
+        # Only what matters at a glance: addresses and hardware have their own places
+        for part in ("198.51.100.23", "ULTEPRO", "LTE backup", "Source", "Port"):
+            expect(part not in text, f"{part!r} on Uplinks: Status")
+        # One card per uplink, with the LTE device in its own, comparable row by row
+        rows = await page.locator(f"{PANEL} .grid.wide ha-card").evaluate_all(
+            """cards => cards.map((card) => [...card.querySelectorAll("tr")].slice(0, 3)
+                .map((r) => [r.cells[0].innerText.trim(), Math.round(r.getBoundingClientRect().top)]))"""
+        )
+        expect(len(rows) == 2 and rows[0] == rows[1], f"uplinks not side by side: {rows}")
+        expect("Signal" in text and "Data used" in text, "the LTE device missing")
         # The version line belongs to the setup overview, the first page of Settings
         expect(await page.locator(f"{PANEL} #about").is_hidden(), "a version line on Status")
         if shots is not None:
             await page.screenshot(path=str(shots / "uplinks.png"))
 
     await checks.run(
-        "Uplinks, Status: uplinks, networks, LTE backup, states in words, no version line",
+        "Uplinks, Status: uplinks side by side, networks, LTE plan, states in words, no version line",
         status,
     )
 
@@ -1167,17 +1177,10 @@ async def check_page(
             await page.locator(f"{PANEL} .bar").first.wait_for()
             return part in await _text(page)
 
-        await _until(lambda: source("External sensor"), "the provider as the source")
+        await _until(lambda: source("2.00 GB / 20.00 GB (10.0 %)"), "the provider's value")
         text = await _text(page)
-        for part in (
-            "Source",
-            "Console counts",
-            "2.00 GB / 20.00 GB (10.0 %)",
-            "as of",
-            "Plan lasts",
-        ):
-            expect(part in text, f"{part!r} missing with the provider as source")
-        expect("Yes" in text, "the forecast's answer missing")
+        expect("Plan lasts" in text and "Yes" in text, "the forecast's answer missing")
+        expect("Source" not in text, "a source although the entity counts")
         expect("sensor.plan" not in text, "the page names an entity ID")
         await api.post(
             instance.token,
@@ -1188,7 +1191,6 @@ async def check_page(
             lambda: source("External sensor: unavailable"),
             "the console as the source while the provider is unavailable",
         )
-        expect("Console counts" not in await _text(page), "the console's count shown twice")
         if shots is not None:
             await page.screenshot(path=str(shots / "external.png"))
         # Back without the entities for the other checks
@@ -1682,8 +1684,10 @@ async def check_page(
         )
         await page.wait_for_url(f"**/network-plus/uplinks/status?console={office_id}")
         await header.filter(has_text="Office").wait_for()
+        await _goto(page, instance, f"uplinks/addresses?console={office_id}")
         text = await _text(page)
         expect("203.0.113.45" in text, "the other console's uplink missing")
+        await _goto(page, instance, f"uplinks/status?console={office_id}")
         # Another area keeps the console
         await page.locator(PANEL).evaluate(
             """el => [...el.shadowRoot.getElementById("frame").shadowRoot

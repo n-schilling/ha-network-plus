@@ -16,6 +16,7 @@ Pre-release, offered only with pre-releases switched on for Network Plus in the 
 - The state of the alarm on the page comes from UniFi Protect's official API (7.4 or later), as it does for acknowledging glass breaks, no longer from the event log. It needs the API key; without one the page says so and still lists the last changes.
 - Setup and Reconfigure ask for that key in a step of its own, also without the admin features: enter your own, let Network Plus create one once, or go on without. No key is created without that choice.
 - After the console refused the admin user, glass breaks and the outage notice are left alone for an hour instead of being tried every minute.
+- Uplinks › Status has one card per uplink: the LTE device and the uplink it carries are one, with latency, availability and outages in the same rows as the cable's, then the signal and the SIM card's plan. Port, connection type and addresses (these are under Addresses), model, RSSI beside RSRP, the console's own count, and the source while the entity set for the usage counts are gone; "Plan lasts" has no colour.
 
 ### Fixed
 

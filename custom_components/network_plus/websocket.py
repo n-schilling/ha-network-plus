@@ -337,7 +337,6 @@ def _uplink(entry: NetworkConfigEntry, uplink: Uplink) -> dict[str, Any]:
         "availability": uplink.availability,
         "ipv4": uplink.ipv4,
         "ipv6": uplink.ipv6,
-        "wan_type": uplink.wan_type,
         "port": uplink.port,
         "link_speed": uplink.link_speed,
         "full_duplex": uplink.full_duplex,
@@ -373,18 +372,14 @@ def _network(state: NetworkState, network: LanNetwork) -> dict[str, Any]:
 def _lte(lte: LteBackup) -> dict[str, Any]:
     return {
         "name": lte.name,
-        "model": lte.model,
         "connected": lte.connected,
-        "in_use": lte.in_use,
         "state": lte.state,
         "used_bytes": lte.plan_bytes,
         "used_percent": lte.usage_percent,
         "limit_bytes": lte.plan_limit,
         "warning_bytes": lte.plan_warning,
-        # Where the usage comes from, and with another entity set what the
-        # console counts and whether the entity's value is taken
+        # Where the usage comes from, and with another entity set whether its value is taken
         "source": lte.source,
-        "console_bytes": lte.console_plan_bytes,
         "external": {
             "entity_id": external.entity_id,
             "reported_at": iso_text(external.reported_at),

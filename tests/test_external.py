@@ -247,7 +247,7 @@ async def test_page_shows_the_source(
     admin_entry: MockConfigEntry,
     hass_ws_client: WebSocketGenerator,
 ) -> None:
-    """The overview carries the source, the console's count and the entity's state."""
+    """The overview carries the source and the entity's state."""
     await _setup(hass, admin_entry, None)
     reported = hass.states.get(USED).last_reported  # type: ignore[union-attr]
     client = await hass_ws_client(hass)
@@ -260,7 +260,6 @@ async def test_page_shows_the_source(
     }
     assert lte["used_percent"] == 20
     assert lte["source"] == SOURCE_EXTERNAL
-    assert lte["console_bytes"] == 1_500_000
     assert lte["external"] == {
         "entity_id": USED,
         "reported_at": reported.isoformat(),

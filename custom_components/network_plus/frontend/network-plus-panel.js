@@ -115,9 +115,9 @@ if (!customElements.get("network-plus-panel")) {
       active: "active", preferred: "preferred", backup: "backup", online: "Online", offline: "Offline", unknown: "Unknown",
       activeUplink: "Active uplink", latency: "Latency", availability: "Availability", linkSpeed: "Link speed",
       expected: "expected", slow: "slower than expected", halfDuplex: "half duplex", fullDuplex: "full duplex",
-      wanType: "Connection", port: "Port", ipv4: "Public IPv4", ipv6: "Public IPv6", backupEnforced: "Backup uplink enforced",
+      ipv6: "Public IPv6", backupEnforced: "Backup uplink enforced",
       yes: "yes", no: "no", lastSwitch: "Last switch", lastSpeedtest: "Last speed test", lastDrill: "Last drill",
-      never: "none yet", inUse: "In use", state: "State", model: "Model", used: "Data used", signal: "Signal", since: "since",
+      never: "none yet", state: "State", model: "Model", used: "Data used", signal: "Signal", since: "since",
       lteUsed: "{p} % of the data plan used", lteWarn: "{p} % of the data plan used, warning at {w} %",
       failover: "Switched to {to}", failoverFrom: "from {from}", restored: "Back on {to}", after: "after {d}",
       brief: "Brief failover", briefNote: "the console switched for a moment", down: "{u} down", up: "{u} up again",
@@ -161,7 +161,7 @@ if (!customElements.get("network-plus-panel")) {
       cardForecast: "Switch-over by forecast", cardForecastHelp: "Instead of a fixed share, a forecast can decide whether \"Enforce backup uplink\" and the speed test over the backup may switch over: whether the plan lasts at the current use.",
       forecast: "Plan lasts", forecastOk: "Yes", forecastShort: "No", forecastUnknown: "Unknown",
       cardExternal: "Usage from another source", cardExternalHelp: "The console counts only its own traffic. If other devices share the plan, a sensor with the provider's value is more accurate. The guard of \"Enforce backup uplink\" takes the higher share of the two; whether the console holds the backup offline goes by its own counter.",
-      source: "Source", sourceExternal: "External sensor", sourceAsOf: "as of {t}", sourceUnifi: "UniFi console", sourceWhy: "External sensor: {why}", consoleCounts: "Console counts",
+      source: "Source", sourceUnifi: "UniFi console", sourceWhy: "External sensor: {why}",
       ep_not_found: "not found", ep_unavailable: "unavailable", ep_not_a_number: "not a number", ep_unit: "no data size unit",
       ep_stale: "too old ({t})", ep_old_period: "from the last period ({t})", ep_several_devices: "more than one LTE device", ep_no_total: "no plan size",
       field_unstable_outages: "Outages until unstable",
@@ -294,9 +294,9 @@ if (!customElements.get("network-plus-panel")) {
       active: "aktiv", preferred: "bevorzugt", backup: "Backup", online: "Verbunden", offline: "Getrennt", unknown: "Unbekannt",
       activeUplink: "Aktive Leitung", latency: "Latenz", availability: "Verfügbarkeit", linkSpeed: "Link-Geschwindigkeit",
       expected: "erwartet", slow: "langsamer als erwartet", halfDuplex: "Halbduplex", fullDuplex: "Vollduplex",
-      wanType: "Anschluss", port: "Port", ipv4: "Öffentliche IPv4", ipv6: "Öffentliche IPv6", backupEnforced: "Backup-Leitung erzwungen",
+      ipv6: "Öffentliche IPv6", backupEnforced: "Backup-Leitung erzwungen",
       yes: "ja", no: "nein", lastSwitch: "Letzte Umschaltung", lastSpeedtest: "Letzter Speedtest", lastDrill: "Letzte Übung",
-      never: "noch keine", inUse: "In Benutzung", state: "Zustand", model: "Modell", used: "Verbraucht", signal: "Signal", since: "seit",
+      never: "noch keine", state: "Zustand", model: "Modell", used: "Verbraucht", signal: "Signal", since: "seit",
       lteUsed: "{p} % des Datenplans verbraucht", lteWarn: "{p} % des Datenplans verbraucht, Warnung bei {w} %",
       failover: "Umgeschaltet auf {to}", failoverFrom: "von {from}", restored: "Zurück auf {to}", after: "nach {d}",
       brief: "Kurze Umschaltung", briefNote: "die Konsole hat kurz umgeschaltet", down: "{u} getrennt", up: "{u} wieder verbunden",
@@ -340,7 +340,7 @@ if (!customElements.get("network-plus-panel")) {
       cardForecast: "Umschalten nach Prognose", cardForecastHelp: "Statt eines festen Anteils kann eine Prognose entscheiden, ob „Backup-Leitung erzwingen“ und der Speedtest über das Backup umschalten dürfen: ob das Volumen beim jetzigen Verbrauch reicht.",
       forecast: "Volumen reicht", forecastOk: "Ja", forecastShort: "Nein", forecastUnknown: "Unbekannt",
       cardExternal: "Verbrauch aus anderer Quelle", cardExternalHelp: "Die Konsole zählt nur ihren eigenen Verkehr. Teilen sich weitere Geräte den Tarif, ist ein Sensor mit dem Wert des Anbieters genauer. Die Sperre von „Backup-Leitung erzwingen“ nimmt den höheren Anteil von beiden; ob die Konsole das Backup offline hält, richtet sich nach ihrem eigenen Zähler.",
-      source: "Quelle", sourceExternal: "Externer Sensor", sourceAsOf: "Stand {t}", sourceUnifi: "UniFi-Konsole", sourceWhy: "Externer Sensor: {why}", consoleCounts: "Konsole zählt",
+      source: "Quelle", sourceUnifi: "UniFi-Konsole", sourceWhy: "Externer Sensor: {why}",
       ep_not_found: "nicht gefunden", ep_unavailable: "nicht verfügbar", ep_not_a_number: "keine Zahl", ep_unit: "keine Datengrößen-Einheit",
       ep_stale: "zu alt ({t})", ep_old_period: "aus dem vorigen Zeitraum ({t})", ep_several_devices: "mehr als ein LTE-Gerät", ep_no_total: "kein Datenvolumen",
       field_unstable_outages: "Ausfälle bis instabil",
@@ -915,13 +915,6 @@ if (!customElements.get("network-plus-panel")) {
       return new Date(ms).toLocaleString(this._lang, { dateStyle: "medium", timeStyle: "short" });
     }
 
-    // Day, month and time without the year, for a recent report
-    _whenShort(iso) {
-      const ms = time(iso);
-      if (!Number.isFinite(ms)) return "–";
-      return new Date(ms).toLocaleString(this._lang, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
-    }
-
     _clock(iso) {
       const ms = time(iso);
       return Number.isFinite(ms) ? new Date(ms).toLocaleTimeString(this._lang, { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "–";
@@ -952,7 +945,16 @@ if (!customElements.get("network-plus-panel")) {
     }
 
     _kv(rows) {
-      return `<table class="kv">${rows.filter(Boolean).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${v}</td></tr>`).join("")}</table>`;
+      return `<table class="kv">${this._kvRows(rows)}</table>`;
+    }
+
+    _kvRows(rows) {
+      return rows.filter(Boolean).map(([k, v]) => `<tr><th>${esc(k)}</th><td>${v}</td></tr>`).join("");
+    }
+
+    // Rows that belong together, with a line only between the groups
+    _kvGroups(...groups) {
+      return `<table class="kv groups">${groups.filter((rows) => rows.length).map((rows) => `<tbody>${this._kvRows(rows)}</tbody>`).join("")}</table>`;
     }
 
     _online(state) {
@@ -979,69 +981,81 @@ if (!customElements.get("network-plus-panel")) {
       let html = c.internet_lost_since ? this._alert("error", this._t("lost", { t: this._when(c.internet_lost_since) })) : "";
       html += this._card(`<span>${esc(c.title)}</span> <span class="muted head-note">${esc(model)}</span>`, summary);
       html += this._networks(c);
-      html += `<div class="grid">`;
-      for (const u of c.uplinks) {
-        const badges = [
-          u.status_stale ? this._badge(this._t("stale"), "alert", "alert") : this._online(u.online),
-          u.unstable ? this._badge(this._t("unstable"), "alert", "alert") : "",
-          u.key === c.active ? this._badge(this._t("active"), "on") : "",
-          u.key === c.primary ? this._badge(this._t("preferred")) : "",
-        ].join("");
-        const slow = Number.isFinite(u.expected_speed) && Number.isFinite(u.link_speed) && (u.link_speed < u.expected_speed || u.full_duplex === false);
-        const speed = u.port
-          ? `${Number.isFinite(u.link_speed) ? `${this._num(u.link_speed)} Mbit/s · ${esc(this._t(u.full_duplex === false ? "halfDuplex" : "fullDuplex"))}` : "–"}` +
-            `${Number.isFinite(u.expected_speed) ? ` <span class="${slow ? "bad" : "muted"}">(${esc(this._t("expected"))} ${this._num(u.expected_speed)}${slow ? `, ${esc(this._t("slow"))}` : ""})</span>` : ""}`
-          : null;
-        const unstable = u.unstable
-          ? this._alert("warning", this._t("unstableNote", { n: this._num(u.unstable.outages), t: this._when(u.unstable.since), q: this._duration(60 * c.stable_after_minutes) }))
-          : "";
-        html += this._card(`<span>${esc(u.name)}</span><span class="badges">${badges}</span>`, (u.status_stale ? this._alert("warning", this._t("staleNote")) : "") + unstable + this._kv([
-          [this._t("latency"), Number.isFinite(u.latency) ? `${this._num(u.latency)} ms` : "–"],
-          [this._t("outages"), esc(this._t("outagesCount", { d: this._num(this._outageCounts[u.key]?.[0] ?? 0), w: this._num(this._outageCounts[u.key]?.[1] ?? 0) }))],
-          [this._t("availability"), Number.isFinite(u.availability) ? `${this._num(u.availability, 1)} %` : "–"],
-          speed && [this._t("linkSpeed"), speed],
-          u.port && [this._t("port"), esc(u.port)],
-          u.wan_type && [this._t("wanType"), esc(u.wan_type)],
-          u.ipv4 && [this._t("ipv4"), `<span class="mono">${esc(u.ipv4)}</span>`],
-          u.ipv6 && [this._t("ipv6"), `<span class="mono">${esc(u.ipv6)}</span>`],
-        ]));
-      }
-      for (const l of c.lte) {
-        const share = Number.isFinite(l.used_percent) ? l.used_percent : null;
-        const warnAt = Number.isFinite(l.warning_bytes) && l.limit_bytes ? (100 * l.warning_bytes) / l.limit_bytes : null;
-        // The bar and its warning mark say in words what they show
-        const label = share == null ? "" : warnAt == null
-          ? this._t("lteUsed", { p: this._num(share, 1) })
-          : this._t("lteWarn", { p: this._num(share, 1), w: this._num(warnAt, 0) });
-        const bar = share == null ? "" :
-          `<div class="bar" role="img" aria-label="${esc(label)}"><div style="width:${Math.min(share, 100)}%"></div>${warnAt == null ? "" : `<i style="left:${warnAt.toFixed(1)}%"></i>`}</div>`;
-        const badges = [this._online(l.connected), l.in_use ? this._badge(this._t("inUse"), "warn") : ""].join("");
-        html += this._card(`<span>${esc(l.name)}</span><span class="badges">${badges}</span>`, this._kv([
-          [this._t("used"), `${this._bytes(l.used_bytes)}${Number.isFinite(l.limit_bytes) ? ` / ${this._bytes(l.limit_bytes)} (${this._num(share, 1)} %)` : ""}${bar}`],
-          l.period_start && [this._t("since"), esc(this._when(l.period_start))],
-          ...this._lteSource(l),
-          [this._t("signal"), `${Number.isFinite(l.rssi) ? `RSSI ${this._num(l.rssi)} dBm` : "–"}${Number.isFinite(l.rsrp) ? ` · RSRP ${this._num(l.rsrp)} dBm` : ""}`],
-          l.state && [this._t("state"), esc(l.state)],
-          [this._t("model"), esc(l.model)],
-        ]));
-      }
+      // The LTE device and the uplink it carries (the one without a port) are one card,
+      // as long as it is clear that they belong together
+      const mobile = c.uplinks.filter((u) => !u.port);
+      const joined = c.lte.length === 1 && mobile.length === 1;
+      html += `<div class="grid wide">`;
+      for (const u of c.uplinks) html += this._uplinkCard(c, u, joined && !u.port ? c.lte[0] : null);
+      if (!joined) for (const l of c.lte) html += this._card(`<span>${esc(l.name)}</span><span class="badges">${this._online(l.connected)}</span>`, this._kvGroups(this._lteDevice(l), this._ltePlan(l)));
       return html + `</div>`;
+    }
+
+    // An uplink: first what every uplink has, in the same order on each card so that
+    // they compare side by side, then its port or its LTE device with the SIM card's plan
+    _uplinkCard(c, u, lte) {
+      const badges = [
+        u.status_stale ? this._badge(this._t("stale"), "alert", "alert") : this._online(u.online),
+        u.unstable ? this._badge(this._t("unstable"), "alert", "alert") : "",
+        u.key === c.active ? this._badge(this._t("active"), "on") : "",
+        u.key === c.primary ? this._badge(this._t("preferred")) : "",
+      ].join("");
+      const slow = Number.isFinite(u.expected_speed) && Number.isFinite(u.link_speed) && (u.link_speed < u.expected_speed || u.full_duplex === false);
+      const speed = u.port
+        ? `${Number.isFinite(u.link_speed) ? `${this._num(u.link_speed)} Mbit/s · ${esc(this._t(u.full_duplex === false ? "halfDuplex" : "fullDuplex"))}` : "–"}` +
+          `${Number.isFinite(u.expected_speed) ? ` <span class="${slow ? "bad" : "muted"}">(${esc(this._t("expected"))} ${this._num(u.expected_speed)}${slow ? `, ${esc(this._t("slow"))}` : ""})</span>` : ""}`
+        : null;
+      const alerts = (u.status_stale ? this._alert("warning", this._t("staleNote")) : "") + (u.unstable
+        ? this._alert("warning", this._t("unstableNote", { n: this._num(u.unstable.outages), t: this._when(u.unstable.since), q: this._duration(60 * c.stable_after_minutes) }))
+        : "");
+      const [day, week] = this._outageCounts[u.key] || [0, 0];
+      return this._card(`<span>${esc(u.name)}</span><span class="badges">${badges}</span>`, alerts + this._kvGroups(
+        [
+          [this._t("latency"), this._unit(u.latency, "ms") || "–"],
+          [this._t("availability"), Number.isFinite(u.availability) ? `${this._num(u.availability, 1)} %` : "–"],
+          [this._t("outages"), esc(this._t("outagesCount", { d: this._num(day), w: this._num(week) }))],
+        ],
+        speed ? [[this._t("linkSpeed"), speed]] : [],
+        lte ? this._lteDevice(lte) : [],
+        lte ? this._ltePlan(lte) : [],
+      ));
+    }
+
+    // The LTE device: its signal, and its state only while it is not connected and ready
+    _lteDevice(l) {
+      return [
+        [this._t("signal"), this._unit(Number.isFinite(l.rsrp) ? l.rsrp : l.rssi, "dBm") || "–"],
+        (l.connected === false || (l.state && l.state !== "ready")) &&
+          [this._t("state"), [l.connected === false && this._t("offline"), l.state].filter(Boolean).map(esc).join(" · ")],
+      ];
+    }
+
+    // The plan of its SIM card
+    _ltePlan(l) {
+      const share = Number.isFinite(l.used_percent) ? l.used_percent : null;
+      const warnAt = Number.isFinite(l.warning_bytes) && l.limit_bytes ? (100 * l.warning_bytes) / l.limit_bytes : null;
+      // The bar and its warning mark say in words what they show
+      const label = share == null ? "" : warnAt == null
+        ? this._t("lteUsed", { p: this._num(share, 1) })
+        : this._t("lteWarn", { p: this._num(share, 1), w: this._num(warnAt, 0) });
+      const bar = share == null ? "" :
+        `<div class="bar" role="img" aria-label="${esc(label)}"><div style="width:${Math.min(share, 100)}%"></div>${warnAt == null ? "" : `<i style="left:${warnAt.toFixed(1)}%"></i>`}</div>`;
+      return [
+        [this._t("used"), `${this._bytes(l.used_bytes)}${Number.isFinite(l.limit_bytes) ? ` / ${this._bytes(l.limit_bytes)} <span class="nowrap">(${this._num(share, 1)} %)</span>` : ""}${bar}`],
+        l.period_start && [this._t("since"), esc(this._when(l.period_start))],
+        this._lteForecast(l),
+        this._lteSource(l),
+      ];
     }
 
     // With a forecast entity set: whether the plan lasts, by that entity
     // Which entity it is stays in the settings: the page names no entity IDs
     _lteForecast(l) {
       const f = l.forecast;
-      if (!f) return [];
-      if (f.short == null) {
-        const at = f.reported_at ? this._when(f.reported_at) : "–";
-        return [[this._t("forecast"), this._twoLines(
-          `<span style="color:${STATE_COLOR.unknown}">${esc(this._t("forecastUnknown"))}</span>`,
-          this._t(`ep_${f.problem}`, { t: at }))]];
-      }
-      const color = f.short ? STATE_COLOR.err : STATE_COLOR.ok;
-      const word = this._t(f.short ? "forecastShort" : "forecastOk");
-      return [[this._t("forecast"), `<span style="color:${color};font-weight:500">${esc(word)}</span>`]];
+      if (!f) return null;
+      if (f.short != null) return [this._t("forecast"), esc(this._t(f.short ? "forecastShort" : "forecastOk"))];
+      const at = f.reported_at ? this._when(f.reported_at) : "–";
+      return [this._t("forecast"), this._twoLines(esc(this._t("forecastUnknown")), this._t(`ep_${f.problem}`, { t: at }))];
     }
 
     // A value with a quieter second line below it
@@ -1049,20 +1063,12 @@ if (!customElements.get("network-plus-panel")) {
       return `${first}<div class="muted">${esc(second)}</div>`;
     }
 
-    // With an entity set for the usage: where it comes from, and what the console counts meanwhile
+    // Only while the entity set for the usage does not count: then the console's counter does, and why
     _lteSource(l) {
       const ext = l.external;
-      if (!ext) return this._lteForecast(l);
+      if (!ext || l.source === "external") return null;
       const at = ext.reported_at ? this._when(ext.reported_at) : "–";
-      const source = l.source === "external"
-        ? this._twoLines(esc(this._t("sourceExternal")), this._t("sourceAsOf", { t: this._whenShort(ext.reported_at) }))
-        : this._twoLines(esc(this._t("sourceUnifi")),
-          this._t("sourceWhy", { why: this._t(`ep_${ext.problem}`, { t: at }) }));
-      return [
-        ...this._lteForecast(l),
-        [this._t("source"), source],
-        l.source === "external" && [this._t("consoleCounts"), this._bytes(l.console_bytes)],
-      ];
+      return [this._t("source"), this._twoLines(esc(this._t("sourceUnifi")), this._t("sourceWhy", { why: this._t(`ep_${ext.problem}`, { t: at }) }))];
     }
 
     // Outages per uplink in the last day and week, in one pass over the history:
@@ -2029,6 +2035,9 @@ if (!customElements.get("network-plus-panel")) {
     table.kv th { width: 40%; text-align: left; font-weight: 400; color: var(--secondary-text-color); padding: 8px 16px 8px 0; vertical-align: top; }
     table.kv td { padding: 8px 0; }
     table.kv tr + tr th, table.kv tr + tr td { border-top: 1px solid var(--divider-color); }
+    table.kv.groups tr + tr th, table.kv.groups tr + tr td { border-top: 0; }
+    table.kv.groups tbody + tbody tr:first-child > * { border-top: 1px solid var(--divider-color); }
+    .nowrap { white-space: nowrap; }
     table.data th { text-align: left; font-size: var(--ha-font-size-s, 12px); font-weight: 500; padding: 8px 12px 8px 0; white-space: nowrap; }
     table.data td { padding: 6px 12px 6px 0; border-top: 1px solid var(--divider-color); white-space: nowrap; }
     table.data td:last-child, table.data th:last-child { padding-right: 0; }
