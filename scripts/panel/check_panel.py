@@ -1328,6 +1328,7 @@ async def check_page(
         for part in (
             "Everything Network Plus changed or started on the console.",
             "Switch WAN off, enforce the backup",
+            "Change the air sensor Living room",
             "Status light: off",
             "Automation “Good night”",
             "12 times since",
