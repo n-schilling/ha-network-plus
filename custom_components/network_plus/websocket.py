@@ -601,7 +601,7 @@ async def websocket_start_backup_speedtest(
         connection.send_error(msg["id"], "not_found", "No such console")
         return
     try:
-        await entry.runtime_data.coordinator.async_start_backup_speedtest()
+        await entry.runtime_data.coordinator.async_start_backup_speedtest(connection.context(msg))
     except HomeAssistantError as err:
         connection.send_error(msg["id"], "refused", str(err))
         return
@@ -626,7 +626,7 @@ async def websocket_test_gateway(
         connection.send_error(msg["id"], "not_found", "No such console")
         return
     try:
-        await entry.runtime_data.protect.async_test_gateway(msg["gateway"])
+        await entry.runtime_data.protect.async_test_gateway(msg["gateway"], connection.context(msg))
     except HomeAssistantError as err:
         connection.send_error(msg["id"], "refused", str(err))
         return

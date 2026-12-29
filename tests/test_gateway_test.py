@@ -79,6 +79,9 @@ async def test_passed(hass: HomeAssistant, entry: MockConfigEntry, console: Fake
     assert console.gateway_tests == ["ls-1"]
     assert _state(hass, RESULT) == "passed"
     assert _state(hass, LAST) == NOW.isoformat()
+    (action,) = entry.runtime_data.history.actions
+    assert (action["action"], action["target"]) == ("test_gateway", "Alarm gateway")
+    assert (action["value"], action["result"]) == ("passed", "done")
 
 
 async def test_failed_and_kept(
@@ -90,6 +93,9 @@ async def test_failed_and_kept(
     """A failed test tells why, and a restart keeps it."""
     console.gateway_test = FAILED
     await _press(hass)
+    # The test ran, what it found is its value
+    (action,) = entry.runtime_data.history.actions
+    assert (action["value"], action["result"]) == ("failed", "done")
     freezer.tick(timedelta(hours=1))
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
@@ -202,6 +208,9 @@ async def test_only_one_at_a_time(
     await client.send_json_auto_id({**command, "entry_id": "gone"})
     assert (await client.receive_json())["error"]["code"] == "not_found"
     assert console.gateway_tests == ["ls-1", "ls-1"]
+    # The refused one was no test; the page's is the user's
+    origins = [action["origin"] for action in entry.runtime_data.history.actions]
+    assert origins[0] is None and origins[1]["kind"] == "user"
 
 
 async def test_only_admins(

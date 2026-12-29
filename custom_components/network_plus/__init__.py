@@ -21,7 +21,9 @@ from homeassistant.helpers import (
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.typing import ConfigType
 
+from .actions import ActionLog
 from .api import NetworkAuthError, NetworkClient, NetworkError
+from .arm_origin import ArmOrigins
 from .const import (
     CONF_ADMIN_PASSWORD,
     CONF_ADMIN_USERNAME,
@@ -108,12 +110,21 @@ async def async_setup_entry(hass: HomeAssistant, entry: NetworkConfigEntry) -> b
             },
         )
         entry.async_on_unload(admin_client.detach)
+    # Before the first read, which may already write to the console, and so nothing
+    # Home Assistant does is missed. Unload runs the last ones first: the history
+    # stops listening, then writes
+    history = History(hass, entry.entry_id, setting(entry.options, CONF_HISTORY_DAYS))
+    await history.async_load()
+    entry.async_on_unload(history.async_flush)
+    origins = ArmOrigins(hass)
+    entry.async_on_unload(origins.attach())
+    actions = ActionLog(history, origins)
     # The config flow sets the gateway's MAC as unique ID
-    coordinator = NetworkCoordinator(hass, entry, client, str(entry.unique_id), admin_client)
+    mac = str(entry.unique_id)
+    actions.take_setup_actions(hass, mac)
+    coordinator = NetworkCoordinator(hass, entry, client, mac, actions, admin_client)
     await coordinator.async_config_entry_first_refresh()
-    protect = ProtectCoordinator(hass, entry, client, admin_client)
-    # Before the first read, so nothing Home Assistant does is missed
-    entry.async_on_unload(protect.origins.attach())
+    protect = ProtectCoordinator(hass, entry, client, origins, actions, admin_client)
     # Without Protect everything else still works
     await protect.async_refresh()
     # The LTE usage another entity reports, if one is set, is taken as it changes
@@ -123,10 +134,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: NetworkConfigEntry) -> b
         config_entry_id=entry.entry_id,
         device_info=gateway_device_info(coordinator.data.gateway, entry.title),
     )
-    history = History(hass, entry.entry_id, setting(entry.options, CONF_HISTORY_DAYS))
-    await history.async_load()
-    # Unload runs these last first: the history stops listening, then writes
-    entry.async_on_unload(history.async_flush)
     entry.async_on_unload(history.attach(coordinator))
     entry.runtime_data = RuntimeData(
         client=client,

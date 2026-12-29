@@ -1,4 +1,4 @@
-"""The history the page shows: switches, outages, speed tests, drills and remote sessions.
+"""The history the page shows: switches, outages, speed tests, drills, remote sessions, writes.
 
 Kept in a store of its own per console instead of the recorder: the page
 needs a handful of entries a day, the recorder would need sensors for them.
@@ -9,14 +9,21 @@ and stay.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .const import EVENT_DRILL, EVENT_SPEEDTEST, HISTORY_SAVE_DELAY, HISTORY_STORAGE_KEY
+from .actions import AUTOMATIC
+from .const import (
+    ACTIONS_KEPT,
+    EVENT_DRILL,
+    EVENT_SPEEDTEST,
+    HISTORY_SAVE_DELAY,
+    HISTORY_STORAGE_KEY,
+)
 from .coordinator import NetworkCoordinator
 from .model import (
     EVENT_BRIEF_FAILOVER,
@@ -74,6 +81,9 @@ DRILL_FIELDS = (
     "error",
 )
 
+# Writes to the console that agree in these are the same one again
+ACTION_FIELDS = ("action", "target", "setting", "value", "origin", "result", "error")
+
 
 def storage_key(entry_id: str) -> str:
     """Return the key of the store of the console with ``entry_id``."""
@@ -102,7 +112,7 @@ class HistoryStore(Store[dict[str, Any]]):
 
 
 class History:
-    """Switches, speed tests, drills and remote sessions of one console."""
+    """Switches, speed tests, drills, remote sessions and writes of one console."""
 
     def __init__(self, hass: HomeAssistant, entry_id: str, days: int) -> None:
         """Initialize the history; ``days`` is how long entries are kept."""
@@ -116,6 +126,9 @@ class History:
         self.speedtests: list[dict[str, Any]] = []
         self.drills: list[dict[str, Any]] = []
         self.sessions: list[dict[str, Any]] = []
+        # What was written to the console, by the time of the last one of each line
+        self.actions: list[dict[str, Any]] = []
+        self._closed = False
         self._dirty = False
         # Byte counts of open sessions changed since the last write: they change
         # every minute, so they are written with the next change or at unload
@@ -124,7 +137,7 @@ class History:
     async def async_load(self) -> None:
         """Read the stored history; an unreadable part starts empty."""
         data = await self._store.async_load() or {}
-        for name in ("events", "speedtests", "drills", "sessions"):
+        for name in ("events", "speedtests", "drills", "sessions", "actions"):
             value = data.get(name)
             items = [item for item in value if _valid(item)] if isinstance(value, list) else []
             setattr(self, name, items)
@@ -187,6 +200,36 @@ class History:
         self._changed()
 
     @callback
+    def add_action(self, item: dict[str, Any]) -> None:
+        """Keep a write to the console.
+
+        What Network Plus does by itself again and again with the same outcome
+        is one line per day, with how often and when last: a console that does
+        not answer is asked every minute.
+        """
+        if self._closed:
+            # A write cut off by the unload: the store belongs to the next setup by now
+            return
+        same = next(
+            (
+                kept
+                for kept in reversed(self.actions)
+                if (kept.get("action"), kept.get("target")) == (item["action"], item["target"])
+            ),
+            None,
+        )
+        if (
+            same is not None
+            and item["origin"] == {"kind": AUTOMATIC}
+            and all(same.get(field) == item[field] for field in ACTION_FIELDS)
+            and _local_day(same) == _local_day(item)
+        ):
+            self.actions.remove(same)
+            item = {**same, "count": same.get("count", 1) + 1, "last_at": item["at"]}
+        self.actions.append(item)
+        self._changed()
+
+    @callback
     def note_remote(self, coordinator: NetworkCoordinator) -> None:
         """Open a session for a remote client that appeared, close those that left.
 
@@ -243,6 +286,7 @@ class History:
                 {k: v for k, v in session.items() if k != "key"}
                 for session in sorted(self.sessions, key=event_time)
             ],
+            "actions": self.actions,
         }
 
     @callback
@@ -254,6 +298,7 @@ class History:
 
     async def async_flush(self) -> None:
         """Write what is not written yet; on unload, so a reload does not lose it."""
+        self._closed = True
         if self._dirty or self._bytes_pending:
             await self._store.async_save(self._data())
             self._dirty = False
@@ -281,6 +326,7 @@ class History:
             "speedtests": self.speedtests,
             "drills": self.drills,
             "sessions": self.sessions,
+            "actions": self.actions,
         }
 
     def _prune(self) -> None:
@@ -296,6 +342,9 @@ class History:
         self.sessions = [
             item for item in self.sessions if item.get("until") is None or keep(item, "until")
         ]
+        self.actions = [
+            item for item in self.actions if keep(item, "last_at" if "last_at" in item else "at")
+        ][-ACTIONS_KEPT:]
 
 
 def _valid(item: Any) -> bool:
@@ -310,6 +359,10 @@ def parse_time(value: Any) -> datetime | None:
 def event_time(item: dict[str, Any]) -> datetime:
     """Return when an entry happened; entries without a time sort first."""
     return parse_time(item.get("at")) or dt_util.utc_from_timestamp(0)
+
+
+def _local_day(item: dict[str, Any]) -> date:
+    return dt_util.as_local(event_time(item)).date()
 
 
 def _now() -> str:

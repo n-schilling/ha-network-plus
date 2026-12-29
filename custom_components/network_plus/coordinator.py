@@ -22,6 +22,15 @@ from homeassistant.helpers.event import async_call_later, async_track_state_chan
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from .actions import (
+    AUTOMATIC,
+    CLEAR_OUTAGE_NOTICE,
+    ENFORCE_BACKUP,
+    RELEASE_BACKUP,
+    START_SPEEDTEST,
+    ActionLog,
+    Cause,
+)
 from .api import (
     NOTICES_PAGE,
     NetworkAuthError,
@@ -190,6 +199,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         entry: NetworkConfigEntry,
         client: NetworkClient,
         mac: str,
+        actions: ActionLog,
         admin_client: NetworkClient | None = None,
     ) -> None:
         """Initialize the coordinator for the gateway with ``mac``."""
@@ -201,6 +211,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
             update_interval=UPDATE_INTERVAL,
         )
         self.client = client
+        self.actions = actions
         self.admin_client = admin_client
         self.mac = mac
         self.websocket_connected = False
@@ -434,7 +445,8 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
                     notice.get("event") == OUTAGE_NOTICE_EVENT for notice in notices
                 )
                 if only_outages:
-                    await client.mark_critical_notices_read()
+                    async with self.actions.write(CLEAR_OUTAGE_NOTICE, AUTOMATIC):
+                        await client.mark_critical_notices_read()
                     _LOGGER.info("Marked the notice about repeated outages as read")
         except HomeAssistantError as err:
             if not self._notices_failing:
@@ -590,7 +602,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         self._lte_reports_failing = False
         self._lte_reports = parse_lte_reports(daily, monthly, zone, now)
 
-    async def async_set_wan_type(self, key: str, wan_type: str) -> None:
+    async def async_set_wan_type(self, key: str, wan_type: str, by: Cause = None) -> None:
         """Set the WAN type of the uplink ``key`` with the admin credentials, then refresh.
 
         Raises ``WriteUnknownError`` when the write went out but its outcome
@@ -599,34 +611,41 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         """
         self._wan_writes += 1
         try:
-            await self._async_write_wan_type(key, wan_type)
+            await self._async_write_wan_type(key, wan_type, by)
         finally:
             self._wan_writes -= 1
 
-    async def _async_write_wan_type(self, key: str, wan_type: str) -> None:
-        async with self._admin_write("console_write_failed") as client:
-            uplink = self.data.uplinks.get(key)
-            if uplink is None or uplink.config_id is None:
-                raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_wan_config")
-            kept = await client.set_wan_type(uplink.config_id, wan_type)
-        if kept != wan_type:
-            raise HomeAssistantError(
-                translation_domain=DOMAIN,
-                translation_key="console_write_failed",
-                translation_placeholders={"error": f"console kept {kept or 'nothing'}"},
-            )
+    async def _async_write_wan_type(self, key: str, wan_type: str, by: Cause) -> None:
+        self._require_admin()
+        uplink = self.data.uplinks.get(key)
+        if uplink is None or uplink.config_id is None:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_wan_config")
+        action = ENFORCE_BACKUP if wan_type == WAN_TYPE_DISABLED else RELEASE_BACKUP
+        async with self.actions.write(action, by, uplink.name):
+            async with self._admin_write("console_write_failed") as client:
+                kept = await client.set_wan_type(uplink.config_id, wan_type)
+            if kept != wan_type:
+                raise HomeAssistantError(
+                    translation_domain=DOMAIN,
+                    translation_key="console_write_failed",
+                    translation_placeholders={"error": f"console kept {kept or 'nothing'}"},
+                )
         # Not async_request_refresh: that one is debounced for 10 s, and the
         # switch must show the new state right after the write
         await self.async_refresh()
 
-    async def async_start_speedtest(self) -> None:
+    async def async_start_speedtest(self, by: Cause = None) -> None:
         """Start a speed test on the gateway with the admin credentials.
 
         It runs over the uplink that carries the traffic; the result arrives
         with the gateway's runtime object. Refused while one is running.
         """
-        async with self._admin_write("speedtest_not_started") as client:
-            self._check_no_speedtest_running()
+        self._require_admin()
+        self._check_no_speedtest_running()
+        async with (
+            self.actions.write(START_SPEEDTEST, by),
+            self._admin_write("speedtest_not_started") as client,
+        ):
             await client.start_speedtest(self.mac)
 
     # The switch "Enforce backup uplink": the preferred uplink switched off in
@@ -662,7 +681,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         """Return when the enforcing started; None while it is not enforced."""
         return dt_util.parse_datetime(str(self.config_entry.data.get(CONF_ENFORCED_AT) or ""))
 
-    async def async_enforce_backup(self) -> None:
+    async def async_enforce_backup(self, by: Cause = None) -> None:
         """Switch the preferred uplink off, unless that would be unwise; the drill begins.
 
         Everything that brings the uplink back is in place before the write:
@@ -685,7 +704,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         self.start_drill()
         self.arm_auto_off(self.auto_off)
         try:
-            await self.async_set_wan_type(primary.key, WAN_TYPE_DISABLED)
+            await self.async_set_wan_type(primary.key, WAN_TYPE_DISABLED, by)
         except WriteUnknownError:
             raise
         except HomeAssistantError:
@@ -694,7 +713,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
             self._restore_drill(drill_before)
             raise
 
-    async def async_release_backup(self) -> None:
+    async def async_release_backup(self, by: Cause = None) -> None:
         """Switch the preferred uplink on again.
 
         With a remembered start the remembered type is written, whatever the
@@ -726,7 +745,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         # The return is timed from the switch-back, so note it before the write
         self.end_drill()
         try:
-            await self.async_set_wan_type(primary.key, restore)
+            await self.async_set_wan_type(primary.key, restore, by)
         except HomeAssistantError:
             # The timer stays armed: it tries again later
             self.reopen_drill()
@@ -863,7 +882,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         if self.enforced_at is None:
             return
         try:
-            await self.async_release_backup()
+            await self.async_release_backup(AUTOMATIC)
         except HomeAssistantError as err:
             _LOGGER.warning("Could not switch the preferred uplink on again: %s", err)
             self.arm_auto_off(timedelta(minutes=1))
@@ -872,7 +891,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
     # uplink off, wait for the failover, run the test, wait for the result,
     # switch the uplink on again, whatever happened in between.
 
-    async def async_start_backup_speedtest(self) -> None:
+    async def async_start_backup_speedtest(self, by: Cause = None) -> None:
         """Start the measurement of the backup uplink in the background, unless unwise."""
         if self.admin_client is None:
             raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_admin")
@@ -883,7 +902,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         self._check_no_speedtest_running()
         self._check_enforceable()
         task = self.config_entry.async_create_background_task(
-            self.hass, self._async_backup_speedtest(), "network_plus backup speed test"
+            self.hass, self._async_backup_speedtest(by), "network_plus backup speed test"
         )
         # The task starts eagerly: a refusal before the first request ends it here already
         self.backup_speedtest = None if task.done() else task
@@ -897,7 +916,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         task.cancel()
         await asyncio.wait([task])
 
-    async def _async_backup_speedtest(self) -> None:
+    async def _async_backup_speedtest(self, by: Cause) -> None:
         """Switch to the backup, measure it, switch back and wait for the preferred uplink.
 
         The drill the test runs as keeps the times of the steps and the result;
@@ -907,14 +926,14 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         try:
             try:
                 # Inside: whatever the write did, the switch-back below runs
-                await self.async_enforce_backup()
+                await self.async_enforce_backup(by)
                 self._note_test(speedtest=True)
                 if not await self._async_wait(lambda s: s.backup_active is True, FAILOVER_TIMEOUT):
                     raise _BackupTestError(
                         BACKUP_TEST_NO_FAILOVER, "the gateway did not switch to the backup in time"
                     )
                 before = self.data.speedtest.last_run if self.data.speedtest else None
-                await self.async_start_speedtest()
+                await self.async_start_speedtest(by)
                 if not await self._async_wait(
                     lambda s: (
                         s.speedtest is not None
@@ -937,7 +956,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
                 # Only if something is to switch back: an attempt the console
                 # did not take has nothing to restore
                 if self.enforced_at is not None:
-                    await self.async_release_backup()
+                    await self.async_release_backup(by)
             # Done once the gateway routes over the preferred uplink again
             if not await self._async_wait(
                 lambda s: s.backup_active is False, DRILL_RETURN_GRACE.total_seconds()
@@ -993,6 +1012,11 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
             unsub()
         return True
 
+    def _require_admin(self) -> NetworkClient:
+        if self.admin_client is None:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_admin")
+        return self.admin_client
+
     @asynccontextmanager
     async def _admin_write(self, failed_key: str) -> AsyncIterator[NetworkClient]:
         """Give the admin client to a write and turn its errors into readable ones.
@@ -1000,10 +1024,9 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         ``failed_key`` names the message for an error of the console that is
         neither a rejected login nor missing rights.
         """
-        if self.admin_client is None:
-            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_admin")
+        client = self._require_admin()
         try:
-            yield self.admin_client
+            yield client
         except NetworkWriteUnknownError as err:
             raise WriteUnknownError(
                 translation_domain=DOMAIN,

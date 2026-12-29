@@ -222,7 +222,11 @@ class AirControl(AirEntity):
         await self.async_require_admin()
         if (device := self.device) is not None:
             await self.coordinator.async_change_sensor(
-                device.ident, str(self._attr_translation_key), changes
+                device.ident,
+                str(self._attr_translation_key),
+                changes,
+                self._context,
+                name if isinstance(name := self.name, str) else None,
             )
 
 

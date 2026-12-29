@@ -123,8 +123,13 @@ logger:
 """
 
 
+# Who made the writes in the made-up activity log
+ALEX = {"kind": "user", "name": "Alex"}
+AUTOMATIC = {"kind": "automatic"}
+
+
 def _history(now: datetime) -> dict[str, Any]:
-    """Two months of made-up history: switches, outages, speed tests, drills, sessions."""
+    """Two months of made-up history: switches, outages, speed tests, drills, sessions, writes."""
     rng = random.Random(11)
     wan = {"uplink": "WAN", "uplink_name": "WAN"}
     events: list[dict[str, Any]] = []
@@ -284,6 +289,79 @@ def _history(now: datetime) -> dict[str, Any]:
                 "up_bytes": up,
             }
         )
+    actions = [
+        {
+            "target": None,
+            "setting": None,
+            "value": None,
+            "result": "done",
+            "error": None,
+            **action,
+            "at": iso(today - timedelta(days=days) + timedelta(hours=hours)),
+        }
+        for days, hours, action in (
+            (10, 10.23, {"action": "enforce_backup", "target": "WAN", "origin": ALEX}),
+            (10, 10.24, {"action": "start_speedtest", "origin": ALEX}),
+            (10, 10.26, {"action": "release_backup", "target": "WAN", "origin": ALEX}),
+            (
+                6,
+                20.5,
+                {
+                    "action": "change_sensor",
+                    "target": "Living room",
+                    "setting": "Status light",
+                    "value": False,
+                    "origin": {"kind": "automation", "name": "Good night"},
+                },
+            ),
+            (
+                4,
+                9.1,
+                {
+                    "action": "test_gateway",
+                    "target": "Alarm gateway",
+                    "value": "passed",
+                    "origin": None,
+                },
+            ),
+            (
+                2,
+                6.2,
+                {
+                    "action": "clear_outage_notice",
+                    "origin": AUTOMATIC,
+                    "count": 12,
+                    "last_at": iso(today - timedelta(days=2) + timedelta(hours=21.4)),
+                },
+            ),
+            (
+                1,
+                18.8,
+                {
+                    "action": "clear_glass_break",
+                    "target": "Kitchen",
+                    "origin": AUTOMATIC,
+                    "result": "unknown",
+                    "error": "TimeoutError",
+                },
+            ),
+            (
+                1,
+                18.82,
+                {"action": "clear_glass_break", "target": "Kitchen", "origin": AUTOMATIC},
+            ),
+            (
+                1,
+                19.5,
+                {
+                    "action": "start_speedtest",
+                    "origin": ALEX,
+                    "result": "failed",
+                    "error": "The console refused it",
+                },
+            ),
+        )
+    ]
     return {
         "version": 1,
         "minor_version": 1,
@@ -293,6 +371,7 @@ def _history(now: datetime) -> dict[str, Any]:
             "speedtests": speedtests,
             "drills": drills,
             "sessions": sessions,
+            "actions": actions,
         },
     }
 
@@ -798,7 +877,7 @@ AREAS = {
     "tests": ("speedtests", "drills", "backuptest"),
     "remote": ("now", "sessions", "devices"),
     "protect": ("overview", "superlink", "sensors"),
-    "settings": ("lines", "backup", "protect", "keep"),
+    "settings": ("lines", "backup", "protect", "keep", "log"),
 }
 PAGES = [f"{area}/{page}" for area, pages in AREAS.items() for page in pages]
 # The setup overview: the only page with the version line (STANDARD.md §4)
@@ -1239,6 +1318,46 @@ async def check_page(
             await page.screenshot(path=str(shots / "history.png"))
 
     await checks.run("Uplinks, History: switches with durations, kinds in words", history)
+
+    async def activity_log() -> None:
+        """What was written, for whom and how it ended; a new write is on top."""
+        await _goto(page, instance, "settings/log")
+        rows = page.locator(f"{PANEL} table.data tr")
+        await rows.nth(1).wait_for()
+        text = await _text(page)
+        for part in (
+            "Everything Network Plus changed or started on the console.",
+            "Switch WAN off, enforce the backup",
+            "Status light: off",
+            "Automation “Good night”",
+            "12 times since",
+            "Acknowledge the glass break of Kitchen",
+        ):
+            expect(part in text, f"log: {part!r} missing")
+        for word in ("Successful", "Failed", "Unclear", "Automatic", "Alex", "Unknown"):
+            expect(word in text, f"log: {word!r} missing")
+        # The card's (i), and one for each write that did not end well
+        expect(await _helps(page, "log") == 3, "an (i) for the card and for each problem")
+        if shots is not None:
+            await page.screenshot(path=str(shots / "log.png"))
+        # On a phone the result is in sight without scrolling sideways
+        size = page.viewport_size
+        await page.set_viewport_size({"width": 390, "height": 844})
+        try:
+            await page.wait_for_timeout(500)
+            fits = await page.locator(f"{PANEL} .scroll").evaluate(
+                "el => el.scrollWidth <= el.clientWidth"
+            )
+            expect(bool(fits), "the log is wider than a phone")
+            expect("· Automatic" in await _text(page), "who it was for missing on a phone")
+        finally:
+            if size is not None:
+                await page.set_viewport_size(size)
+                await page.wait_for_timeout(500)
+
+    await checks.run(
+        "Settings, Activity log: writes, who they were for, how they ended", activity_log
+    )
 
     async def addresses() -> None:
         await _goto(page, instance, "uplinks/addresses")

@@ -34,6 +34,7 @@ from homeassistant.helpers.service_info.ssdp import (
 )
 
 from . import create_client
+from .actions import CREATE_API_KEY, note_setup_action
 from .api import (
     NetworkAuthError,
     NetworkCertificateError,
@@ -513,11 +514,19 @@ class NetworkPlusConfigFlow(ConfigFlow, domain=DOMAIN):
         if access not in self._created_keys:
             try:
                 self._created_keys[access] = await client.create_api_key(self._key_name)
-            except NetworkAuthError, NetworkPermissionError, NetworkNotFoundError:
+            except (NetworkAuthError, NetworkPermissionError, NetworkNotFoundError) as err:
                 errors["base"] = "api_key_not_created"
-            except NetworkError:
+                self._note_key(err)
+            except NetworkError as err:
                 errors["base"] = "api_key_unknown"
+                self._note_key(err)
+            else:
+                self._note_key(None)
         return self._created_keys.get(access, "")
+
+    def _note_key(self, err: NetworkError | None) -> None:
+        """Keep in the log that a key was created, or was not; never the key."""
+        note_setup_action(self.hass, str(self.unique_id), CREATE_API_KEY, err)
 
     def _stored_by_admin(self) -> bool:
         """Return whether the stored API key was created as the admin user."""

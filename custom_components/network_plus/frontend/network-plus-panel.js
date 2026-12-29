@@ -61,7 +61,7 @@ if (!customElements.get("network-plus-panel")) {
     ["tests", "speedometer", "tabTests", [["speedtests", "subSpeedtests"], ["drills", "subDrills"], ["backuptest", "subBackupTest"]]],
     ["remote", "remote", "tabRemote", [["now", "subNow"], ["sessions", "subSessions"], ["devices", "subDevices"]]],
     ["protect", "shield", "tabProtect", [["overview", "subOverview"], ["superlink", "subSuperlink"], ["sensors", "sensors"]]],
-    ["settings", "cog", "tabSettings", [["lines", "subLines"], ["backup", "subBackup"], ["protect", "tabProtect"], ["keep", "subKeep"]]],
+    ["settings", "cog", "tabSettings", [["lines", "subLines"], ["backup", "subBackup"], ["protect", "tabProtect"], ["keep", "subKeep"], ["log", "subLog"]]],
   ];
   // The page with the version line at its bottom: the first of Settings
   const VERSION_PAGE = "lines";
@@ -193,7 +193,16 @@ if (!customElements.get("network-plus-panel")) {
       help_lte_forecast_entity: "A binary sensor that is on while the data plan will not last until the period's end. While it reports, the switch goes by it instead of the share of the plan; the console's own data limit still counts by share. Empty, unknown or older than the hours above: the share counts.",
       field_lte_min_remaining_mb: "At least left",
       help_lte_min_remaining_mb: "With a forecast: the data the plan must still have for a switch-over, since a forecast does not know what the test itself costs (a backup test about 100 MB, a forced backup up to some 60 MB a minute). 0: no minimum. Default 1000 MB.",
-      field_history_days: "Keep history", help_history_days: "How long switches, outages and speed tests stay on this page. Drills stay for good. Default 365 days.",
+      field_history_days: "Keep history", help_history_days: "How long switches, outages, speed tests and the activity log stay on this page. Drills stay for good. Default 365 days.",
+      subLog: "Activity log", logIntro: "Everything Network Plus changed or started on the console.",
+      logAction: "Action", logBy: "Triggered by", logResult: "Result", logEmpty: "Nothing in the kept period.",
+      logHelp: "Kept for {n} days, the last 1,000 entries at most. What Network Plus repeats by itself with the same result is one line per day.",
+      logCount: "{n} times since {t}", logChange: "{s}: {v}", on: "on", off: "off",
+      act_enforce_backup: "Switch {x} off, enforce the backup", act_release_backup: "Switch {x} on again",
+      act_start_speedtest: "Start a speed test", act_test_gateway: "Test {x}", act_clear_glass_break: "Acknowledge the glass break of {x}",
+      act_clear_outage_notice: "Mark the notice about repeated outages as read", act_change_sensor: "Change {x}", act_create_api_key: "Create an API key for UniFi Protect",
+      by_automatic: "Automatic", by_setup: "Setup", res_done: "Successful", res_failed: "Failed", res_unknown: "Unclear",
+      logUnclear: "The console did not answer. It may have carried this out all the same.",
       field_speed: "{u}", help_speed: "In Mbit/s, for example 2500 for a 2.5G port. Empty or 0: not checked.",
       subBackupTest: "Backup test", backupTitle: "Speed test over the backup uplink",
       backupHelp: "Switches {main} off, waits until {backup} carries the traffic, runs a speed test over it, switches {main} on again and waits until the gateway is back on it. The page shows every step until the end. The test costs mobile data, usually some 100 MB; {main} comes back by itself after the time set under Settings at the latest.",
@@ -372,7 +381,16 @@ if (!customElements.get("network-plus-panel")) {
       help_lte_forecast_entity: "Ein Binärsensor, der an ist, solange das Datenvolumen nicht bis zum Periodenende reicht. Solange er meldet, richtet sich der Schalter nach ihm statt nach dem Anteil am Datenvolumen; das eigene Datenlimit der Konsole zählt weiter nach Anteil. Leer, unbekannt oder älter als die Stunden oben: Es zählt der Anteil.",
       field_lte_min_remaining_mb: "Mindestens übrig",
       help_lte_min_remaining_mb: "Mit Prognose: so viel Volumen muss für ein Umschalten noch übrig sein, denn die Prognose kennt die Kosten des Tests selbst nicht (ein Backup-Test etwa 100 MB, ein erzwungenes Backup bis etwa 60 MB pro Minute). 0: kein Minimum. Standard 1000 MB.",
-      field_history_days: "Verlauf aufbewahren", help_history_days: "Wie lange Umschaltungen, Ausfälle und Speedtests auf dieser Seite bleiben. Übungen bleiben dauerhaft. Standard 365 Tage.",
+      field_history_days: "Verlauf aufbewahren", help_history_days: "Wie lange Umschaltungen, Ausfälle, Speedtests und das Protokoll auf dieser Seite bleiben. Übungen bleiben dauerhaft. Standard 365 Tage.",
+      subLog: "Protokoll", logIntro: "Alles, was Network Plus an der Konsole geändert oder ausgelöst hat.",
+      logAction: "Aktion", logBy: "Auslöser", logResult: "Ergebnis", logEmpty: "Nichts im aufbewahrten Zeitraum.",
+      logHelp: "{n} Tage aufbewahrt, höchstens die letzten 1.000 Einträge. Was Network Plus von selbst mit gleichem Ergebnis wiederholt, ist eine Zeile pro Tag.",
+      logCount: "{n}-mal seit {t}", logChange: "{s}: {v}", on: "an", off: "aus",
+      act_enforce_backup: "{x} abschalten, Backup erzwingen", act_release_backup: "{x} wieder einschalten",
+      act_start_speedtest: "Speedtest starten", act_test_gateway: "{x} testen", act_clear_glass_break: "Glasbruch {x} bestätigen",
+      act_clear_outage_notice: "Hinweis auf wiederholte Ausfälle als gelesen markieren", act_change_sensor: "{x} einstellen", act_create_api_key: "API-Key für UniFi Protect anlegen",
+      by_automatic: "Automatisch", by_setup: "Einrichtung", res_done: "Erfolgreich", res_failed: "Fehlgeschlagen", res_unknown: "Unklar",
+      logUnclear: "Die Konsole hat nicht geantwortet. Vielleicht hat sie es trotzdem ausgeführt.",
       field_speed: "{u}", help_speed: "In Mbit/s, zum Beispiel 2500 für einen 2,5G-Port. Leer oder 0: nicht geprüft.",
       subBackupTest: "Backup-Test", backupTitle: "Speedtest über die Backup-Leitung",
       backupHelp: "Schaltet {main} ab, wartet, bis {backup} den Verkehr trägt, misst darüber die Geschwindigkeit, schaltet {main} wieder ein und wartet, bis das Gateway zurück ist. Die Seite zeigt jeden Schritt bis zum Ende. Der Test kostet Mobilfunk-Daten, meist rund 100 MB; {main} kommt spätestens nach der unter Einstellungen gesetzten Zeit von selbst zurück.",
@@ -900,6 +918,7 @@ if (!customElements.get("network-plus-panel")) {
         case "backup":
         case "protect":
         case "keep": return this._settingsPage(c);
+        case "log": return this._log(c);
         default: return this._status(c);
       }
     }
@@ -1361,6 +1380,41 @@ if (!customElements.get("network-plus-panel")) {
         items += this._item(this._mark(icon, color, this._t(word)), r.at, r.title, r.note);
       }
       return this._card(esc(this._t("subHistory")), items, help, "list");
+    }
+
+    // Settings › Activity log: every write to the console, who it was for and how it ended
+    _log(c) {
+      const h = c.history;
+      const rows = [...h.actions].reverse().map((a) => {
+        const values = { x: a.target || "UniFi Protect" };
+        const text = TEXTS.en[`act_${a.action}`] ? this._t(`act_${a.action}`, values) : a.action;
+        const value = typeof a.value === "boolean" ? this._t(a.value ? "on" : "off")
+          : Number.isFinite(a.value) ? this._num(a.value, Number.isInteger(a.value) ? 0 : 1) : a.value;
+        const by = !a.origin ? this._t("unknown")
+          : a.origin.kind === "automation" ? this._t("byAutomation", { name: a.origin.name })
+            : a.origin.name || this._t(`by_${a.origin.kind}`);
+        const when = this._when(a.last_at || a.at);
+        // On a phone the time and the trigger go below the action, so the result stays in sight
+        const notes = [
+          this._narrow && `${when} · ${by}`,
+          a.setting && this._t("logChange", { s: a.setting, v: value ?? "–" }),
+          a.count > 1 && this._t("logCount", { n: this._num(a.count), t: this._clock(a.at) }),
+        ].filter(Boolean).join(" · ");
+        // The gateway's test ran; what it found is its result
+        const failedTest = a.action === "test_gateway" && a.value === "failed";
+        const result = a.result === "failed" || failedTest ? this._badge(this._t("res_failed"), "err", "err")
+          : a.result === "unknown" ? this._badge(this._t("res_unknown"), "unknown", "unknown")
+            : this._badge(this._t("res_done"), "ok", "ok");
+        const why = [a.result === "unknown" && this._t("logUnclear"), a.error].filter(Boolean).join(" ");
+        return `<tr>${this._narrow ? "" : `<td>${esc(when)}</td>`}` +
+          `<td class="wrap">${notes ? this._twoLines(esc(text), notes) : esc(text)}</td>${this._narrow ? "" : `<td class="wrap">${esc(by)}</td>`}` +
+          `<td><span class="result">${result}${why ? this._help(why) : ""}</span></td></tr>`;
+      }).join("");
+      const body = `<div class="muted intro">${esc(this._t("logIntro"))}</div>` + (rows
+        ? `<div class="scroll"><table class="data"><tr>${this._narrow ? "" : `<th>${esc(this._t("time"))}</th>`}<th>${esc(this._t("logAction"))}</th>` +
+          `${this._narrow ? "" : `<th>${esc(this._t("logBy"))}</th>`}<th>${esc(this._t("logResult"))}</th></tr>${rows}</table></div>`
+        : `<div class="muted">${esc(this._t("logEmpty"))}</div>`);
+      return this._card(esc(this._t("subLog")), body, this._t("logHelp", { n: this._num(h.days) }));
     }
 
     // Uplinks › Addresses: the public addresses now, and every change with the old and the new one
@@ -2041,6 +2095,9 @@ if (!customElements.get("network-plus-panel")) {
     table.data th { text-align: left; font-size: var(--ha-font-size-s, 12px); font-weight: 500; padding: 8px 12px 8px 0; white-space: nowrap; }
     table.data td { padding: 6px 12px 6px 0; border-top: 1px solid var(--divider-color); white-space: nowrap; }
     table.data td:last-child, table.data th:last-child { padding-right: 0; }
+    table.data td.wrap { white-space: normal; min-width: 120px; }
+    .intro { margin-bottom: 8px; }
+    .result { display: inline-flex; align-items: center; }
     table.data .n { text-align: right; font-variant-numeric: tabular-nums; }
     table.data tr.sum td { font-weight: 500; border-top: 2px solid var(--divider-color); }
     .scroll { overflow-x: auto; }

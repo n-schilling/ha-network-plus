@@ -124,12 +124,12 @@ class EnforceBackupSwitch(NetworkPlusEntity, SwitchEntity):
     async def async_turn_on(self, **kwargs: Any) -> None:
         """Switch the preferred uplink off, unless that would be unwise."""
         await self.async_require_admin()
-        await self.coordinator.async_enforce_backup()
+        await self.coordinator.async_enforce_backup(self._context)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         """Switch the preferred uplink on again."""
         await self.async_require_admin()
-        await self.coordinator.async_release_backup()
+        await self.coordinator.async_release_backup(self._context)
 
 
 class AirSwitch(AirControl, SwitchEntity):

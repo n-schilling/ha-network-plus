@@ -157,6 +157,8 @@ HISTORY_STORAGE_KEY: Final = "network_plus.history.{entry_id}"
 HISTORY_SAVE_DELAY: Final = 10
 CONF_HISTORY_DAYS: Final = "history_days"
 DEFAULT_HISTORY_DAYS: Final = 365
+# The log of the writes to the console keeps no more than this many lines
+ACTIONS_KEPT: Final = 1000
 
 # The page in the sidebar, for administrators
 PANEL_URL_PATH: Final = "network-plus"

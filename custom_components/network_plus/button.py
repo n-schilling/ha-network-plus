@@ -68,7 +68,7 @@ class SpeedtestButton(NetworkPlusEntity, ButtonEntity):
     async def async_press(self) -> None:
         """Start the speed test."""
         await self.async_require_admin()
-        await self.coordinator.async_start_speedtest()
+        await self.coordinator.async_start_speedtest(self._context)
 
 
 class BackupSpeedtestButton(NetworkPlusEntity, ButtonEntity):
@@ -99,7 +99,7 @@ class BackupSpeedtestButton(NetworkPlusEntity, ButtonEntity):
     async def async_press(self) -> None:
         """Start the measurement, unless that would be unwise."""
         await self.async_require_admin()
-        await self.coordinator.async_start_backup_speedtest()
+        await self.coordinator.async_start_backup_speedtest(self._context)
 
 
 class AlarmGatewayTestButton(ProtectEntity[AlarmGateway], ButtonEntity):
@@ -119,4 +119,4 @@ class AlarmGatewayTestButton(ProtectEntity[AlarmGateway], ButtonEntity):
         """Run the test."""
         await self.async_require_admin()
         gateway = self.device
-        await self.coordinator.async_test_gateway(gateway.ident if gateway else None)
+        await self.coordinator.async_test_gateway(gateway.ident if gateway else None, self._context)

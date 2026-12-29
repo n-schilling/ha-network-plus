@@ -210,6 +210,15 @@ async def async_get_config_entry_diagnostics(
             for network in data.networks.values()
         ],
         "pinned_routes": len(data.routes) if data.routes is not None else None,
+        # The last writes to the console, without names, times and messages
+        "actions": [
+            {
+                "action": item.get("action"),
+                "result": item.get("result"),
+                "count": item.get("count", 1),
+            }
+            for item in entry.runtime_data.history.actions[-20:]
+        ],
         "drill": {
             "completed": drill.completed,
             "failover_seconds": drill.failover_seconds,

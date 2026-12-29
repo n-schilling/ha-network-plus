@@ -324,9 +324,21 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   hash of the console's client ID (by name if there is none), stored with
   the session but not handed to the page. The store has a version (1.2);
   a store of before keys were kept (1.1) is migrated when it is loaded:
-  ended sessions stay, open ones without a key go. Saved 10 s after a change and
+  ended sessions stay, open ones without a key go. A store without the
+  activity log loads with an empty one. Saved 10 s after a change and
   on unload; entries older than the setting *Keep history* (365 days) go,
   drills and open sessions stay.
+- `actions.py` is the activity log: every write to the console runs inside
+  `ActionLog.write`, which keeps the action, its target, who it was for, how it
+  ended and the console's error in the history. The origin is resolved from the
+  context of the action by `ArmOrigins`, as for the alarm; `automatic` is
+  Network Plus itself. A timeout or a lost answer is `unknown`, not `failed`:
+  the console may have taken the write. Refusals before a request are no writes
+  and are not kept. Automatic writes with the same outcome are one line per
+  local day with a count; at most 1,000 lines. The history is therefore loaded
+  before the first refresh, which may already write. The setup has no history
+  yet: a key it creates is noted in `hass.data` by the console's MAC and taken
+  over when the entry loads (lost if Home Assistant restarts before that).
 - The page is plain JavaScript without a build step, one file, built as
   STANDARD.md §7 of the repository template describes it, from Home
   Assistant's own elements, which the frontend has loaded already; colours
@@ -337,7 +349,7 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   Tests (`/tests/speedtests`, `/tests/drills`, `/tests/backuptest`), Remote
   (`/remote/now`, `/remote/sessions`, `/remote/devices`), Protect
   (`/protect/overview`, `/protect/superlink`, `/protect/sensors`) and Settings (`/settings/lines`, `/settings/backup`,
-  `/settings/protect`, `/settings/keep`); the pages of an area are an `ha-tab-group` below the
+  `/settings/protect`, `/settings/keep`, `/settings/log`); the pages of an area are an `ha-tab-group` below the
   header. Protect's overview has the alarm beside the devices, of the sensors
   only those that need a look, and the last changes below; SuperLink a card per gateway, Sensors one table for all sensors, each
   with a page of its own (`/protect/sensors/<id>`), as a drill has; values of a device Protect does not

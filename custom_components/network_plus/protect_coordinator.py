@@ -19,6 +19,7 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 from homeassistant.util import dt as dt_util
 
+from .actions import AUTOMATIC, CHANGE_SENSOR, CLEAR_GLASS_BREAK, TEST_GATEWAY, ActionLog, Cause
 from .air import SENSOR_TYPE
 from .api import (
     NetworkAuthError,
@@ -96,6 +97,8 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
         hass: HomeAssistant,
         entry: NetworkConfigEntry,
         client: NetworkClient,
+        origins: ArmOrigins,
+        actions: ActionLog,
         admin_client: NetworkClient | None,
     ) -> None:
         """Initialize the coordinator."""
@@ -107,6 +110,7 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             update_interval=UPDATE_INTERVAL,
         )
         self.client = client
+        self.actions = actions
         self._admin_client = admin_client
         # Whether Protect was reached; None: not known yet. A rejected login or
         # certificate says nothing about that and leaves it as it is
@@ -130,7 +134,7 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
         self._arm_read_at: datetime | None = None
         self._arm_readable = False
         # Who in Home Assistant made them, by the ID of the change
-        self.origins = ArmOrigins(hass)
+        self.origins = origins
         self.arm_origins: dict[str, ArmOrigin] = {
             ident: origin
             for ident, data in (entry.data.get(CONF_ARM_ORIGINS) or {}).items()
@@ -220,7 +224,10 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             if present is None or present.last_break != at or sensor.ident is None:
                 continue
             try:
-                async with self._admin_write("console_write_failed") as client:
+                async with (
+                    self.actions.write(CLEAR_GLASS_BREAK, AUTOMATIC, sensor.name),
+                    self._admin_write("console_write_failed") as client,
+                ):
                     await client.clear_glass_break(sensor.ident)
             except HomeAssistantError as err:
                 if not self._clear_failing:
@@ -450,8 +457,17 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             if not worked:
                 delay = min(delay * 2, PROTECT_RECONNECT_MAX)
 
-    async def async_change_sensor(self, ident: str, control: str, changes: dict[str, Any]) -> None:
+    async def async_change_sensor(
+        self,
+        ident: str,
+        control: str,
+        changes: dict[str, Any],
+        by: Cause = None,
+        name: str | None = None,
+    ) -> None:
         """Write changed settings of a sensor with the admin credentials.
+
+        ``name`` is what the control is called, for the log.
 
         One write at a time with a pause between them, so a slider or an
         automation cannot flood the console. Of several waiting values for
@@ -464,11 +480,24 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             if self._newest[ident, control] is not token:
                 return
             try:
-                async with self._admin_write("console_write_failed") as client:
+                async with (
+                    self.actions.write(CHANGE_SENSOR, by, self._sensor_name(ident)) as action,
+                    self._admin_write("console_write_failed") as client,
+                ):
+                    action.setting, action.value = name or control, _written(changes)
                     await client.change_protect_sensor(ident, changes)
             finally:
                 self._next_write = self.hass.loop.time() + PROTECT_WRITE_GAP
             self._apply(ident, changes)
+
+    def _sensor_name(self, ident: str) -> str | None:
+        listed = self.data.listed.values() if self.data else ()
+        return next((sensor.name for sensor in listed if sensor.ident == ident), None)
+
+    def _require_admin(self) -> NetworkClient:
+        if self._admin_client is None:
+            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_admin")
+        return self._admin_client
 
     @asynccontextmanager
     async def _admin_write(self, failed_key: str) -> AsyncIterator[NetworkClient]:
@@ -477,10 +506,9 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
         ``failed_key`` names the message for an error that is neither a
         rejected login nor missing rights.
         """
-        if self._admin_client is None:
-            raise HomeAssistantError(translation_domain=DOMAIN, translation_key="no_admin")
+        client = self._require_admin()
         try:
-            yield self._admin_client
+            yield client
         except NetworkPermissionError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="protect_not_allowed"
@@ -496,7 +524,7 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
                 translation_placeholders={"error": str(err)},
             ) from err
 
-    async def async_test_gateway(self, ident: str | None) -> None:
+    async def async_test_gateway(self, ident: str | None, by: Cause = None) -> None:
         """Test a gateway's battery and modem with the admin credentials; wait for the result.
 
         A test that gives no result is an error and leaves the last one as it
@@ -516,11 +544,16 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             raise ServiceValidationError(
                 translation_domain=DOMAIN, translation_key="gateway_test_running"
             )
+        self._require_admin()
         self.testing.add(gateway.mac)
         try:
-            async with self._admin_write("gateway_test_no_result") as client:
+            async with (
+                self.actions.write(TEST_GATEWAY, by, gateway.name) as action,
+                self._admin_write("gateway_test_no_result") as client,
+            ):
                 answer = await client.test_linkstation(ident)
                 test = parse_gateway_test(answer, dt_util.utcnow())
+                action.value = "passed" if test.passed else "failed"
         finally:
             self.testing.discard(gateway.mac)
         # A gateway Protect no longer has leaves with the next test
@@ -532,3 +565,10 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             CONF_GATEWAY_TESTS, {mac: kept.as_dict() for mac, kept in self.gateway_tests.items()}
         )
         self.async_update_listeners()
+
+
+def _written(changes: Any) -> Any:
+    """Return the value of a change, which sits below the names of its fields."""
+    while isinstance(changes, dict):
+        changes = next(iter(changes.values()))
+    return changes

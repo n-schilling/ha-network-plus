@@ -493,6 +493,13 @@ async def test_controls(
     )
     assert console.protect_changes == [("air-1", {"airQualitySettings": changes})]
     assert _state(hass, entity_id) == state
+    # The activity log names the sensor, the control and its new value
+    (action,) = control_entry.runtime_data.history.actions
+    assert (action["action"], action["result"]) == ("change_sensor", "done")
+    assert action["target"] and action["setting"]
+    while isinstance(changes, dict):
+        (changes,) = changes.values()
+    assert action["value"] == changes
 
 
 async def test_status_light(

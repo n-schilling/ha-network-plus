@@ -116,6 +116,7 @@ async def test_overview(
         "speedtests",
         "drills",
         "sessions",
+        "actions",
     }
     # Asked for by its ID, the same console
     await client.send_json_auto_id(

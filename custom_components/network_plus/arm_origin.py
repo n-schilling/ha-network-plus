@@ -185,9 +185,16 @@ class ArmOrigins:
         if not near:
             return None
         made = min(near, key=lambda made: abs(made.at - change.at))
-        if made.user_id is None:
-            return ArmOrigin(BY_AUTOMATION, made.automation) if made.automation else None
-        name = await self._user_name(made.user_id)
+        return await self._origin(made.user_id, made.automation)
+
+    async def async_of(self, context: Context) -> ArmOrigin | None:
+        """Return who or what is behind an action's context; None if that is not known."""
+        return await self._origin(*self._cause(context))
+
+    async def _origin(self, user_id: str | None, automation: str | None) -> ArmOrigin | None:
+        if user_id is None:
+            return ArmOrigin(BY_AUTOMATION, automation) if automation else None
+        name = await self._user_name(user_id)
         return ArmOrigin(BY_USER, name) if name else None
 
     async def _user_name(self, user_id: str) -> str | None:

@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.0b10] - 2026-12-29
+
+Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.
+
+### Added
+
+- **Settings › Activity log**: everything Network Plus changed or started on the console, with what triggered it (a person, an automation, Network Plus by itself, the setup) and how it ended, including failures and requests the console did not answer. Repeats of the same automatic action are one line per day. It starts with this version and is kept as long as the history.
+
 ## [1.0.0b9] - 2026-12-27
 
 Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.
