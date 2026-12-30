@@ -241,7 +241,7 @@ if (!customElements.get("network-plus-panel")) {
       gwNever: "none from here yet", gwNeedsAdmin: "The test needs the admin features (Reconfigure).",
       gwTestHelp: "The same test of the battery and the modem as “Run Test” in UniFi Protect. Protect keeps no time of it, so only tests started from Home Assistant count here. It cannot run on battery power.",
       gwOnBattery: "On battery power UniFi Protect offers no test.",
-      gwAutomation: "As automation", gwAutomationHelp: "Tests the gateway every 7 days and reports only a failure. Paste it into a new automation (Edit in YAML) and change the last action to your own notification.",
+      gwAutomation: "As automation", gwAutomationHelp: "Tests the gateway every 7 days and reports only a failure. Paste it into a new automation (Edit in YAML) and change the notification actions to your own. A passed test clears the message.",
       gwAutoAlias: "Test the alarm gateway every 7 days", gwAutoTitle: "Alarm gateway: test failed",
       copy: "Copy", copied: "Copied", close: "Close", backToSensors: "All sensors", sensorMissing: "UniFi Protect does not list this sensor.",
       lastEvents: "Last events", glassBreaks: "Glass breaks", glassBreaksHelp: "The last 20 glass breaks that came in here. UniFi Protect itself has only the last one, until it is acknowledged there.", closed: "Closed", opened: "Open", sinceOpened: "Last opened or closed", motion: "Motion", lastMotion: "Last motion",
@@ -429,7 +429,7 @@ if (!customElements.get("network-plus-panel")) {
       gwNever: "von hier noch keiner", gwNeedsAdmin: "Der Test braucht die Admin-Funktionen (Neu konfigurieren).",
       gwTestHelp: "Derselbe Test von Akku und Modem wie „Run Test“ in UniFi Protect. Protect merkt sich keine Zeit dazu, deshalb zählen hier nur Tests, die aus Home Assistant gestartet wurden. Im Akkubetrieb geht er nicht.",
       gwOnBattery: "Im Akkubetrieb bietet UniFi Protect keinen Test an.",
-      gwAutomation: "Als Automation", gwAutomationHelp: "Testet das Gateway alle 7 Tage und meldet nur einen Fehler. In eine neue Automation einfügen (In YAML bearbeiten) und die letzte Aktion durch die eigene Benachrichtigung ersetzen.",
+      gwAutomation: "Als Automation", gwAutomationHelp: "Testet das Gateway alle 7 Tage und meldet nur einen Fehler. In eine neue Automation einfügen (In YAML bearbeiten) und die Benachrichtigungs-Aktionen durch die eigenen ersetzen. Ein bestandener Test räumt die Meldung ab.",
       gwAutoAlias: "Alarm-Gateway alle 7 Tage testen", gwAutoTitle: "Alarm-Gateway: Test fehlgeschlagen",
       copy: "Kopieren", copied: "Kopiert", close: "Schließen", backToSensors: "Alle Sensoren", sensorMissing: "UniFi Protect führt diesen Sensor nicht.",
       lastEvents: "Letzte Ereignisse", glassBreaks: "Glasbrüche", glassBreaksHelp: "Die letzten 20 Glasbrüche, die hier angekommen sind. UniFi Protect selbst hat nur den letzten, bis er dort bestätigt wird.", closed: "Geschlossen", opened: "Offen", sinceOpened: "Zuletzt geöffnet oder geschlossen", motion: "Bewegung", lastMotion: "Letzte Bewegung",
@@ -1811,8 +1811,10 @@ if (!customElements.get("network-plus-panel")) {
       overlay.showModal();
     }
 
-    // Asks every day, so a day Home Assistant was off is made up for the next one
+    // Asks every day, so a day Home Assistant was off is made up for the next one.
+    // A passed test clears the message, whoever started it; one message per gateway
     _testAutomation(e) {
+      const message = e.test_result.split(".")[1];
       const onMains = e.battery ? [
         "  - condition: template",
         `    value_template: "{{ not is_state_attr('${e.battery}', 'power_source', 'battery') }}"`,
@@ -1822,13 +1824,31 @@ if (!customElements.get("network-plus-panel")) {
         "triggers:",
         "  - trigger: time",
         '    at: "10:00:00"',
-        "conditions:",
+        "    id: daily",
+        "  - trigger: state",
+        "    entity_id:",
+        `      - ${e.last_test}`,
+        `      - ${e.test_result}`,
+        "  - trigger: homeassistant",
+        "    event: start",
+        "actions:",
+        "  - if:",
+        "      - condition: template",
+        "        value_template: >-",
+        `          {% set last = states('${e.last_test}') | as_datetime(none) %}`,
+        `          {{ is_state('${e.test_result}', 'passed')`,
+        "             and last is not none and now() - last < timedelta(days=6, hours=12) }}",
+        "    then:",
+        "      - action: persistent_notification.dismiss",
+        "        data:",
+        `          notification_id: ${message}`,
+        "  - condition: trigger",
+        "    id: daily",
         "  - condition: template",
         "    value_template: >-",
         `      {% set last = states('${e.last_test}') | as_datetime(none) %}`,
         "      {{ last is none or now() - last > timedelta(days=6, hours=12) }}",
         ...onMains,
-        "actions:",
         "  - action: button.press",
         "    target:",
         `      entity_id: ${e.run_test}`,
@@ -1840,11 +1860,12 @@ if (!customElements.get("network-plus-panel")) {
         "         or last is none or now() - last > timedelta(minutes=5) }}",
         "  - action: persistent_notification.create",
         "    data:",
+        `      notification_id: ${message}`,
         `      title: "${this._t("gwAutoTitle")}"`,
         "      message: >-",
         `        ${this._t("battery")}: {{ state_attr('${e.test_result}', 'battery_reason') or '–' }},`,
         `        LTE: {{ state_attr('${e.test_result}', 'lte_reason') or '–' }}`,
-        "mode: single",
+        "mode: queued",
       ].join("\n");
     }
 

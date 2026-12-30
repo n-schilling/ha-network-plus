@@ -352,25 +352,31 @@ Give it the device class "Problem". The availability template keeps the helper f
 
 ### Automations
 
-**Slow for a while, and all clear again.** With the Companion app, a `tag` makes a new message replace the old one instead of stacking, and `clear_notification` with the same tag removes it once the problem is over:
+**Slow for a while, and all clear again.** With the Companion app, a `tag` makes a new message replace the old one instead of stacking, and `clear_notification` with the same tag removes it once the problem is over. The start of Home Assistant catches up on what changed meanwhile; `unavailable` clears nothing:
 
 ```yaml
+mode: restart
 triggers:
   - trigger: state
     entity_id: binary_sensor.internet_slow
-    to: "on"
+    to:
+      - "on"
+      - "off"
     for: "00:05:00"
-    id: slow
-  - trigger: state
-    entity_id: binary_sensor.internet_slow
-    to: "off"
-    for: "00:05:00"
-    id: normal
+  - trigger: homeassistant
+    event: start
+    id: start
 actions:
+  - if:
+      - condition: trigger
+        id: start
+    then:
+      - delay: "00:05:00"
   - choose:
       - conditions:
-          - condition: trigger
-            id: slow
+          - condition: state
+            entity_id: binary_sensor.internet_slow
+            state: "on"
         sequence:
           - action: notify.mobile_app_phone
             data:
@@ -381,8 +387,9 @@ actions:
               data:
                 tag: internet-slow
       - conditions:
-          - condition: trigger
-            id: normal
+          - condition: state
+            entity_id: binary_sensor.internet_slow
+            state: "off"
         sequence:
           - action: notify.mobile_app_phone
             data:
@@ -391,33 +398,82 @@ actions:
                 tag: internet-slow
 ```
 
-**No internet at all.** The active uplink is `unknown` while no uplink is online. The push reaches the phone once the internet is back; a dashboard in the house shows the state at once.
+**No internet at all.** The active uplink is `unknown` while no uplink is online. A push would reach the phone only once the internet is back, so this message stays in Home Assistant:
 
 ```yaml
+mode: restart
 triggers:
   - trigger: state
     entity_id: sensor.gateway_active_uplink
-    to: "unknown"
+    to: unknown
     for: "00:03:00"
+  - trigger: state
+    entity_id: sensor.gateway_active_uplink
+    not_to:
+      - unknown
+      - unavailable
+  - trigger: homeassistant
+    event: start
+    id: start
+actions:
+  - if:
+      - condition: trigger
+        id: start
+    then:
+      - delay: "00:03:00"
+  - choose:
+      - conditions:
+          - condition: state
+            entity_id: sensor.gateway_active_uplink
+            state: unknown
+        sequence:
+          - action: persistent_notification.create
+            data:
+              notification_id: no_internet
+              title: No internet
+              message: No uplink is online.
+      - conditions: "{{ has_value('sensor.gateway_active_uplink') }}"
+        sequence:
+          - action: persistent_notification.dismiss
+            data:
+              notification_id: no_internet
 ```
 
-**Data plan nearly used up.** A `numeric_state` trigger fires once when the value crosses the line. The condition keeps it quiet when the sensor comes back from `unavailable` with a value that is already above it:
+**Data plan nearly used up.** A `numeric_state` trigger fires once when the value crosses the line, and when the sensor comes back from `unavailable`; the `tag` then replaces the message. After the monthly reset it goes:
 
 ```yaml
 triggers:
   - trigger: numeric_state
     entity_id: sensor.lte_backup_lte_data_used
     above: 80
-conditions:
-  - condition: template
-    value_template: "{{ trigger.from_state is not none and is_number(trigger.from_state.state) }}"
+  - trigger: numeric_state
+    entity_id: sensor.lte_backup_lte_data_used
+    below: 80
+  - trigger: homeassistant
+    event: start
 actions:
-  - action: notify.mobile_app_phone
-    data:
-      message: "LTE backup: {{ states('sensor.lte_backup_lte_data_used') | round(0) }} % of the data plan used."
+  - choose:
+      - conditions:
+          - condition: numeric_state
+            entity_id: sensor.lte_backup_lte_data_used
+            above: 80
+        sequence:
+          - action: notify.mobile_app_phone
+            data:
+              message: "LTE backup: {{ states('sensor.lte_backup_lte_data_used') | round(0) }} % of the data plan used."
+              data:
+                tag: lte-data-plan
+      - conditions:
+          - condition: numeric_state
+            entity_id: sensor.lte_backup_lte_data_used
+            below: 80
+        sequence:
+          - action: notify.mobile_app_phone
+            data:
+              message: clear_notification
+              data:
+                tag: lte-data-plan
 ```
-
-A second trigger with `below: 80` and a `clear_notification` removes the message after the monthly reset.
 
 ### LTE signal getting worse
 
@@ -433,41 +489,89 @@ Enable the sensor "LTE signal" (disabled by default; RSSI in dBm, closer to zero
 ```
 
 ```yaml
+mode: restart
 triggers:
   - trigger: state
     entity_id: binary_sensor.lte_signal_degraded
-    to: "on"
+    to:
+      - "on"
+      - "off"
     for: "00:30:00"
+  - trigger: homeassistant
+    event: start
+    id: start
 actions:
-  - action: notify.mobile_app_phone
-    data:
-      title: LTE signal weaker than usual
-      message: >-
-        {{ states('sensor.lte_backup_lte_signal') }} dBm, usually
-        {{ states('sensor.lte_signal_weekly_mean') | round(0) }} dBm.
-      data:
-        tag: lte-signal
+  - if:
+      - condition: trigger
+        id: start
+    then:
+      - delay: "00:30:00"
+  - choose:
+      - conditions:
+          - condition: state
+            entity_id: binary_sensor.lte_signal_degraded
+            state: "on"
+        sequence:
+          - action: notify.mobile_app_phone
+            data:
+              title: LTE signal weaker than usual
+              message: >-
+                {{ states('sensor.lte_backup_lte_signal') }} dBm, usually
+                {{ states('sensor.lte_signal_weekly_mean') | round(0) }} dBm.
+              data:
+                tag: lte-signal
+      - conditions:
+          - condition: state
+            entity_id: binary_sensor.lte_signal_degraded
+            state: "off"
+        sequence:
+          - action: notify.mobile_app_phone
+            data:
+              message: clear_notification
+              data:
+                tag: lte-signal
 ```
 
-A second trigger on `off` for 30 minutes with `clear_notification` and the same tag removes the message. The binary sensor "SIM problem" is the other thing worth an automation: it is the one LTE failure a reboot does not fix.
+The binary sensor "SIM problem" is the other thing worth an automation: it is the one LTE failure a reboot does not fix.
 
 ### Testing the alarm gateway
 
-Whether the SuperLink gateway's battery and modem would hold shows only in a test. This one runs every seven days and tells you only about a failure; the page offers it with your entities filled in (*Protect › SuperLink*, *As automation*):
+Whether the SuperLink gateway's battery and modem would hold shows only in a test. This one runs every seven days and tells you only about a failure, until a test passes again; the page offers it with your entities filled in (*Protect › SuperLink*, *As automation*):
 
 ```yaml
 alias: Test the alarm gateway every 7 days
 triggers:
   - trigger: time
     at: "10:00:00"
-conditions:
+    id: daily
+  - trigger: state
+    entity_id:
+      - sensor.alarm_gateway_last_test
+      - sensor.alarm_gateway_test_result
+  - trigger: homeassistant
+    event: start
+actions:
+  # A passed test clears the message, whoever started it
+  - if:
+      - condition: template
+        value_template: >-
+          {% set last = states('sensor.alarm_gateway_last_test') | as_datetime(none) %}
+          {{ is_state('sensor.alarm_gateway_test_result', 'passed')
+             and last is not none and now() - last < timedelta(days=6, hours=12) }}
+    then:
+      - action: notify.mobile_app_phone
+        data:
+          message: clear_notification
+          data:
+            tag: alarm-gateway-test
+  - condition: trigger
+    id: daily
   - condition: template
     value_template: >-
       {% set last = states('sensor.alarm_gateway_last_test') | as_datetime(none) %}
       {{ last is none or now() - last > timedelta(days=6, hours=12) }}
   - condition: template
     value_template: "{{ not is_state_attr('sensor.alarm_gateway_battery', 'power_source', 'battery') }}"
-actions:
   - action: button.press
     target:
       entity_id: button.alarm_gateway_run_test
@@ -483,7 +587,9 @@ actions:
       message: >-
         Battery: {{ state_attr('sensor.alarm_gateway_test_result', 'battery_reason') or '–' }},
         LTE: {{ state_attr('sensor.alarm_gateway_test_result', 'lte_reason') or '–' }}
-mode: single
+      data:
+        tag: alarm-gateway-test
+mode: queued
 ```
 
 It asks every day, so a day Home Assistant was off is made up for the next one. A test without a result counts as a failure too.
@@ -523,6 +629,9 @@ actions:
         {{ trigger.event.data.download | round(0) }} Mbit/s down,
         {{ trigger.event.data.upload | round(0) }} Mbit/s up,
         {{ trigger.event.data.ping }} ms.
+      data:
+        # The next result replaces this one
+        tag: backup-speedtest
 ```
 
 **Mind the data.** A speed test moves data at full speed for some seconds in each direction. Over a mobile backup that is a noticeable share of a data plan, typically some tens to a few hundred megabytes, on top of what the drill itself costs; the drill on the page shows the sum afterwards. The button refuses from the configured share of the data plan on, and the drill ends by itself after the configured time (*switch back after*) even if Home Assistant restarts in the middle.

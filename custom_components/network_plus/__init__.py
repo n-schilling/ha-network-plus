@@ -149,6 +149,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: NetworkConfigEntry) -> b
         # An enforced backup from before the restart ends on time, or at once
         coordinator.arm_auto_off_after_restart()
         entry.async_on_unload(coordinator.cancel_auto_off)
+    else:
+        # The admin features were turned off: nothing is left that could not write
+        coordinator.note_admin_permission(True)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     # After the platforms, so the event entity hears what the start announces
     # (an uplink that became stable or the internet back while stopped)

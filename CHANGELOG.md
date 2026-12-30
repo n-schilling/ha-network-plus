@@ -2,6 +2,17 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- The automation the page offers for the test of the alarm gateway, and the examples in the README, clear their notifications once the reason is over.
+
+### Fixed
+
+- Repair issues whose reason ended while Network Plus was reloaded stayed until the next restart of Home Assistant: the console not reachable, the LTE limit, a line without a recent test. They now go with the next fetch.
+- The repair issue about missing admin rights goes once a change or a speed test works again, and when the admin features are turned off.
+
 ## [1.0.0b10] - 2026-12-29
 
 Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.

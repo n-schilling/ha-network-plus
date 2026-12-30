@@ -1668,15 +1668,22 @@ async def check_page(
         if shots is not None:
             await page.screenshot(path=str(shots / "protect-superlink.png"))
         expect(
-            code["actions"][0]["target"]["entity_id"] == "button.alarm_gateway_run_test",
+            code["actions"][4]["target"]["entity_id"] == "button.alarm_gateway_run_test",
             f"the automation: {code}",
+        )
+        # A passed test clears the message a failed one raised
+        cleared, raised = code["actions"][0]["then"][0], code["actions"][-1]
+        expect(
+            cleared["action"] == "persistent_notification.dismiss"
+            and raised["action"] == "persistent_notification.create"
+            and cleared["data"]["notification_id"] == raised["data"]["notification_id"],
+            f"the message is not cleared: {code}",
         )
         result = await api.ws(
             instance.token,
             {
                 "type": "validate_config",
                 "triggers": code["triggers"],
-                "conditions": code["conditions"],
                 "actions": code["actions"],
             },
         )

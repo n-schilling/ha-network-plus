@@ -20,6 +20,7 @@ from custom_components.network_plus.api import (
     NetworkPermissionError,
 )
 from custom_components.network_plus.const import (
+    CONF_USE_ADMIN,
     DEFAULT_STALE_STATUS_MINUTES,
     DEFAULT_UNREACHABLE_MINUTES,
     DOMAIN,
@@ -142,6 +143,58 @@ async def test_refused_write_raises_the_admin_issue(
     issue = _issue(hass, setup_admin_entry, ISSUE_ADMIN)
     assert issue is not None
     assert issue.translation_placeholders["reason"] == "the console refused the write"
+    # Rights given: the next write that works clears it, without a reload
+    console.write_error = None
+    await hass.services.async_call(
+        SWITCH_DOMAIN,
+        SERVICE_TURN_ON,
+        {ATTR_ENTITY_ID: "switch.gateway_enforce_backup_uplink"},
+        blocking=True,
+    )
+    assert _issue(hass, setup_admin_entry, ISSUE_ADMIN) is None
+
+
+async def test_admin_features_turned_off(
+    hass: HomeAssistant, console: FakeConsole, admin_entry: MockConfigEntry
+) -> None:
+    """Without the admin features their issue goes."""
+    console.permissions = {"network.management": ["readonly"]}
+    admin_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(admin_entry.entry_id)
+    await hass.async_block_till_done()
+    assert _issue(hass, admin_entry, ISSUE_ADMIN) is not None
+    hass.config_entries.async_update_entry(
+        admin_entry, data={**admin_entry.data, CONF_USE_ADMIN: False}
+    )
+    await hass.config_entries.async_reload(admin_entry.entry_id)
+    await hass.async_block_till_done()
+    assert _issue(hass, admin_entry, ISSUE_ADMIN) is None
+
+
+async def test_issues_settled_during_a_reload(
+    hass: HomeAssistant,
+    setup_entry: MockConfigEntry,
+    console: FakeConsole,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """What was solved by the time the entry is loaded again leaves no issue behind."""
+    console.set_gateway(gateway(lte="offline"))
+    await _poll(hass, setup_entry)
+    freezer.tick(timedelta(minutes=DEFAULT_STALE_STATUS_MINUTES))
+    await _poll(hass, setup_entry)
+    console.devices[2] = lte_device(limit=False)
+    await _poll(hass, setup_entry)
+    console.error = NetworkError("down")
+    for _ in range(DEFAULT_UNREACHABLE_MINUTES):
+        await _poll(hass, setup_entry)
+    keys = (ISSUE_UNREACHABLE, f"{ISSUE_LTE_LIMIT}_{LTE_MAC}", STALE)
+    assert all(_issue(hass, setup_entry, key) for key in keys)
+    console.error = None
+    console.devices[2] = lte_device()
+    console.set_gateway(gateway())
+    await hass.config_entries.async_reload(setup_entry.entry_id)
+    await hass.async_block_till_done()
+    assert not any(_issue(hass, setup_entry, key) for key in keys)
 
 
 async def test_issues_go_with_the_entry(

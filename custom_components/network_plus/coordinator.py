@@ -266,8 +266,6 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         self._auth_failures = 0
         # Consecutive polls that kept the last state after a server error
         self._server_errors = 0
-        # LTE devices whose data limit is turned off (repair issue per device)
-        self._lte_limit_issues: set[str] = set()
         # With a billing day other than the 1st: the console's daily and
         # monthly LTE reports, and the time zone their days are in
         self._lte_reports: LteReports | None = None
@@ -304,9 +302,9 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
                     },
                 )
             raise
-        if self._failed_polls:
-            self._failed_polls = 0
-            self._delete_issue(ISSUE_UNREACHABLE)
+        self._failed_polls = 0
+        # Also one from before the entry was reloaded, for example with a new address
+        self._delete_issue(ISSUE_UNREACHABLE)
         self._auth_failures = 0
         self._server_errors = 0
         self._check_lte_limits(state)
@@ -630,6 +628,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
                     translation_key="console_write_failed",
                     translation_placeholders={"error": f"console kept {kept or 'nothing'}"},
                 )
+        self.note_admin_permission(True)
         # Not async_request_refresh: that one is debounced for 10 s, and the
         # switch must show the new state right after the write
         await self.async_refresh()
@@ -647,6 +646,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
             self._admin_write("speedtest_not_started") as client,
         ):
             await client.start_speedtest(self.mac)
+        self.note_admin_permission(True)
 
     # The switch "Enforce backup uplink": the preferred uplink switched off in
     # the console. The type to restore and the start live in the entry's data,
@@ -1205,9 +1205,7 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
     @callback
     def forget_lte(self, mac: str) -> None:
         """Drop what is kept for an LTE device that was removed: its repair issue, its counters."""
-        if mac in self._lte_limit_issues:
-            self._lte_limit_issues.discard(mac)
-            self._delete_issue(f"{ISSUE_LTE_LIMIT}_{mac}")
+        self._delete_issue(f"{ISSUE_LTE_LIMIT}_{mac}")
         self._lte_held.pop(mac, None)
 
     @callback
@@ -1215,11 +1213,8 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         """Raise a repair issue for every LTE device whose data limit is turned off."""
         for mac, lte in (state.lte or {}).items():
             if lte.limit_enabled:
-                if mac in self._lte_limit_issues:
-                    self._lte_limit_issues.discard(mac)
-                    self._delete_issue(f"{ISSUE_LTE_LIMIT}_{mac}")
-            elif mac not in self._lte_limit_issues:
-                self._lte_limit_issues.add(mac)
+                self._delete_issue(f"{ISSUE_LTE_LIMIT}_{mac}")
+            else:
                 self._create_issue(f"{ISSUE_LTE_LIMIT}_{mac}", {"name": lte.name}, ISSUE_LTE_LIMIT)
 
     @callback
@@ -1230,14 +1225,14 @@ class NetworkCoordinator(DataUpdateCoordinator[NetworkState]):
         STALE_CARRIED_DELAY, the backup's device alone for the setting
         "Status stuck after",
         both counted from the first evidence. The repair issue goes once the
-        gateway reports the uplink online again or the evidence is gone.
+        gateway reports the uplink online again or the evidence is gone, also
+        one from before the entry was reloaded.
         """
         evidence = stale_uplinks(state)
-        for key in [k for k in self._stale_since if k not in evidence]:
-            del self._stale_since[key]
-            if key in self.stale:
-                self.stale.discard(key)
-                self._delete_issue(f"{ISSUE_STATUS_STALE}_{key.lower()}")
+        for key in {*self._stale_since, *state.uplinks} - evidence.keys():
+            self._stale_since.pop(key, None)
+            self.stale.discard(key)
+            self._delete_issue(f"{ISSUE_STATUS_STALE}_{key.lower()}")
         events = []
         for key, reason in evidence.items():
             since = self._stale_since.setdefault(key, now)
