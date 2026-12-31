@@ -2,6 +2,14 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.0b13] - 2026-12-31
+
+Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.
+
+### Fixed
+
+- With several glass-break sensors, the sensors and the state of the alarm are read again before each further glass break is acknowledged. While UniFi Protect took its time with the first one, the alarm could be armed and a new glass break come in unnoticed.
+
 ## [1.0.0b12] - 2026-12-31
 
 Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.
