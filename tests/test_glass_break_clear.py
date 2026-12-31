@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -282,6 +283,98 @@ async def test_newer_glass_break_during_the_write(
     broken.clear_glass_break = push_meanwhile
     await protect.async_refresh()
     assert protect.data.glass_break[GLASS_BREAK_MAC].last_break == NOW
+
+
+@pytest.fixture
+def two_broken(broken: FakeConsole) -> FakeConsole:
+    """A second sensor with a glass break as old as the first one's."""
+    second = glass_break_sensor(last_break=NOW - timedelta(minutes=10))
+    broken.protect_sensors.append(second | {"id": "s-2", "mac": "02A1B2C3D4F9", "name": "Door"})
+    return broken
+
+
+async def _start_two(
+    hass: HomeAssistant, entry: MockConfigEntry, console: FakeConsole, meanwhile: Callable[[], None]
+) -> None:
+    """Switch both on and read once; ``meanwhile`` happens while Protect takes the first one."""
+    clear = console.clear_glass_break
+
+    async def slow(ident: str) -> None:
+        await clear(ident)
+        if ident == "s-1":
+            meanwhile()
+
+    console.clear_glass_break = slow
+    await _start(hass, entry, on=False)
+    hass.config_entries.async_update_entry(
+        entry, options={OPTION: True, f"{CLEAR_GLASS_BREAK_PREFIX}02:a1:b2:c3:d4:f9": True}
+    )
+    await entry.runtime_data.protect.async_refresh()
+
+
+async def test_several_sensors(
+    hass: HomeAssistant, two_broken: FakeConsole, admin_entry: MockConfigEntry
+) -> None:
+    """Every sensor's glass break goes with the same read; a push in between is kept."""
+    read = two_broken.get_protect_sensors
+    at = NOW - timedelta(minutes=1)
+
+    async def push_meanwhile() -> list[dict[str, Any]]:
+        answer = await read()
+        if two_broken.glass_break_clears == ["s-1"]:
+            admin_entry.runtime_data.protect._apply(
+                "s-1", {"glassBreakTriggeredAt": int(at.timestamp() * 1000)}
+            )
+        return answer
+
+    two_broken.get_protect_sensors = push_meanwhile
+    await _start_two(hass, admin_entry, two_broken, lambda: None)
+    assert two_broken.glass_break_clears == ["s-1", "s-2"]
+    state = admin_entry.runtime_data.protect.data
+    assert state.glass_break[GLASS_BREAK_MAC].last_break == at
+
+
+async def test_armed_during_the_first_write(
+    hass: HomeAssistant, two_broken: FakeConsole, admin_entry: MockConfigEntry
+) -> None:
+    """Once the alarm is armed nothing more is acknowledged."""
+
+    def arm() -> None:
+        two_broken.arm_profiles = [_profile("armed", 0)]
+
+    await _start_two(hass, admin_entry, two_broken, arm)
+    assert two_broken.glass_break_clears == ["s-1"]
+
+
+async def test_newer_one_at_the_next_sensor(
+    hass: HomeAssistant, two_broken: FakeConsole, admin_entry: MockConfigEntry
+) -> None:
+    """One no push told about is seen, kept and left to the next read."""
+
+    def break_again() -> None:
+        two_broken.protect_sensors[1]["glassBreakTriggeredAt"] = int(NOW.timestamp() * 1000)
+
+    await _start_two(hass, admin_entry, two_broken, break_again)
+    assert two_broken.glass_break_clears == ["s-1"]
+    protect = admin_entry.runtime_data.protect
+    assert protect.glass_breaks["02:a1:b2:c3:d4:f9"][-1] == NOW
+    await protect.async_refresh()
+    assert two_broken.glass_break_clears == ["s-1", "s-2"]
+
+
+async def test_not_readable_after_the_first_write(
+    hass: HomeAssistant, two_broken: FakeConsole, admin_entry: MockConfigEntry
+) -> None:
+    """Without a fresh look the others wait."""
+
+    def go_away() -> None:
+        two_broken.protect_error = NetworkError("down")
+
+    await _start_two(hass, admin_entry, two_broken, go_away)
+    assert two_broken.glass_break_clears == ["s-1"]
+    two_broken.protect_error = None
+    await admin_entry.runtime_data.protect.async_refresh()
+    assert two_broken.glass_break_clears == ["s-1", "s-2"]
 
 
 async def test_setting(

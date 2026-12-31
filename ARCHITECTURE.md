@@ -231,7 +231,9 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   before it (`disarmed_since`): disarming after a real alarm must not hide it. The
   state of the sensors is built before, since Protect drops the time. After a
   request that ended without a clear answer, the sensor is read again
-  (`CLEAR_CHECK_DELAYS`): without the time, Protect took it. After the
+  (`CLEAR_CHECK_DELAYS`): without the time, Protect took it. Before each
+  further sensor of the same poll the sensors and then the alarm are read again
+  (`_look_again`), since a write may take a while. After the
   console refused the admin user it is left for `REFUSED_PAUSE`, as is the
   outage notice.
 - **Gateway test:** `ProtectCoordinator.async_test_gateway` serves the button and

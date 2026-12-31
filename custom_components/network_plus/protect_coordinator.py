@@ -202,11 +202,12 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
         return self._build() if await self._clear_breaks(seen) else state
 
     async def _clear_breaks(self, seen: dict[str, GlassBreakSensor]) -> bool:
-        """Acknowledge glass breaks in Protect where that is switched on; return whether any was.
+        """Acknowledge glass breaks in Protect where that is switched on; return whether it tried.
 
         Only if every alarm profile has been disarmed since before the glass
         break: one that set the alarm off stays for somebody to look at. While
-        the alarm's state is not known nothing is acknowledged.
+        the alarm's state is not known nothing is acknowledged. A write may
+        take a while, so each further one waits for a fresh look at both.
         """
         now = dt_util.utcnow()
         if self._admin_client is None or (self._clear_after and now < self._clear_after):
@@ -215,15 +216,18 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
         if since is None:
             return False
         options = self.config_entry.options
-        cleared = False
+        tried = False
         for mac, sensor in seen.items():
             at = sensor.last_break
             if not options.get(f"{CLEAR_GLASS_BREAK_PREFIX}{mac}") or at is None or at < since:
                 continue
+            if tried and ((since := await self._look_again()) is None or at < since):
+                break
             # A newer one came in meanwhile, or somebody was faster: the next read decides
             present = parse_protect([], self._sensors).glass_break.get(mac)
             if present is None or present.last_break != at or sensor.ident is None:
                 continue
+            tried = True
             try:
                 async with (
                     self.actions.write(CLEAR_GLASS_BREAK, AUTOMATIC, sensor.name),
@@ -246,8 +250,26 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
             present = parse_protect([], self._sensors).glass_break.get(mac)
             if present is not None and present.last_break == at:
                 self._merge(sensor.ident, {"glassBreakTriggeredAt": None})
-            cleared = True
-        return cleared
+        return tried
+
+    async def _look_again(self) -> datetime | None:
+        """Read the sensors and then the alarm once more; return since when it is disarmed.
+
+        None: it is not, or one of the two is not readable.
+        """
+        self._reading = True
+        self._meanwhile.clear()
+        try:
+            self._sensors = await self.client.get_protect_sensors()
+        except NetworkError as err:
+            _LOGGER.debug("UniFi Protect not readable: %s", err)
+            return None
+        finally:
+            self._reading = False
+        for ident, changes in self._meanwhile:
+            self._merge(ident, changes)
+        await self._read_profiles()
+        return disarmed_since(self.arm_profiles or [])
 
     async def _clear_break(self, client: NetworkClient, ident: str) -> None:
         """Acknowledge a glass break; without a clear answer, look whether Protect took it.
