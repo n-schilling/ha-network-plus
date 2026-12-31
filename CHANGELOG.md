@@ -2,6 +2,15 @@
 
 All notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), versions follow [Semantic Versioning](https://semver.org/).
 
+## [1.0.0b12] - 2026-12-31
+
+Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.
+
+### Fixed
+
+- Glass breaks acknowledged automatically showed as "Unclear" in the activity log, with a warning in the log of Home Assistant, when UniFi Protect acknowledged them but did not answer the request in time. Network Plus now looks at the sensor afterwards.
+- A glass break that comes in while the one before is being acknowledged is no longer dropped with it.
+
 ## [1.0.0b11] - 2026-12-30
 
 Pre-release, offered only with pre-releases switched on for Network Plus in the Marketplace.
