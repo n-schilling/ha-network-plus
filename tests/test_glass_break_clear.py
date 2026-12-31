@@ -12,7 +12,11 @@ from pytest_homeassistant.typing import WebSocketGenerator
 
 from homeassistant.core import HomeAssistant
 
-from custom_components.network_plus.api import NetworkPermissionError, NetworkServerError
+from custom_components.network_plus.api import (
+    NetworkError,
+    NetworkPermissionError,
+    NetworkServerError,
+)
 from custom_components.network_plus.const import (
     CLEAR_GLASS_BREAK_PREFIX,
     CONF_PROTECT_API_KEY,
@@ -32,6 +36,14 @@ API_KEY = "protect-key"
 
 def _profile(state: str, minutes_ago: float) -> dict[str, Any]:
     return arm_profile(state, (NOW - timedelta(minutes=minutes_ago)).isoformat())
+
+
+@pytest.fixture(autouse=True)
+def no_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Look at once whether Protect took an acknowledgement."""
+    monkeypatch.setattr(
+        "custom_components.network_plus.protect_coordinator.CLEAR_CHECK_DELAYS", (0, 0)
+    )
 
 
 @pytest.fixture
@@ -216,6 +228,60 @@ async def test_refused(
     freezer.tick(REFUSED_PAUSE)
     await protect.async_refresh()
     assert len(broken.glass_break_clears) == tries + 1
+
+
+async def test_taken_without_an_answer(
+    hass: HomeAssistant,
+    broken: FakeConsole,
+    admin_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """Protect took it but did not answer in time: the sensor tells, and the log says done."""
+    broken.protect_write_error = NetworkError("TimeoutError")
+    broken.clears_anyway = True
+    await _start(hass, admin_entry)
+    await admin_entry.runtime_data.protect.async_refresh()
+    assert broken.glass_break_clears == ["s-1"]
+    assert [a["result"] for a in admin_entry.runtime_data.history.actions] == ["done"]
+    assert "could not be acknowledged" not in caplog.text
+
+
+async def test_no_answer_and_not_readable(
+    hass: HomeAssistant,
+    broken: FakeConsole,
+    admin_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """When the sensor cannot be read either, it stays open whether Protect took it."""
+    clear = broken.clear_glass_break
+
+    async def and_gone(ident: str) -> None:
+        broken.protect_error = NetworkError("down")
+        await clear(ident)
+
+    broken.clear_glass_break = and_gone
+    broken.protect_write_error = NetworkError("TimeoutError")
+    broken.clears_anyway = True
+    await _start(hass, admin_entry)
+    assert caplog.text.count("could not be acknowledged") == 1
+
+
+async def test_newer_glass_break_during_the_write(
+    hass: HomeAssistant, broken: FakeConsole, admin_entry: MockConfigEntry
+) -> None:
+    """One that comes in while Protect takes the last one is not dropped with it."""
+    await _start(hass, admin_entry, on=False)
+    hass.config_entries.async_update_entry(admin_entry, options={OPTION: True})
+    protect = admin_entry.runtime_data.protect
+    clear = broken.clear_glass_break
+
+    async def push_meanwhile(ident: str) -> None:
+        await clear(ident)
+        protect._apply(ident, {"glassBreakTriggeredAt": int(NOW.timestamp() * 1000)})
+
+    broken.clear_glass_break = push_meanwhile
+    await protect.async_refresh()
+    assert protect.data.glass_break[GLASS_BREAK_MAC].last_break == NOW
 
 
 async def test_setting(

@@ -36,7 +36,7 @@ published API. Every request goes through `NetworkClient._request` in
 | `wss://…/proxy/protect/ws/updates?lastUpdateId=…` | Binary packets of two frames (header `>BBBxI`: type, format, deflated, size): the action (`action`, `modelKey`, `id`) and the changed fields | Continuous, once Protect has a sensor |
 | `PATCH /proxy/protect/api/sensors/<id>` | Changed settings of an air quality sensor, with the admin user | On demand, with the controls |
 | `POST /proxy/protect/api/linkstations/<id>/backup-test` | "Run Test" of a SuperLink gateway, with the admin user: `passed`, `battery.reason`, `lte.reason`, `lte.networkState`; Protect keeps no time of it | On pressing |
-| `POST /proxy/protect/api/sensors/<id>/glass-break/clear` | Acknowledges the glass break of a sensor, as "Clear Event" in Protect; no body. Protect then drops `glassBreakTriggeredAt`; its event log keeps the glass break | With the poll, for a sensor whose switch is on (admin user) |
+| `POST /proxy/protect/api/sensors/<id>/glass-break/clear` | Acknowledges the glass break of a sensor, as "Clear Event" in Protect; no body. Protect then drops `glassBreakTriggeredAt`; its event log keeps the glass break. The answer may not come within 15 s although Protect took it (seen live) | With the poll, for a sensor whose switch is on (admin user) |
 | `GET /proxy/protect/integration/v1/external/arm-profiles` | Protect's official API, with the header `X-API-KEY` and no session: per alarm profile `id`, `title`, `state` (`disarmed`, `arming`, `armed`, `breaching`, `breached`) and `state_set_at` (ISO 8601). Protect 7.4 or later. Fields as in the library of Home Assistant's UniFi Protect integration | With the poll, once the key was given; config flow |
 | `POST /proxy/users/api/v2/user/self/keys` `{"name"}` | Creates an API key for the user who is logged in, as Home Assistant's UniFi Protect integration does; `data.full_api_key`, shown this once | Config flow only, when chosen there |
 | `GET /proxy/protect/api/events?types=sensorAlarm&start&end` | Protect's event log: `start` (ms), `metadata.sensorId.text`, `metadata.alarmType.text` `glassBreak`. The glass breaks before the start | Once per start, with a glass-break sensor |
@@ -229,7 +229,9 @@ poll (60 s) ─────────────▶ NetworkCoordinator._async
   alarm's state is read, so that state is never older than the glass break. A
   glass break is acknowledged only if every profile has been disarmed since
   before it (`disarmed_since`): disarming after a real alarm must not hide it. The
-  state of the sensors is built before, since Protect drops the time. After the
+  state of the sensors is built before, since Protect drops the time. After a
+  request that ended without a clear answer, the sensor is read again
+  (`CLEAR_CHECK_DELAYS`): without the time, Protect took it. After the
   console refused the admin user it is left for `REFUSED_PAUSE`, as is the
   outage notice.
 - **Gateway test:** `ProtectCoordinator.async_test_gateway` serves the button and

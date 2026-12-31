@@ -44,6 +44,7 @@ from .const import (
     ARM_LOOK_BACK,
     ARM_ORIGINS_KEPT,
     ARM_OVERLAP,
+    CLEAR_CHECK_DELAYS,
     CLEAR_GLASS_BREAK_PREFIX,
     CONF_ARM_ORIGINS,
     CONF_GATEWAY_TESTS,
@@ -228,7 +229,7 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
                     self.actions.write(CLEAR_GLASS_BREAK, AUTOMATIC, sensor.name),
                     self._admin_write("console_write_failed") as client,
                 ):
-                    await client.clear_glass_break(sensor.ident)
+                    await self._clear_break(client, sensor.ident)
             except HomeAssistantError as err:
                 if not self._clear_failing:
                     self._clear_failing = True
@@ -241,9 +242,41 @@ class ProtectCoordinator(DataUpdateCoordinator[ProtectState | None]):
                 continue
             self._clear_failing = False
             _LOGGER.info("Acknowledged the glass break of %s", sensor.name)
-            self._merge(sensor.ident, {"glassBreakTriggeredAt": None})
+            # Not a newer one that came in during the write
+            present = parse_protect([], self._sensors).glass_break.get(mac)
+            if present is not None and present.last_break == at:
+                self._merge(sensor.ident, {"glassBreakTriggeredAt": None})
             cleared = True
         return cleared
+
+    async def _clear_break(self, client: NetworkClient, ident: str) -> None:
+        """Acknowledge a glass break; without a clear answer, look whether Protect took it.
+
+        Protect may acknowledge it and still leave the request unanswered.
+        """
+        try:
+            await client.clear_glass_break(ident)
+        except NetworkAuthError, NetworkPermissionError, NetworkCertificateError:
+            # Refused before Protect looked at it
+            raise
+        except NetworkError as err:
+            if not await self._is_cleared(ident):
+                raise
+            _LOGGER.debug("Protect acknowledged the glass break without an answer: %s", err)
+
+    async def _is_cleared(self, ident: str) -> bool:
+        """Return whether Protect dropped the time of a sensor's glass break."""
+        for delay in CLEAR_CHECK_DELAYS:
+            await asyncio.sleep(delay)
+            try:
+                sensors = await self.client.get_protect_sensors()
+            except NetworkError as err:
+                _LOGGER.debug("The acknowledgement could not be checked: %s", err)
+                continue
+            found = parse_protect([], sensors).glass_break.values()
+            if any(s.ident == ident and s.last_break is None for s in found):
+                return True
+        return False
 
     async def _read_profiles(self) -> None:
         """Read the state of the alarm from Protect's official API, if its key was given.

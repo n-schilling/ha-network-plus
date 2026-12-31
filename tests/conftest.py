@@ -468,6 +468,8 @@ class FakeConsole:
         self.protect_listen_calls = 0
         self.protect_changes: list[tuple[str, dict[str, Any]]] = []
         self.protect_write_error: Exception | None = None
+        # Protect takes the acknowledgement although the request ends in the error above
+        self.clears_anyway = False
         self.glass_break_clears: list[str] = []
         self.sensor_alarms: list[dict[str, Any]] = []
         self.sensor_alarms_error: Exception | None = None
@@ -602,11 +604,13 @@ class FakeConsole:
 
     async def clear_glass_break(self, ident: str) -> None:
         self.glass_break_clears.append(ident)
-        if self.protect_write_error:
+        if self.protect_write_error and not self.clears_anyway:
             raise self.protect_write_error
         for sensor in self.protect_sensors:
             if sensor["id"] == ident:
                 sensor["glassBreakTriggeredAt"] = None
+        if self.protect_write_error:
+            raise self.protect_write_error
 
     async def get_critical_notices(self, start: datetime, end: datetime) -> list[dict[str, Any]]:
         self.notice_reads += 1

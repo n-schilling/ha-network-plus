@@ -223,6 +223,9 @@ DEFAULT_INTERNET_LOST_MINUTES: Final = 3
 CONF_GLASS_BREAK_MINUTES: Final = "glass_break_minutes"
 DEFAULT_GLASS_BREAK_MINUTES: Final = 5
 
+# Seconds to wait before each look whether Protect took an acknowledgement it did not answer
+CLEAR_CHECK_DELAYS: Final = (0, 5, 5)
+
 # Setting per glass-break sensor, by its MAC: acknowledge a glass break in Protect
 # by itself if the alarm was disarmed; needs the admin features on top
 CLEAR_GLASS_BREAK_PREFIX: Final = "clear_glass_break_"
